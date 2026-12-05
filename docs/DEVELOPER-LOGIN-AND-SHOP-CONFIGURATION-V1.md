@@ -1,0 +1,77 @@
+# BusinessLite — Developer Login & Shop Configuration V1.0
+Date: 2026-12-05 | Phase 06 | Design only; implementation not started.
+References: ARCHITECTURE_BASELINE_V1.md, ADR-001-WINDOWS-TECHNOLOGY.md, ADR-002-LOCAL-DATABASE.md, DATABASE-LOGICAL-DESIGN-V1.md, UI-UX-DESIGN-BASELINE-V1.md, MODULE-DEPENDENCIES-AND-SHOP-PROFILES-V1.md.
+
+## 1. Separation of responsibilities
+One offline Windows application with separate Developer sign-in entry and technical workspace. Developer is an installation-level technical identity, not an automatic business Owner. Owner, Manager and Cashier are business-scoped memberships; one person may own multiple authorized businesses. No embedded master password, universal developer login, hidden bypass, automatic owner impersonation or remote dependency for daily billing. Technical users cannot directly change posted invoice, payment, stock or cash history through the application. No automatic access to business sales/profit/customer reports. Windows administrators with database/file access remain a documented threat boundary; application access controls alone cannot prevent privileged OS tampering.
+
+## 2. First installation workflow
+1. Install signed application and required runtime using the approved installer (Phase 14); launch without needing daily admin elevation.
+2. Detect uninitialized local storage safely. Display setup wizard; refuse to treat missing/corrupt existing database as new installation. Check directory permissions, disk availability and installation marker, and provide restore path.
+3. Provision first named installation-specific Developer credential during authorized commissioning. Proposed bootstrap: explicit local installer/admin authorization and one-time randomly generated commissioning secret delivered securely to installer, consumed only once; require new unique password. Exact trust/bootstrap delivery mechanism to be reviewed before implementation. Never rely on a published default password or on absence of a Users row alone.
+4. Initialize SQLite schema and verify integrity, version and foreign keys; create InstallationId and record initialization. Initialization must be transactional/recoverable and repeat-safe. Never overwrite an existing database. Interrupted installation resumes or restores safely.
+5. Import and locally verify signed licence; only licensed business count/capabilities are available. Invalid, tampered or wrong-installation licence denied for normal activation; technical recovery remains available under reviewed policy. Phase 07 owns precise binding, expiry, renewal and recovery.
+6. Create owner account with unique credentials; do not issue a shared permanent password. Owner sets password through authorized local handoff, or uses one-time temporary credential with forced change and restricted session.
+7. Create first business, location, module profile, numbering and relevant policies. Configure printer and backup destination; validate test print and backup health. Activate only after required setup checks. No sample financial records in real shop.
+8. Sign out of technical workspace and hand over owner login. Normal owner/cashier login works locally without cloud. A second business can be added later without reinstall or schema recreation.
+
+Setup may be resumed in an incomplete non-billable state; use existing installation/business status and typed configuration fields. No need for a workflow engine or separate setup table. Never log raw passwords, recovery secrets or licence signing material.
+
+## 3. Authentication and recovery (proposed security defaults)
+- Separate login navigation is UX, not security boundary. Shared local authentication service verifies named account, active state, account type, password hash and authorized workspace. Normal users cannot enter technical routes even via direct command invocation.
+- Use reviewed password hashing implementation (e.g. .NET Identity PasswordHasher PBKDF2 with explicitly reviewed work factor, unique random salt, versioned parameters, rehash on login), constant-time verification as provided by library. No plaintext/reversible passwords. Proposed developer minimum 12 characters, encourage passphrases, allow long passwords; no silent truncation. Avoid mandatory periodic password changes absent compromise. Owner/manager/cashier policy reviewed separately; no shared credentials.
+- Persist bounded failed-attempt counter/lockout-until in Users (additional fields, not table); generic invalid login message, progressive throttling and recovery against permanent lockout. Proposed 5 failures followed by 60-second temporary lockout, escalating with repeated failures to bounded maximum; verify clock rollback handling in offline environment. Do not claim lockout protects against offline hash attacks. Never allow failed-login counter to leak password or bypass controls. Review parameters on representative 4 GB hardware.
+- Authenticated in-process session, no cloud token/HTTP server. Technical session auto-lock after 10 minutes idle (proposed), logout/restart invalidates session; OS lock/suspend requires reauthentication. Separate explicit session context, account/security revision checked before sensitive commands. No retained password in memory beyond necessary verification; never reuse a Developer session as Owner.
+- Sensitive operations require fresh authentication and explicit confirmation: owner reset, module changes, licence replacement, database restore/upgrade, backup export, business archive. For access affecting owner business, record owner authorization under agreed local policy. Owner password recovery uses authorized developer identity and owner verification, issues one-time reset credential (hashed, expiry, single use, forced change); invalidate prior sessions via security revision. Never reveal old password. Owner cannot silently grant developer status.
+- Developer credential loss: no secret universal reset. Proposed vendor-authorized, installation-bound, short-lived signed recovery grant delivered out of band after identity/ownership verification; no internet needed on shop PC. Recovery signing and replay-resistant storage are Phase 07 decisions; until approved, do not implement a bypass. Document limitations when device clock or database rollback is attacker-controlled. Separate safe backup retrieval from account reset. Do not promise recovery after lost credentials/keys without approved policy.
+- Audit successful/failed technical access, recovery, privilege/account changes and sensitive operations. Rate-limit repetitive security audit events where safe, retain actionable summaries. Do not log passwords, reset tokens or unnecessary personal data. Append-only application policy; no claim of tamper-proof audit against OS administrator.
+
+## 4. Developer workspace
+| Section | Scope / guard |
+|---|---|
+| Installation | Installation ID, version, schema version, health; no secrets |
+| Database | Initialize missing fresh DB, integrity checks, approved version migration; no free-form SQL editor or destructive reset |
+| Licence | Signed licence import, entitlement/expiry display, renewal; verification public keys only, private keys never in shop |
+| Businesses | Create/list active/incomplete/archived authorized profiles, licence-count validation |
+| Module Configuration | Preset/custom, dependency preview, blocked transitions, versioned business policies |
+| Owner Setup | Create/reset owner, no impersonation or password reveal |
+| Printer Setup | Per business/location printer, paper A4/80mm, test synthetic data, no sale |
+| Backup & Restore | Consistent online backup, verify/preview restore, owner consent and recovery role, pre-restore safety snapshot |
+| Software Update | Signed installer/version validation, backup, migration and rollback plan; no unsigned executable |
+| Diagnostics | Limited technical health, counts/timing/errors redacted; no automatic customer data export or telemetry |
+| Audit History | Actor/time/action/business, reason and safe diff; authorized scope, export policy |
+Normal owner workspace has business operations only, no licence signing, database restore or unrestricted module configuration. Owner manages authorized staff and permitted business preferences. Technical settings can be reached offline. No persistent background agent required.
+
+## 5. Business creation and configuration form
+Step A: Business name, shop type, currency, time zone, active owner membership, default location. BusinessId generated once; licence capacity checked atomically. Existing owner can be assigned with authorization, not by guessing a name. Required fields and identifiers unique in their intended scope; multiple stores with same display name permitted if identity is clear.
+Step B: Select Billing Only, Billing+Udhar, Billing+Purchase, Billing+Inventory, Full Retail or Custom. Show optional module switches and resolved dependencies. Core Products/Units/Billing cannot be disabled. Licence-ineligible modules disabled with reason. Preview all implied changes; explicit confirmation before applying. No implicit paid-feature activation. Detailed flags and prerequisites follow Phase 05.
+Step C: Only enabled module settings. Customer credit limits, supplier payables, discount authorization, refund methods, cash register, stock tracking/valuation and opening stock. Inventory activation requires initialized physical opening stock/epoch, including verified zero where appropriate. Existing businesses use approved transition, not retroactive history. No GST compliance claim; tax scope remains pending.
+Step D: Business/location receipt series, paper, printer, merchant details, optional logo via versioned ReceiptProfiles, test print. Default location even if MultiBranch OFF. BusinessUsers/role membership and optional UserLocations. Backup plan reviewed. 
+Step E: Summary shows business, modules, dependencies, entitlement usage, owner, printer and readiness. Atomically create business, default location, authorized membership, typed configuration, sequences and receipt profile; initialization of real opening stock uses ordinary authorized StockOpening documents, not direct balance edits. Business remains incomplete until required initialization is verified. Retry returns same creation via stable operation identity/unique constraints; exact idempotency field mapping reviewed in physical schema. No fictitious sale/purchase/payment generated by setup.
+
+## 6. Later module change
+Developer selects business and reads current SettingsRevision. Choose desired modules, resolve prerequisites and show exact before/after diff, required owner authorization and blockers. Recheck licence, role, current revision and blockers within same database write transaction; save configuration and AuditEvents atomically. No silent cascade disabling or forced write-off. Resolve open PO/receipts/transfers, cash sessions and unpaid balances first. Inventory activation uses explicit opening epoch; failure leaves previous state intact or non-billable setup state as applicable. A checkout with stale revision must revalidate/reject, not silently switch settings. Refresh only affected business windows; no recurring background polling. Previous documents and receipt profiles retained. Archive rather than delete business; block if obligations remain and verify licence-count semantics in Phase 07.
+
+## 7. Backup and update safety
+Use SQLite online backup on active DB, integrity/foreign-key and selected financial reconciliation checks; include external media/manifest if used. Store backup outside installation directory, preferably off-device, with ACL and reviewed encryption. Restore preview identifies installation/business scope, schema version, date, data-loss window, licence binding mismatch. Require exclusive application access, close/revoke business sessions, pre-restore backup and explicit confirmation. Restore verified snapshot through safe replacement with recovery plan, not overwrite live database; preserve licence/installation identity policy separately and do not resurrect authorization or reset grants silently after rollback. Restore audit/manifest retained separately where necessary because restored DB history rolls back; physical location and tamper limitations reviewed. Do not claim complete restore procedure implemented. Update signature verification and migration compatibility required; failed migration leaves known recoverable baseline. No automatic destructive downgrade.
+
+## 8. Proposed data mapping (no additional logical tables)
+InstallationSettings: initialized marker/schema metadata, InstallationId, backup preferences, signed licence reference/cache, bootstrap/security policy state as reviewed; no private key. Users: credential hash/version, account type, active, security revision, throttling fields, temporary recovery hash/expiry/used fields only when applicable. Businesses: lifecycle/readiness, module flags, typed policies, SettingsRevision. Locations, BusinessUsers, UserLocations: owner/location authorization. NumberSequences: internal sequence. ReceiptProfiles: versioned layout/merchant details. AuditEvents: technical changes and actor. Exact fields, constraints and recovery persistence outside rollback-prone DB need Phase 07/physical schema review; 26-table baseline remains a target, not a constraint on safety. Audit data never contains authentication secrets. No new DB created in this phase.
+
+## 9. Acceptance scenarios
+D01 Fresh offline install, authorized one-time bootstrap, create DB without default password.
+D02 Repeat/interrupt setup; existing DB never overwritten, safe resume/restore.
+D03 Wrong credentials, inactive users, bounded throttling, logout/restart and technical idle lock.
+D04 Owner/Manager/Cashier direct technical command denial; Developer normal business posting denial.
+D05 Owner reset with verified authorization; one-time use, expiry, old sessions invalid, no original password disclosure.
+D06 Invalid, expired or unauthorized licence denies new business/modules according to approved licence policy; recovery scope remains restricted.
+D07 Create Billing Only samosa and Full Retail kirana with same owner; separate configuration, sequence, print settings and data; no cross-business linkage.
+D08 Invalid dependencies, exhausted business count and stale revision rejected atomically.
+D09 Disable module blocked with unsettled obligations; activation opening stock and dependent settings validated; audit preserved.
+D10 Test print with synthetic data, missing printer recovery and no real invoice.
+D11 Verified backup/restore, wrong installation/failed migration protection, audit/credential rollback handling.
+D12 Technical diagnostics redacted, no unnecessary network/background work, no secrets in audit/logs, responsive UI on 4 GB target PC.
+D13 Concurrent checkout and configuration/restore; stale sessions rejected, no partial setup or cross-business posting.
+
+## 10. Gate
+Phase 06 requirements documented only. Bootstrap, password/lockout/idle policy, owner verification and recovery are proposed defaults requiring review. Phase 07 specifies signed offline licence, issuance, binding, expiry, renewal, recovery and threat model. Physical schema, Windows performance, encryption/key management, installer and actual security testing remain pending. No application code, migrations, installer, licence key, password or live user account created. BusinessLite development only; main and old business_saas unchanged.
