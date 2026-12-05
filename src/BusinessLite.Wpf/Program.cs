@@ -76,7 +76,7 @@ internal sealed class SetupWindow : Window
         this.path=path;
         licence=new OfflineLicense(Path.Combine(Path.GetDirectoryName(path)!,"licence.state"));
         Title="BusinessLite | WPF | Developer setup (development only)";
-        Width=1140;Height=760;MinWidth=760;MinHeight=520;WindowStartupLocation=WindowStartupLocation.CenterScreen;
+        Width=1140;Height=760;MinWidth=640;MinHeight=460;WindowStartupLocation=WindowStartupLocation.CenterScreen;
         FontFamily=new FontFamily("Segoe UI");FontSize=14;
         shell.Background=Canvas;
         shell.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(222)});
@@ -102,7 +102,7 @@ internal sealed class SetupWindow : Window
         activateLicence.Click+=(_,_)=>LicenceAction(true);
         refreshLicence.Click+=(_,_)=>LicenceAction(false);
         LoginPage();
-        Loaded+=(_,_)=>username.Focus();
+        Loaded+=(_,_)=> { FitWorkArea();FitPage();username.Focus(); };
         if(test) Loaded+=(_,_)=>Dispatcher.BeginInvoke(new Action(TestFlow));
     }
 
@@ -251,6 +251,15 @@ internal sealed class SetupWindow : Window
         footer.Children.Add(row);status.Margin=new Thickness(0,4,0,0);
         footer.Children.Add(status);footerFrame.Visibility=Visibility.Visible;
         FitPage();
+    }
+
+    private void FitWorkArea()
+    {
+        var area=SystemParameters.WorkArea;
+        MinWidth=Math.Min(640,area.Width);MinHeight=Math.Min(460,area.Height);
+        Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);
+        Left=Math.Clamp(Left,area.Left,Math.Max(area.Left,area.Right-Width));
+        Top=Math.Clamp(Top,area.Top,Math.Max(area.Top,area.Bottom-Height));
     }
 
     private double FitWidth(double preferred)
@@ -535,7 +544,11 @@ internal sealed class SetupWindow : Window
         CaptureAtCurrentSize(name);
         if(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE"))) return;
         double originalWidth=Width,originalHeight=Height;
-        try {Width=800;Height=600;UpdateLayout();FitPage();CaptureAtCurrentSize(name+"-compact");}
+        try
+        {
+            Width=800;Height=600;UpdateLayout();FitPage();CaptureAtCurrentSize(name+"-compact");
+            Width=680;Height=500;UpdateLayout();FitPage();CaptureAtCurrentSize(name+"-narrow");
+        }
         finally {Width=originalWidth;Height=originalHeight;UpdateLayout();FitPage();}
     }
 
@@ -544,6 +557,8 @@ internal sealed class SetupWindow : Window
         string? output=Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE");
         if(string.IsNullOrEmpty(output)) return;
         Directory.CreateDirectory(output);UpdateLayout();
+        var dpi=VisualTreeHelper.GetDpi(shell);
+        File.AppendAllText(Path.Combine(output,"display-metrics.txt"),$"{name}; dpi={dpi.PixelsPerInchX:0}x{dpi.PixelsPerInchY:0}; windowDIP={ActualWidth:0}x{ActualHeight:0}; clientDIP={shell.ActualWidth:0}x{shell.ActualHeight:0}; workAreaDIP={SystemParameters.WorkArea.Width:0}x{SystemParameters.WorkArea.Height:0}\n");
         if(!Title.Contains("WPF") || !navigation.Children.OfType<TextBlock>().Any(label=>
             label.Name=="FrameworkLabel" && label.Text=="WPF edition" && label.IsVisible))
             throw new Exception("WPF identity label missing: "+name);
@@ -562,7 +577,7 @@ internal sealed class SetupWindow : Window
             }
         }
         var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap(
-            (int)Math.Ceiling(shell.ActualWidth),(int)Math.Ceiling(shell.ActualHeight),96,96,PixelFormats.Pbgra32);
+            (int)Math.Ceiling(shell.ActualWidth*dpi.DpiScaleX),(int)Math.Ceiling(shell.ActualHeight*dpi.DpiScaleY),dpi.PixelsPerInchX,dpi.PixelsPerInchY,PixelFormats.Pbgra32);
         bitmap.Render(shell);
         var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));

@@ -81,7 +81,8 @@ internal sealed class SetupForm : Form
         licence = new OfflineLicense(Path.Combine(Path.GetDirectoryName(path)!, "licence.state"));
         Text = "BusinessLite | WinForms | Developer setup (development only)";
         StartPosition=FormStartPosition.CenterScreen;
-        ClientSize=new Size(1120,720); MinimumSize=new Size(760,520);
+        ClientSize=new Size(1120,720); MinimumSize=new Size(640,460);
+        AutoScaleDimensions=new SizeF(96,96);
         AutoScaleMode=AutoScaleMode.Dpi;
         Font=new Font("Segoe UI",10); BackColor=Color.FromArgb(244,246,250);
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,222));
@@ -115,7 +116,8 @@ internal sealed class SetupForm : Form
         body.SizeChanged+=(_,_)=>FitPage();
         status.TextChanged+=(_,_)=> { if(footer.Visible && status.Parent==footer) FitPage(); };
         LoginPage();
-        Shown+=(_,_)=>username.Focus();
+        Shown+=(_,_)=> { FitWorkArea();FitPage();username.Focus(); };
+        DpiChanged+=(_,_)=>BeginInvoke(new Action(()=> { FitWorkArea();FitPage(); }));
         if (test) Shown += (_,_) => TestFlow();
     }
 
@@ -188,7 +190,7 @@ internal sealed class SetupForm : Form
     private void NavButton(Button button, bool selected)
     {
         button.BackColor=selected?Color.FromArgb(37,62,94):Navy;
-        button.ForeColor=Color.White;button.Width=182;button.Margin=new Padding(0,3,0,3);
+        button.ForeColor=Color.White;button.Width=Px(182);button.Margin=new Padding(0,3,0,3);
         button.TextAlign=ContentAlignment.MiddleLeft;button.Padding=new Padding(10,0,0,0);
         navigation.Controls.Add(button);
     }
@@ -203,7 +205,7 @@ internal sealed class SetupForm : Form
         footer.Visible=false;
         contentHost.RowStyles[1].Height=0;
         foreach(Control old in navigation.Controls.Cast<Control>().ToArray()) old.Dispose();
-        shell.ColumnStyles[0].Width=signedIn?222:310;
+        shell.ColumnStyles[0].Width=Px(signedIn?222:310);
         navigation.Controls.Add(new Label { Text="BusinessLite",ForeColor=Color.White,AutoSize=true,
             Font=new Font("Segoe UI",18,FontStyle.Bold),Margin=new Padding(4,0,0,2) });
         navigation.Controls.Add(new Label { Name="FrameworkLabel", Text="WinForms edition", AutoSize=true,
@@ -284,6 +286,17 @@ internal sealed class SetupForm : Form
     }
 
     // Adjust only the current layout; never rebuild a page or discard entered values on resize.
+    private int Px(int value) => (int)Math.Round(value*DeviceDpi/96.0);
+
+    private void FitWorkArea()
+    {
+        var area=Screen.FromControl(this).WorkingArea;
+        MinimumSize=new Size(Math.Min(Px(640),area.Width),Math.Min(Px(460),area.Height));
+        Size=new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));
+        Location=new Point(Math.Clamp(Left,area.Left,Math.Max(area.Left,area.Right-Width)),
+            Math.Clamp(Top,area.Top,Math.Max(area.Top,area.Bottom-Height)));
+    }
+
     private void FitPage()
     {
         if(fitting || body.Controls.Count!=1 || body.Controls[0] is not FlowLayoutPanel page || body.ClientSize.Width<100) return;
@@ -291,10 +304,9 @@ internal sealed class SetupForm : Form
         try
         {
             page.SuspendLayout();
-            int available=Math.Max(240,body.ClientSize.Width-56);
-            int loginInset=signedIn ? 20 : Math.Max(20,(body.ClientSize.Width-460)/2);
-            page.Padding=new Padding(loginInset,signedIn?20:36,20,20);
-            available=Math.Max(240,body.ClientSize.Width-loginInset-36);
+            int loginInset=signedIn ? Px(20) : Math.Max(Px(20),(body.ClientSize.Width-Px(460))/2);
+            page.Padding=new Padding(loginInset,Px(signedIn?20:36),Px(20),Px(20));
+            int available=Math.Max(Px(180),body.ClientSize.Width-loginInset-Px(36));
             FitChildren(page,available);
             if(footer.Visible) FitFooter();
         }
@@ -314,7 +326,7 @@ internal sealed class SetupForm : Form
             row.Width=available;
             foreach(Button button in row.Controls.OfType<Button>())
             {
-                button.Width=Math.Min(190,Math.Max(1,available-button.Margin.Horizontal));
+                button.Width=Math.Min(Px(190),Math.Max(1,available-button.Margin.Horizontal));
                 int width=button.Width+button.Margin.Horizontal;
                 int height=button.Height+button.Margin.Vertical;
                 if(occupied>0 && occupied+width>available)
@@ -333,7 +345,7 @@ internal sealed class SetupForm : Form
         contentHost.PerformLayout();
     }
 
-    private static void FitChildren(FlowLayoutPanel parent,int available)
+    private void FitChildren(FlowLayoutPanel parent,int available)
     {
         foreach(Control child in parent.Controls)
         {
@@ -341,21 +353,21 @@ internal sealed class SetupForm : Form
             {
                 if(group.Tag is int preferred)
                 {
-                    int width=Math.Min(preferred,Math.Max(220,available-group.Margin.Horizontal));
+                    int width=Math.Min(Px(preferred),Math.Max(Px(180),available-group.Margin.Horizontal));
                     group.MinimumSize=Size.Empty;group.MaximumSize=new Size(width,0);
                     group.MinimumSize=new Size(width,0);
-                    FitChildren(group,Math.Max(180,width-group.Padding.Horizontal));
+                    FitChildren(group,Math.Max(Px(140),width-group.Padding.Horizontal));
                 }
                 else
                 {
-                    group.MaximumSize=new Size(Math.Max(180,available-group.Margin.Horizontal),0);
-                    FitChildren(group,Math.Max(180,available-group.Margin.Horizontal-group.Padding.Horizontal));
+                    group.MaximumSize=new Size(Math.Max(Px(140),available-group.Margin.Horizontal),0);
+                    FitChildren(group,Math.Max(Px(140),available-group.Margin.Horizontal-group.Padding.Horizontal));
                 }
             }
             else if(child is Label label)
-                label.MaximumSize=new Size(Math.Max(160,available-child.Margin.Horizontal),0);
+                label.MaximumSize=new Size(Math.Max(Px(120),available-child.Margin.Horizontal),0);
             else if(child.Tag is int requested)
-                child.Width=Math.Min(requested,Math.Max(160,available-child.Margin.Horizontal));
+                child.Width=Math.Min(Px(requested),Math.Max(Px(120),available-child.Margin.Horizontal));
         }
     }
 
@@ -645,8 +657,10 @@ internal sealed class SetupForm : Form
         var original=Size;
         try
         {
-            Size=new Size(800,600);PerformLayout();FitPage();
+            Size=new Size(Px(800),Px(600));PerformLayout();FitPage();
             CaptureAtCurrentSize(name+"-compact");
+            Size=new Size(Px(680),Px(500));PerformLayout();FitPage();
+            CaptureAtCurrentSize(name+"-narrow");
         }
         finally {Size=original;PerformLayout();FitPage();}
     }
@@ -657,6 +671,7 @@ internal sealed class SetupForm : Form
         if(string.IsNullOrEmpty(output)) return;
         Directory.CreateDirectory(output);
         PerformLayout();Application.DoEvents();
+        File.AppendAllText(Path.Combine(output,"display-metrics.txt"),$"{name}; dpi={DeviceDpi}; window={Width}x{Height}; client={ClientSize.Width}x{ClientSize.Height}; workArea={Screen.FromControl(this).WorkingArea.Width}x{Screen.FromControl(this).WorkingArea.Height}\n");
         if(!Text.Contains("WinForms") || navigation.Controls["FrameworkLabel"] is not Label edition ||
             edition.Text!="WinForms edition" || !edition.Visible)
             throw new Exception("WinForms identity label missing: "+name);
