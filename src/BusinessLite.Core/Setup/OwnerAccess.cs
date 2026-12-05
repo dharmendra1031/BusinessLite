@@ -41,6 +41,23 @@ public static class OwnerAccess
             throw new UnauthorizedAccessException("Owner access denied.");
         }
 
+        var result=ReadScopes(db,tx,owner.Value,businessId,locationId,null,null);
+        tx.Commit();
+        if(result.Count==0) throw new UnauthorizedAccessException("Owner access denied.");
+        return result;
+    }
+
+    public static OwnerPreviewSession SignIn(string path,string username,string password)
+    {
+        path=Path.GetFullPath(path);
+        var rows=Read(path,username,password,null,null);
+        return new OwnerPreviewSession(path,rows[0]);
+    }
+
+    internal static IReadOnlyList<OwnerBusinessPreview> ReadScopes(
+        SqliteConnection db,SqliteTransaction tx,long owner,long? businessId,long? locationId,
+        string? installationId,long? securityRevision)
+    {
         using var cmd=db.CreateCommand();
         cmd.Transaction=tx;
         cmd.CommandText="""
@@ -61,11 +78,15 @@ public static class OwnerAccess
               AND (m.AllLocations=1 OR EXISTS (
                     SELECT 1 FROM UserLocations ul
                     WHERE ul.UserId=m.UserId AND ul.BusinessId=m.BusinessId AND ul.LocationId=l.Id))
+              AND ($installation IS NULL OR i.InstallationId=$installation)
+              AND ($revision IS NULL OR u.SecurityRevision=$revision)
               AND ($business IS NULL OR b.Id=$business)
               AND ($location IS NULL OR l.Id=$location)
             ORDER BY b.Name,b.Id,l.IsDefault DESC,l.Name,l.Id;
             """;
-        cmd.Parameters.AddWithValue("$owner",owner.Value);
+        cmd.Parameters.AddWithValue("$owner",owner);
+        cmd.Parameters.AddWithValue("$installation",(object?)installationId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$revision",(object?)securityRevision ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$business",(object?)businessId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$location",(object?)locationId ?? DBNull.Value);
         ShopModules[] flags=[ShopModules.Purchase,ShopModules.Inventory,ShopModules.Supplier,
@@ -85,8 +106,6 @@ public static class OwnerAccess
                     row.GetInt64(10),modules,row.GetInt64(11)==1,row.GetInt64(12)==1));
             }
         }
-        tx.Commit();
-        if(result.Count==0) throw new UnauthorizedAccessException("Owner access denied.");
         return result.AsReadOnly();
     }
 }

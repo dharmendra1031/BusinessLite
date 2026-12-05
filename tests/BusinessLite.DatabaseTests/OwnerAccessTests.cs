@@ -26,16 +26,35 @@ internal static class OwnerAccessTests
         Denied(()=>OwnerAccess.SelectBusiness(path,"owner1",pw,a,second.LocationId),"Mismatched business/location denied");
         Denied(()=>OwnerAccess.ListBusinesses(path,"developer",dev),"Developer cannot enter owner access");
         Denied(()=>OwnerAccess.ListBusinesses(path,"owner1","wrong"),"Wrong owner credentials denied");
+        using var session=OwnerAccess.SignIn(path,"owner1",pw);
+        Check(session.ListBusinesses().Count==2,"Preview session lists both permitted shops");
+        Check(session.SelectBusiness(a,first.LocationId).BusinessId==a &&
+              session.SelectBusiness(b,second.LocationId).BusinessId==b,"Preview session switches scopes without password");
+        using(var forged=OwnerAccess.SignIn(path,"owner1",pw))
+        {
+            Denied(()=>forged.SelectBusiness(c,third.LocationId),"Session forged business denied");
+            Check(forged.IsExpired,"Denied selection closes session");
+        }
+        using(var loggedOut=OwnerAccess.SignIn(path,"owner1",pw))
+        {
+            loggedOut.Dispose();
+            Denied(()=>loggedOut.ListBusinesses(),"Disposed session cannot be reused");
+        }
         using var db=LocalDatabase.Open(path);
+        Denied(()=>OwnerAccess.ListBusinesses(path,"owner1","wrong"),"Owner failed login after session creation");
         Check(Scalar($"SELECT FailedAttempts FROM Users WHERE Id={first.OwnerId}")==1,"Owner failed attempt persisted");
         OwnerAccess.ListBusinesses(path,"owner1",pw);
         Check(Scalar($"SELECT FailedAttempts FROM Users WHERE Id={first.OwnerId}")==0,"Owner valid authentication resets attempts");
         Execute($"UPDATE Businesses SET SettingsRevision=SettingsRevision+1 WHERE Id={a};");
         Check(OwnerAccess.SelectBusiness(path,"owner1",pw,a,first.LocationId).SettingsRevision==first.SettingsRevision+1,"Scope reflects current settings revision");
+        Check(session.SelectBusiness(a,first.LocationId).SettingsRevision==first.SettingsRevision+1,"Session reads current settings revision");
         Execute($"UPDATE Users SET SecurityRevision=SecurityRevision+1 WHERE Id={first.OwnerId};");
         Check(OwnerAccess.SelectBusiness(path,"owner1",pw,a,first.LocationId).SecurityRevision==first.SecurityRevision+1,"Scope reflects current security revision");
+        Denied(()=>session.ListBusinesses(),"Security revision invalidates preview session");
+        using var revoked=OwnerAccess.SignIn(path,"owner1",pw);
         Execute($"UPDATE BusinessUsers SET Role='Cashier' WHERE BusinessId={a} AND UserId={first.OwnerId};");
         Denied(()=>OwnerAccess.SelectBusiness(path,"owner1",pw,a,first.LocationId),"Cashier membership cannot grant owner access");
+        Denied(()=>revoked.SelectBusiness(a,first.LocationId),"Session rechecks role and membership");
         Execute($"UPDATE BusinessUsers SET Role='Owner',Active=0 WHERE BusinessId={a} AND UserId={first.OwnerId};");
         Denied(()=>OwnerAccess.SelectBusiness(path,"owner1",pw,a,first.LocationId),"Inactive owner membership denied");
         Execute($"UPDATE BusinessUsers SET Active=1,AllLocations=0 WHERE BusinessId={a} AND UserId={first.OwnerId};");

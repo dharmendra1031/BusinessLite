@@ -73,7 +73,8 @@ internal sealed class SetupWindow : Window
     private readonly Button ownerBack=new() { Content="Back to sign in" };
     private readonly ComboBox ownerBusinesses=new();
     private bool ownerMode;
-    private string ownerIdentity="";
+    private OwnerPreviewSession? ownerSession;
+    private readonly Button ownerSwitch=new() { Content="Switch business" };
     private OwnerBusinessPreview? preview;
     private bool signedIn;
     private string developer="";
@@ -113,6 +114,11 @@ internal sealed class SetupWindow : Window
         ownerBack.Click+=(_,_)=>LoginPage();
         ownerLogin.Click+=(_,_)=>OwnerSignIn();
         ownerSelect.Click+=(_,_)=>OpenOwnerBusiness();
+        ownerSwitch.Click+=(_,_)=>ShowOwnerSelection();
+        var sessionTimer=new System.Windows.Threading.DispatcherTimer { Interval=TimeSpan.FromSeconds(5) };
+        sessionTimer.Tick+=(_,_)=> { if(ownerSession?.IsExpired==true) { LoginPage();status.Text="Owner access timed out. Sign in again."; } };
+        Closed+=(_,_)=> { sessionTimer.Stop();ownerSession?.Dispose(); };
+        sessionTimer.Start();
         LoginPage();
         Loaded+=(_,_)=> { FitWorkArea();FitPage();username.Focus(); };
         if(test) Loaded+=(_,_)=>Dispatcher.BeginInvoke(new Action(TestFlow));
@@ -127,7 +133,7 @@ internal sealed class SetupWindow : Window
 
     private FrameworkElement[] Reusable()=>[username,password,developerName,business,type,owner,ownerName,ownerPassword,
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,newShop,
-        licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses];
+        licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses,ownerSwitch];
 
     private static string ProfileLabel(ShopProfile value) => value switch
     {
@@ -216,6 +222,7 @@ internal sealed class SetupWindow : Window
         }
         else if(ownerMode)
         {
+            if(preview is not null) NavButton(ownerSwitch,false);
             NavButton(ownerBack,false);
         }
         else
@@ -379,7 +386,7 @@ internal sealed class SetupWindow : Window
 
     private void LoginPage()
     {
-        signedIn=false;developer="";ownerMode=false;ownerIdentity="";preview=null;ownerBusinesses.ItemsSource=null;password.Clear();ownerPassword.Clear();licenceKey.Clear();
+        signedIn=false;developer="";ownerMode=false;ownerSession?.Dispose();ownerSession=null;preview=null;ownerBusinesses.ItemsSource=null;password.Clear();ownerPassword.Clear();licenceKey.Clear();
         bool fresh=!File.Exists(path);
         Page(fresh?"Set up your installation":"Welcome back");
         var card=Card(body,fresh?"First-time setup":"Developer sign in",
@@ -395,7 +402,7 @@ internal sealed class SetupWindow : Window
     private void OwnerLoginPage()
     {
         if(signedIn || !File.Exists(path)) return;
-        ownerMode=true;ownerIdentity="";preview=null;ownerBusinesses.ItemsSource=null;
+        ownerMode=true;ownerSession?.Dispose();ownerSession=null;preview=null;ownerBusinesses.ItemsSource=null;
         username.Clear();password.Clear();ownerPassword.Clear();licenceKey.Clear();
         Page("Owner sign in");
         commission.IsDefault=false;login.IsDefault=false;save.IsDefault=false;saveModules.IsDefault=false;activateLicence.IsDefault=false;
@@ -407,18 +414,30 @@ internal sealed class SetupWindow : Window
 
     private void OwnerSignIn()
     {
-        if(!ownerMode || signedIn || ownerIdentity.Length!=0) return;
+        if(!ownerMode || signedIn || ownerSession is not null) return;
         ClearFieldError();
         if(string.IsNullOrWhiteSpace(username.Text)) { Invalid(username,"Enter the owner username.");return; }
         if(password.Password.Length==0) { Invalid(password,"Enter the owner password.");return; }
         try
         {
-            var rows=OwnerAccess.ListBusinesses(path,username.Text,password.Password);
-            ownerIdentity=username.Text;
+            ownerSession=OwnerAccess.SignIn(path,username.Text,password.Password);
+            ShowOwnerSelection();
+        }
+        catch { OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
+        finally { password.Clear(); }
+    }
+
+    private void ShowOwnerSelection()
+    {
+        if(!ownerMode || signedIn || ownerSession is null) return;
+        try
+        {
+            var rows=ownerSession.ListBusinesses();
+            preview=null;
             Page("Select your business");
-            var card=Card(body,"Your businesses","Select an authorized shop and confirm your password.",440);
+            var card=Card(body,"Your businesses","Select an authorized shop and location. No password re-entry required.",440);
             ownerBusinesses.ItemsSource=rows;ownerBusinesses.SelectedIndex=0;
-            Field(card,"Business and location",ownerBusinesses,400);Field(card,"Owner password",password,400);
+            Field(card,"Business and location",ownerBusinesses,400);
             Actions(ownerSelect);ownerSelect.IsDefault=true;PrepareKeyboard(ownerBusinesses);
         }
         catch { OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
@@ -427,13 +446,12 @@ internal sealed class SetupWindow : Window
 
     private void OpenOwnerBusiness()
     {
-        if(!ownerMode || signedIn || ownerIdentity.Length==0) return;
+        if(!ownerMode || signedIn || ownerSession is null) return;
         ClearFieldError();
         if(ownerBusinesses.SelectedItem is not OwnerBusinessPreview shop) { Invalid(ownerBusinesses,"Select a business.");return; }
-        if(password.Password.Length==0) { Invalid(password,"Enter the owner password.");return; }
         try
         {
-            preview=OwnerAccess.SelectBusiness(path,ownerIdentity,password.Password,shop.BusinessId,shop.LocationId);
+            preview=ownerSession.SelectBusiness(shop.BusinessId,shop.LocationId);
             var selected=preview;
             ownerBusinesses.ItemsSource=null;
             Page("Owner dashboard");
@@ -721,18 +739,26 @@ internal sealed class SetupWindow : Window
             Click(logout);
             if(signedIn || password.Password.Length!=0) throw new Exception("Logout failed");
             DeveloperSetup.StageBusiness(path,"developer",secret,"Other shop","Retail",ShopProfile.FullRetail,"other","Other",secret);
+            DeveloperSetup.StageBusiness(path,"developer",secret,"Tea Shop","Counter",ShopProfile.BillingOnly,"owner","",secret,true);
             Click(ownerEntry);Capture("06-owner-login");
             username.Text="developer";password.Password=secret;Click(ownerLogin);
-            if(!ownerMode || ownerIdentity.Length!=0 || !status.Text.Contains("denied")) throw new Exception("Developer entered owner mode");
+            if(!ownerMode || ownerSession is not null || !status.Text.Contains("denied")) throw new Exception("Developer entered owner mode");
             username.Text="owner";password.Password=secret;Click(ownerLogin);
-            if(!ownerMode || signedIn || ownerBusinesses.Items.Count!=1 || password.Password.Length!=0) throw new Exception("Owner selection isolation failed");
+            if(!ownerMode || signedIn || ownerBusinesses.Items.Count!=2 || password.Password.Length!=0) throw new Exception("Owner selection isolation failed");
             Capture("07-owner-selection");
-            password.Password=secret;Click(ownerSelect);
+            Click(ownerSelect);
             if(preview is null || preview.BusinessName!="Snack Shop" || signedIn || password.Password.Length!=0 ||
                 navigation.Children.Contains(newShop)) throw new Exception("Owner preview failed");
             Capture("08-owner-dashboard");
+            Click(ownerSwitch);
+            if(ownerBusinesses.Items.Count!=2 || password.Password.Length!=0) throw new Exception("Business switch list failed");
+            ownerBusinesses.SelectedIndex=1;
+            Click(ownerSelect);
+            if(preview?.BusinessName!="Tea Shop" || password.Password.Length!=0) throw new Exception("Passwordless authorized switch failed");
+            var former=ownerSession;
             Click(ownerBack);
-            if(ownerMode || preview is not null || ownerIdentity.Length!=0 || ownerBusinesses.Items.Count!=0) throw new Exception("Owner logout failed");
+            if(ownerMode || preview is not null || ownerSession is not null || ownerBusinesses.Items.Count!=0) throw new Exception("Owner logout failed");
+            if(former is null || !former.IsExpired) throw new Exception("Owner session not invalidated");
             ExitCode=0;
         }
         catch(Exception ex)
