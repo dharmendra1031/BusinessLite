@@ -1,5 +1,6 @@
 using BusinessLite.Core.Database;
 using BusinessLite.Core.Setup;
+using BusinessLite.Core.Products;
 using Microsoft.Data.Sqlite;
 
 internal static class StagedProductTests
@@ -60,9 +61,53 @@ internal static class StagedProductTests
         using var check=db.CreateCommand();check.CommandText="PRAGMA foreign_key_check;";
         Check(check.ExecuteScalar() is null,"Catalogue foreign keys");
         BarcodeTests(folder);
+        ProductApplicationTests(folder);
         void Execute(string sql) { using var cmd=db.CreateCommand();cmd.CommandText=sql;cmd.ExecuteNonQuery(); }
         long Scalar(string sql) { using var cmd=db.CreateCommand();cmd.CommandText=sql;return Convert.ToInt64(cmd.ExecuteScalar()); }
     }
+    private static void ProductApplicationTests(string folder)
+    {
+        var unit = OwnerPreviewSession.StandardUnits.Single(u => u.Code == "PCS");
+        Check(ProductApplicationService.ValidateDraft(true, "", unit, "", "1").Field == ProductField.Name,
+            "Shared product draft rejects missing name");
+        Check(ProductApplicationService.ValidateDraft(true, "Item", null, "", "1").Field == ProductField.Unit,
+            "Shared product draft rejects missing unit");
+        Check(ProductApplicationService.ValidateDraft(true, "Item", unit, "4006381333932", "1").Field == ProductField.Barcode,
+            "Shared product draft rejects invalid GTIN");
+        foreach (string invalid in new[] { "0", "-1", "1.001", "1000000000.01", "abc" })
+            Check(ProductApplicationService.ValidateDraft(false, "", null, "", invalid).Field == ProductField.Price,
+                "Shared price validation rejects " + invalid);
+        var blank = ProductApplicationService.ValidateDraft(true, "Item", unit, "", "");
+        Check(blank.IsValid && blank.PricePaise is null, "Shared optional price");
+        var amount = ProductApplicationService.ValidateDraft(true, "Item", unit, "", "12.34");
+        Check(amount.IsValid && amount.PricePaise == 1234 && ProductApplicationService.FormatPrice(1234) == "12.34",
+            "Shared integer paise conversion");
+
+        string path = Path.Combine(folder, "product-application.db");
+        const string dev = "Synthetic-Developer-123", pw = "Synthetic-Owner-456";
+        DeveloperSetup.Commission(path, "developer", "Developer", dev);
+        DeveloperSetup.StageBusiness(path, "developer", dev, "Test Shop", "Retail",
+            ShopProfile.BillingOnly, "owner", "Owner", pw);
+        using var session = OwnerAccess.SignIn(path, "owner", pw);
+        var scope = session.ListBusinesses().Single();
+        var input = new NewStagedProduct("Item", "PCS", 1234, false, "ITEM");
+        var saved = ProductApplicationService.Save(session, scope, input, null, 1234);
+        Check(saved.Succeeded && saved.Value > 0, "Shared product save returns typed success");
+        var duplicate = ProductApplicationService.Save(session, scope, input, null, 1234);
+        Check(!duplicate.Succeeded && duplicate.Error == ProductOperationError.Constraint,
+            "Shared duplicate error does not leak SQLite exception");
+        var search = ProductApplicationService.Search(session, scope, "ITEM");
+        Check(search.Succeeded && search.Value.Single().Id == saved.Value, "Shared search returns persisted product");
+        var existing = search.Value.Single();
+        Check(ProductApplicationService.Save(session, scope, null, existing, 1500).Succeeded,
+            "Shared selling price update");
+        Check(!ProductApplicationService.Save(session, scope, null, existing, 2000).Succeeded,
+            "Shared stale revision rejected");
+        session.Dispose();
+        Check(ProductApplicationService.Search(session, scope, "").Error == ProductOperationError.AccessDenied,
+            "Shared search rejects closed session");
+    }
+
     private static void BarcodeTests(string folder)
     {
         string path=Path.Combine(folder,"barcode.db");
