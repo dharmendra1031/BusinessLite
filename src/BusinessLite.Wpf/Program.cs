@@ -35,6 +35,9 @@ internal sealed class SetupWindow : Window
     private readonly string path;
     private readonly StackPanel body=new() { Margin=new Thickness(20) };
     private readonly Grid shell=new();
+    private readonly Grid contentHost=new();
+    private readonly StackPanel footer=new() { Margin=new Thickness(18,6,18,8) };
+    private readonly Border footerFrame=new() { Background=Brushes.White,Visibility=Visibility.Collapsed };
     private readonly StackPanel navigation=new() { Margin=new Thickness(16,24,16,16) };
     private readonly TextBlock status=new() { TextWrapping=TextWrapping.Wrap };
     private readonly TextBox username=new() { MaxLength=128 };
@@ -81,7 +84,10 @@ internal sealed class SetupWindow : Window
         var side=new Border {Background=Navy,Child=navigation};
         shell.Children.Add(side);
         var scroll=new ScrollViewer {Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
-        Grid.SetColumn(scroll,1);shell.Children.Add(scroll);Content=shell;
+        contentHost.RowDefinitions.Add(new RowDefinition {Height=new GridLength(1,GridUnitType.Star)});
+        contentHost.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
+        contentHost.Children.Add(scroll);footerFrame.Child=footer;Grid.SetRow(footerFrame,1);contentHost.Children.Add(footerFrame);
+        Grid.SetColumn(contentHost,1);shell.Children.Add(contentHost);Content=shell;
         body.SizeChanged+=(_,_)=>FitPage();
         ApplyStyle();
         profile.ItemsSource=Enum.GetValues<ShopProfile>(); profile.SelectedIndex=0;
@@ -177,7 +183,7 @@ internal sealed class SetupWindow : Window
     private void Page(string title)
     {
         foreach(var item in Reusable()) if(item.Parent is Panel parent) parent.Children.Remove(item);
-        body.Children.Clear();navigation.Children.Clear();status.Text="";
+        body.Children.Clear();navigation.Children.Clear();footer.Children.Clear();footerFrame.Visibility=Visibility.Collapsed;status.Text="";
         body.HorizontalAlignment=signedIn?HorizontalAlignment.Stretch:HorizontalAlignment.Center;
         body.MaxWidth=signedIn?double.PositiveInfinity:460;
         shell.ColumnDefinitions[0].Width=new GridLength(signedIn?222:310);
@@ -228,6 +234,19 @@ internal sealed class SetupWindow : Window
         button.Background=Teal;button.Foreground=Brushes.White;button.HorizontalAlignment=HorizontalAlignment.Left;
         button.HorizontalContentAlignment=HorizontalAlignment.Center;button.MinWidth=190;
         panel.Children.Add(button);
+    }
+
+    private void Actions(params Button[] buttons)
+    {
+        var row=new WrapPanel {Orientation=Orientation.Horizontal};
+        foreach(var button in buttons)
+        {
+            button.Margin=new Thickness(0,2,8,2);
+            Primary(row,button);
+        }
+        footer.Children.Add(row);status.Margin=new Thickness(0,4,0,0);
+        footer.Children.Add(status);footerFrame.Visibility=Visibility.Visible;
+        FitPage();
     }
 
     private double FitWidth(double preferred)
@@ -297,10 +316,8 @@ internal sealed class SetupWindow : Window
         existingOwner.IsChecked=false;account.Children.Add(existingOwner);
         Field(account,"Owner username",owner);Field(account,"Owner display name",ownerName);
         Field(account,"Owner password (12+ characters)",ownerPassword);
-        var confirmation=Card(body,"03   Confirm and save","Enter the developer password to save, open modules or view the licence.",672);
-        var actions=new WrapPanel {Orientation=Orientation.Horizontal};confirmation.Children.Add(actions);
-        var credentials=new StackPanel {Width=292};actions.Children.Add(credentials);Field(credentials,"Developer password",password);
-        save.VerticalAlignment=VerticalAlignment.Bottom;Primary(actions,save);confirmation.Children.Add(status);FitPage();
+        var confirmation=Card(body,"03   Confirm and save","Enter the developer password to save or open another protected page.",672);
+        Field(confirmation,"Developer password",password);Actions(save);
     }
 
     private void Save()
@@ -332,7 +349,7 @@ internal sealed class SetupWindow : Window
             left.Children.Add(switches);LoadModules();
             var right=Card(row,"02   Confirm changes","Both developer and business owner approval are required.");
             Field(right,"Owner username",owner);Field(right,"Owner password",ownerPassword);
-            Field(right,"Developer password",password);Primary(right,saveModules);right.Children.Add(status);FitPage();
+            Field(right,"Developer password",password);Actions(saveModules);
         }
         catch { status.Text="Business list unavailable. Confirm developer password."; }
         finally { password.Clear();ownerPassword.Clear(); }
@@ -373,9 +390,7 @@ internal sealed class SetupWindow : Window
         var activationCard=Card(body,"02   Activate or renew","Paste the signed licence from the authorised issuer. Expiry cannot be edited.",640);
         Field(activationCard,"Signed licence key",licenceKey,600);licenceKey.Height=78;
         Field(activationCard,"Developer password",password);
-        var actions=new WrapPanel {Orientation=Orientation.Horizontal};
-        Primary(actions,activateLicence);Primary(actions,refreshLicence);activationCard.Children.Add(actions);
-        activationCard.Children.Add(status);
+        Actions(activateLicence,refreshLicence);
         ShowLicence(licence.Check());FitPage();
     }
 
@@ -435,6 +450,20 @@ internal sealed class SetupWindow : Window
         if(!Title.Contains("WPF") || !navigation.Children.OfType<TextBlock>().Any(label=>
             label.Name=="FrameworkLabel" && label.Text=="WPF edition" && label.IsVisible))
             throw new Exception("WPF identity label missing: "+name);
+        if(signedIn)
+        {
+            var required=new[] {save,saveModules,activateLicence,refreshLicence}.Where(b=>b.IsVisible).ToArray();
+            if(!footerFrame.IsVisible || required.Length==0 || status.Parent!=footer)
+                throw new Exception("Persistent action area missing: "+name);
+            var viewport=new Rect(0,0,shell.ActualWidth,shell.ActualHeight);
+            var footerBounds=footerFrame.TransformToAncestor(shell).TransformBounds(new Rect(0,0,footerFrame.ActualWidth,footerFrame.ActualHeight));
+            foreach(var button in required)
+            {
+                var bounds=button.TransformToAncestor(shell).TransformBounds(new Rect(0,0,button.ActualWidth,button.ActualHeight));
+                if(!viewport.Contains(bounds) || !footerBounds.Contains(bounds) || bounds.Width<=0 || bounds.Height<=0)
+                    throw new Exception("Action outside visible footer: "+name+" "+button.Content);
+            }
+        }
         var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap(
             (int)Math.Ceiling(shell.ActualWidth),(int)Math.Ceiling(shell.ActualHeight),96,96,PixelFormats.Pbgra32);
         bitmap.Render(shell);
@@ -455,10 +484,14 @@ internal sealed class SetupWindow : Window
             if(signedIn) throw new Exception("Wrong login accepted");
             password.Password=secret;Click(login);
             if(!signedIn) throw new Exception("Correct login denied");
-            Capture("03-business-setup");
+            business.Text="Snack Shop";Capture("03-business-setup");
+            if(business.Text!="Snack Shop") throw new Exception("Resize lost business input");
             business.Text="Snack Shop";type.Text="Counter";owner.Text="owner";ownerName.Text="Owner";
             ownerPassword.Password=secret;profile.SelectedItem=ShopProfile.BillingOnly;password.Password=secret;
+            double normalWidth=Width,normalHeight=Height;
+            Width=800;Height=600;UpdateLayout();FitPage();
             Click(save);
+            Width=normalWidth;Height=normalHeight;UpdateLayout();FitPage();
             if(!status.Text.Contains("saved")) throw new Exception("Setup failed");
             using var db=LocalDatabase.Open(path);
             using var cmd=db.CreateCommand();

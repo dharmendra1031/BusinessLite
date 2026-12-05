@@ -35,6 +35,9 @@ internal sealed class SetupForm : Form
     private readonly string path;
     private readonly bool test;
     private readonly Panel body = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.FromArgb(244,246,250) };
+    private readonly TableLayoutPanel contentHost=new() { Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty };
+    private readonly FlowLayoutPanel footer=new() { Dock=DockStyle.Fill,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,
+        FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(18,6,18,8),Margin=Padding.Empty,BackColor=Color.White };
     private readonly FlowLayoutPanel navigation = new() { Dock=DockStyle.Fill, FlowDirection=FlowDirection.TopDown, WrapContents=false, Padding=new Padding(16,24,16,16), BackColor=Color.FromArgb(19,39,68) };
     private readonly TableLayoutPanel shell = new() { Dock=DockStyle.Fill, ColumnCount=2, RowCount=1, Margin=Padding.Empty };
     private readonly Label workspace = new() { Text="Developer workspace", AutoSize=true, ForeColor=Color.FromArgb(148,163,184), Margin=new Padding(4,4,0,20) };
@@ -84,7 +87,12 @@ internal sealed class SetupForm : Form
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,222));
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        shell.Controls.Add(navigation,0,0);shell.Controls.Add(body,1,0);Controls.Add(shell);
+        contentHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        contentHost.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        contentHost.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        contentHost.Controls.Add(body,0,0);contentHost.Controls.Add(footer,0,1);
+        footer.Visible=false;
+        shell.Controls.Add(navigation,0,0);shell.Controls.Add(contentHost,1,0);Controls.Add(shell);
         ApplyStyle();
         profile.FormattingEnabled=true;
         profile.Format+=(_,e)=> { if(e.ListItem is ShopProfile selected) e.Value=ProfileLabel(selected); };
@@ -187,6 +195,8 @@ internal sealed class SetupForm : Form
         // Reparent the existing fields and event-bound controls; dispose only temporary layout.
         foreach(var control in Reusable()) control.Parent?.Controls.Remove(control);
         foreach(Control old in body.Controls.Cast<Control>().ToArray()) old.Dispose();
+        foreach(Control old in footer.Controls.Cast<Control>().ToArray()) old.Dispose();
+        footer.Visible=false;
         foreach(Control old in navigation.Controls.Cast<Control>().ToArray()) old.Dispose();
         shell.ColumnStyles[0].Width=signedIn?222:310;
         navigation.Controls.Add(new Label { Text="BusinessLite",ForeColor=Color.White,AutoSize=true,
@@ -252,6 +262,21 @@ internal sealed class SetupForm : Form
         panel.Controls.Add(button);
     }
 
+    private void Actions(params Button[] buttons)
+    {
+        var row=Row();
+        foreach(var button in buttons)
+        {
+            button.Margin=new Padding(0,2,8,2);
+            Primary(row,button);
+        }
+        footer.Controls.Add(row);
+        status.Margin=new Padding(0,4,0,0);
+        footer.Controls.Add(status);
+        footer.Visible=true;
+        FitPage();
+    }
+
     // Adjust only the current layout; never rebuild a page or discard entered values on resize.
     private void FitPage()
     {
@@ -265,6 +290,7 @@ internal sealed class SetupForm : Form
             page.Padding=new Padding(loginInset,signedIn?20:36,20,20);
             available=Math.Max(240,body.ClientSize.Width-loginInset-36);
             FitChildren(page,available);
+            if(footer.Visible) FitChildren(footer,Math.Max(240,contentHost.ClientSize.Width-footer.Padding.Horizontal-8));
         }
         finally {page.ResumeLayout(true);fitting=false;}
     }
@@ -353,12 +379,9 @@ internal sealed class SetupForm : Form
         Field(account,"Owner username",owner);Field(account,"Owner display name",ownerName);
         Field(account,"Owner password (12+ characters)",ownerPassword);
         row.Controls.Add(account);panel.Controls.Add(row);
-        var confirmation=Card("03   Confirm and save","Enter the developer password to save, open modules or view the licence.",672);
-        var actions=Row();
-        var credentials=new FlowLayoutPanel { AutoSize=true,FlowDirection=FlowDirection.TopDown,WrapContents=false,Margin=new Padding(0,0,12,0) };
-        Field(credentials,"Developer password",password,294);actions.Controls.Add(credentials);
-        Primary(actions,save);save.Margin=new Padding(0,25,0,0);confirmation.Controls.Add(actions);
-        confirmation.Controls.Add(status);panel.Controls.Add(confirmation);FitPage();
+        var confirmation=Card("03   Confirm and save","Enter the developer password to save or open another protected page.",672);
+        Field(confirmation,"Developer password",password,294);
+        panel.Controls.Add(confirmation);Actions(save);
     }
 
     private void Save()
@@ -389,8 +412,8 @@ internal sealed class SetupForm : Form
             Field(left,"Optional modules",switches);LoadModules();row.Controls.Add(left);
             var right=Card("02   Confirm changes","Both developer and business owner approval are required.");
             Field(right,"Owner username",owner);Field(right,"Owner password",ownerPassword);
-            Field(right,"Developer password",password);Primary(right,saveModules);
-            right.Controls.Add(status);row.Controls.Add(right);panel.Controls.Add(row);FitPage();
+            Field(right,"Developer password",password);
+            row.Controls.Add(right);panel.Controls.Add(row);Actions(saveModules);
         }
         catch(Exception ex) { ReportTestError(ex); status.Text="Business list unavailable. Confirm developer password."; }
         finally { password.Clear();ownerPassword.Clear(); }
@@ -438,8 +461,7 @@ internal sealed class SetupForm : Form
         var activationCard=Card("02   Activate or renew","Paste the signed licence from the authorised issuer. Expiry cannot be edited.",640);
         Field(activationCard,"Signed licence key",licenceKey,580);licenceKey.Height=78;
         Field(activationCard,"Developer password",password,294);
-        var actions=Row();Primary(actions,activateLicence);Primary(actions,refreshLicence);
-        activationCard.Controls.Add(actions);activationCard.Controls.Add(status);panel.Controls.Add(activationCard);
+        panel.Controls.Add(activationCard);Actions(activateLicence,refreshLicence);
         ShowLicence(licence.Check());FitPage();
     }
 
@@ -513,6 +535,17 @@ internal sealed class SetupForm : Form
         if(!Text.Contains("WinForms") || navigation.Controls["FrameworkLabel"] is not Label edition ||
             edition.Text!="WinForms edition" || !edition.Visible)
             throw new Exception("WinForms identity label missing: "+name);
+        if(signedIn)
+        {
+            var required=new[] {save,saveModules,activateLicence,refreshLicence}.Where(b=>b.Visible).ToArray();
+            if(!footer.Visible || required.Length==0 || status.Parent!=footer)
+                throw new Exception("Persistent action area missing: "+name);
+            var viewport=RectangleToScreen(ClientRectangle);
+            foreach(var button in required)
+                if(!footer.RectangleToScreen(footer.ClientRectangle).Contains(button.RectangleToScreen(button.ClientRectangle)) ||
+                   !viewport.Contains(button.RectangleToScreen(button.ClientRectangle)))
+                    throw new Exception("Action outside visible footer: "+name+" "+button.Text);
+        }
         using var bitmap=new Bitmap(ClientSize.Width,ClientSize.Height);
         DrawToBitmap(bitmap,new Rectangle(Point.Empty,ClientSize));
         bitmap.Save(Path.Combine(output,name+".png"),System.Drawing.Imaging.ImageFormat.Png);
@@ -531,10 +564,14 @@ internal sealed class SetupForm : Form
             if(signedIn) throw new Exception("Wrong login accepted");
             password.Text=secret; login.PerformClick();
             if(!signedIn || !business.Visible || !save.Visible || profile.SelectedItem is not ShopProfile) throw new Exception("Business setup controls missing after login");
-            CaptureScreen("03-business-setup");
+            business.Text="Snack Shop";CaptureScreen("03-business-setup");
+            if(business.Text!="Snack Shop") throw new Exception("Resize lost business input");
             business.Text="Snack Shop"; type.Text="Counter"; owner.Text="owner"; ownerName.Text="Owner";
             ownerPassword.Text=secret; profile.SelectedItem=ShopProfile.BillingOnly; password.Text=secret;
+            var normalSize=Size;
+            Size=new Size(800,600);PerformLayout();FitPage();
             save.PerformClick();
+            Size=normalSize;PerformLayout();FitPage();
             if(!status.Text.Contains("saved")) throw new Exception("Setup failed");
             using var db=LocalDatabase.Open(path);
             using var cmd=db.CreateCommand();
