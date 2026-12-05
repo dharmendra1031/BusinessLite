@@ -8,7 +8,31 @@ namespace BusinessLite.Wpf;
 
 internal sealed partial class SetupWindow
 {
+    private readonly Grid feedbackRoot=new();
+    private readonly Border busyCard=new(){Visibility=Visibility.Collapsed,Background=Brushes.White,
+        BorderBrush=Line,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),
+        Padding=new Thickness(22),MaxWidth=390,Margin=new Thickness(12),
+        HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+    private readonly TextBlock busyTitle=new(){FontSize=20,FontWeight=FontWeights.SemiBold,Foreground=Ink,TextWrapping=TextWrapping.Wrap};
+    private readonly TextBlock busyDetail=new(){Foreground=Muted,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,16)};
+    private readonly ProgressBar busyProgress=new(){Height=7,Foreground=Teal};
     private bool actionBusy;
+
+    private void InstallBusyCard()
+    {
+        var panel=new StackPanel {MinWidth=260};
+        panel.Children.Add(busyTitle);panel.Children.Add(busyDetail);panel.Children.Add(busyProgress);
+        busyCard.Child=panel;feedbackRoot.Children.Add(shell);feedbackRoot.Children.Add(busyCard);Content=feedbackRoot;
+        System.Windows.Automation.AutomationProperties.SetName(busyCard,"Operation progress");
+    }
+
+    private void ShowBusyCard(bool processing)
+    {
+        busyTitle.Text=processing?"Saving product…":"Loading products…";
+        busyDetail.Text=processing?"Please wait while your changes are saved.":"Retrieving products from your local catalogue.";
+        busyProgress.IsIndeterminate=!uiTest && SystemParameters.MenuAnimation;
+        busyCard.Visibility=Visibility.Visible;
+    }
     private Task pendingProductAction=Task.CompletedTask;
     private string lastOutcome="";
     private object? normalActionContent;
@@ -19,7 +43,7 @@ internal sealed partial class SetupWindow
         actionBusy=true;normalActionContent=button.Content;
         button.Content=label;button.Background=processing?new SolidColorBrush(Color.FromRgb(37,99,235)):Muted;
         status.Text=processing?"Processing — please wait.":"Loading products…";
-        Cursor=System.Windows.Input.Cursors.Wait;shell.IsEnabled=false;
+        Cursor=System.Windows.Input.Cursors.Wait;shell.IsEnabled=false;ShowBusyCard(processing);
         if(uiTest)
         {
             try { CaptureBusy(button,label,processing); }
@@ -39,7 +63,11 @@ internal sealed partial class SetupWindow
         var bounds=button.TransformToAncestor(shell).TransformBounds(new Rect(0,0,button.ActualWidth,button.ActualHeight));
         if(!new Rect(0,0,shell.ActualWidth,shell.ActualHeight).Contains(bounds) || bounds.Width<=0 || bounds.Height<=0)
             throw new Exception("Busy action button outside viewport.");
-        CaptureVisual(shell,file);
+        var cardBounds=busyCard.TransformToAncestor(feedbackRoot).TransformBounds(new Rect(0,0,busyCard.ActualWidth,busyCard.ActualHeight));
+        if(!busyCard.IsVisible || !busyCard.IsEnabled || !busyTitle.IsEnabled ||
+            !new Rect(0,0,feedbackRoot.ActualWidth,feedbackRoot.ActualHeight).Contains(cardBounds) || cardBounds.Width<=0 || cardBounds.Height<=0)
+            throw new Exception("Readable busy card is missing or clipped.");
+        CaptureVisual(feedbackRoot,file);
     }
 
     private static RenderTargetBitmap CaptureVisual(FrameworkElement root,string file)
@@ -55,6 +83,7 @@ internal sealed partial class SetupWindow
 
     private void EndAction(Button button)
     {
+        busyProgress.IsIndeterminate=false;busyCard.Visibility=Visibility.Collapsed;
         shell.IsEnabled=true;Cursor=null;
         button.Content=normalActionContent;button.Background=Teal.Clone();actionBusy=false;
     }

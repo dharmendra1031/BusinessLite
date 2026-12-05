@@ -103,7 +103,7 @@ internal sealed partial class SetupForm : Form
         body.Margin=Padding.Empty;
         contentHost.Controls.Add(body,0,0);contentHost.Controls.Add(footer,0,1);
         footer.Visible=false;
-        shell.Controls.Add(navigation,0,0);shell.Controls.Add(contentHost,1,0);Controls.Add(shell);
+        shell.Controls.Add(navigation,0,0);shell.Controls.Add(contentHost,1,0);InstallBusyCard();
         ApplyStyle();
         profile.FormattingEnabled=true;
         profile.Format+=(_,e)=> { if(e.ListItem is ShopProfile selected) e.Value=ProfileLabel(selected); };

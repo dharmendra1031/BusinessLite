@@ -4,7 +4,41 @@ namespace BusinessLite.WinForms;
 
 internal sealed partial class SetupForm
 {
+    private readonly Panel feedbackRoot=new(){Dock=DockStyle.Fill};
+    private readonly Panel busyCard=new(){BackColor=Color.White,BorderStyle=BorderStyle.FixedSingle,Visible=false};
+    private readonly Label busyTitle=new(){AutoSize=false,Font=new Font("Segoe UI",15,FontStyle.Bold),ForeColor=Ink};
+    private readonly Label busyDetail=new(){AutoSize=false,ForeColor=Muted};
+    private readonly ProgressBar busyProgress=new(){Style=ProgressBarStyle.Marquee,MarqueeAnimationSpeed=0};
     private bool actionBusy;
+
+    private void InstallBusyCard()
+    {
+        feedbackRoot.Controls.Add(shell);feedbackRoot.Controls.Add(busyCard);busyCard.BringToFront();
+        busyCard.Controls.Add(busyTitle);busyCard.Controls.Add(busyDetail);busyCard.Controls.Add(busyProgress);
+        Controls.Add(feedbackRoot);
+        feedbackRoot.Resize+=(_,_)=>PositionBusyCard();
+    }
+
+    private void PositionBusyCard()
+    {
+        int width=Math.Min(Px(390),Math.Max(1,feedbackRoot.ClientSize.Width-Px(24)));
+        int height=Px(142);
+        busyCard.SetBounds(Math.Max(0,(feedbackRoot.ClientSize.Width-width)/2),
+            Math.Max(0,(feedbackRoot.ClientSize.Height-height)/2),width,height);
+        int inner=Math.Max(1,width-Px(44));
+        busyTitle.SetBounds(Px(20),Px(18),inner,Px(34));
+        busyDetail.SetBounds(Px(20),Px(57),inner,Px(40));
+        busyProgress.SetBounds(Px(20),Px(108),inner,Px(10));
+    }
+
+    private void ShowBusyCard(bool processing)
+    {
+        busyTitle.Text=processing?"Saving product…":"Loading products…";
+        busyDetail.Text=processing?"Please wait while your changes are saved.":"Retrieving products from your local catalogue.";
+        busyProgress.MarqueeAnimationSpeed=test || !SystemInformation.IsMenuAnimationEnabled?0:25;
+        busyProgress.Style=busyProgress.MarqueeAnimationSpeed==0?ProgressBarStyle.Blocks:ProgressBarStyle.Marquee;
+        PositionBusyCard();busyCard.Visible=true;busyCard.BringToFront();
+    }
     private Task pendingProductAction=Task.CompletedTask;
     private string lastOutcome="";
     private string normalActionText="";
@@ -15,7 +49,7 @@ internal sealed partial class SetupForm
         actionBusy=true;normalActionText=button.Text;
         button.Text=label;button.BackColor=processing?Color.FromArgb(37,99,235):Muted;
         status.Text=processing?"Processing — please wait.":"Loading products…";
-        UseWaitCursor=true;shell.Enabled=false;
+        UseWaitCursor=true;shell.Enabled=false;ShowBusyCard(processing);
         if(test)
         {
             try { CaptureBusy(button,label,processing); }
@@ -35,13 +69,18 @@ internal sealed partial class SetupForm
         var bounds=button.RectangleToScreen(button.ClientRectangle);
         if(!shell.RectangleToScreen(shell.ClientRectangle).Contains(bounds) || bounds.Width<=0 || bounds.Height<=0)
             throw new Exception("Busy action button outside viewport.");
-        using var bitmap=new Bitmap(shell.ClientSize.Width,shell.ClientSize.Height);
-        shell.DrawToBitmap(bitmap,new Rectangle(Point.Empty,shell.ClientSize));
+        if(!busyCard.Visible || !busyCard.Enabled || !busyTitle.Enabled ||
+            !feedbackRoot.ClientRectangle.Contains(busyCard.Bounds) || !busyCard.ClientRectangle.Contains(busyTitle.Bounds))
+            throw new Exception("Readable busy card is missing or clipped.");
+        feedbackRoot.PerformLayout();
+        using var bitmap=new Bitmap(feedbackRoot.ClientSize.Width,feedbackRoot.ClientSize.Height);
+        feedbackRoot.DrawToBitmap(bitmap,new Rectangle(Point.Empty,feedbackRoot.ClientSize));
         bitmap.Save(file,ImageFormat.Png);
     }
 
     private void EndAction(Button button)
     {
+        busyProgress.MarqueeAnimationSpeed=0;busyCard.Visible=false;
         shell.Enabled=true;UseWaitCursor=false;
         button.Text=normalActionText;button.BackColor=Teal;actionBusy=false;
     }

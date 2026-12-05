@@ -96,7 +96,7 @@ internal sealed partial class SetupWindow : Window
         contentHost.RowDefinitions.Add(new RowDefinition {Height=new GridLength(1,GridUnitType.Star)});
         contentHost.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
         contentHost.Children.Add(scroll);footerFrame.Child=footer;Grid.SetRow(footerFrame,1);contentHost.Children.Add(footerFrame);
-        Grid.SetColumn(contentHost,1);shell.Children.Add(contentHost);Content=shell;
+        Grid.SetColumn(contentHost,1);shell.Children.Add(contentHost);InstallBusyCard();
         body.SizeChanged+=(_,_)=>FitPage();
         ApplyStyle();
         profile.ItemsSource=Enum.GetValues<ShopProfile>(); profile.SelectedIndex=0;
