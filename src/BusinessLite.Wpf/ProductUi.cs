@@ -67,6 +67,17 @@ internal sealed partial class SetupWindow
         foreach(var col in new[]{("Product","Name",2.5,100d),("Unit","Unit",1d,52d),("Selling price","Price",1.4,95d),("SKU","Sku",1.2,72d),("Barcode","Barcode",1.6,100d)})
             productGrid.Columns.Add(new DataGridTextColumn {Header=col.Item1,Binding=new Binding(col.Item2),
                 Width=new DataGridLength(col.Item3,DataGridLengthUnitType.Star),MinWidth=col.Item4});
+        var headerStyle=new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader));
+        headerStyle.Setters.Add(new Setter(Control.BackgroundProperty,new SolidColorBrush(Color.FromRgb(246,248,252))));
+        headerStyle.Setters.Add(new Setter(Control.ForegroundProperty,Ink));
+        headerStyle.Setters.Add(new Setter(Control.FontWeightProperty,FontWeights.SemiBold));
+        headerStyle.Setters.Add(new Setter(Control.PaddingProperty,new Thickness(8,8,8,8)));
+        productGrid.ColumnHeaderStyle=headerStyle;
+        productGrid.HorizontalGridLinesBrush=new SolidColorBrush(Color.FromRgb(233,237,244));
+        var priceStyle=new Style(typeof(TextBlock));
+        priceStyle.Setters.Add(new Setter(TextBlock.TextAlignmentProperty,TextAlignment.Right));
+        priceStyle.Setters.Add(new Setter(FrameworkElement.MarginProperty,new Thickness(4,0,8,0)));
+        ((DataGridTextColumn)productGrid.Columns[2]).ElementStyle=priceStyle;
         System.Windows.Automation.AutomationProperties.SetName(productGrid,"Products");
         productUnit.ItemsSource=OwnerPreviewSession.StandardUnits;
     }
@@ -82,8 +93,9 @@ internal sealed partial class SetupWindow
     {
         if(!HasProductScope()) return;
         Page("Products");
-        var card=Card(body,preview!.BusinessName,"Catalogue staging • No live billing • Up to 100 matching items",740);
-        Field(card,"Search by name, SKU or barcode",productSearch,680);Primary(card,productFind);
+        var card=Card(body,"My products","Catalogue staging • Up to 100 matches • Billing not enabled",1200);
+        Field(card,"Search name, SKU or barcode",productSearch,1200);
+        Primary(card,productFind);productFind.MinWidth=112;productFind.Margin=new Thickness(0,0,0,10);
         card.Children.Add(productGrid);Actions(productAdd,productEdit);
         productFind.IsDefault=true;PrepareKeyboard(productSearch);RefreshProducts();
     }
@@ -106,17 +118,25 @@ internal sealed partial class SetupWindow
     {
         if(!HasProductScope()) return;
         Page(row is null?"New product":"Edit selling price");editingProduct=row;
-        var card=Card(body,preview!.BusinessName,row is null?"Name and base unit are required.":"Price per "+row.BaseUnitCode+" • "+row.Name,550);
         if(row is null)
         {
-            Field(card,"Product name *",productName,500);Field(card,"Base unit *",productUnit,500);productUnit.SelectedIndex=0;
-            Field(card,"SKU (optional)",productSku,500);
-            Field(card,"Barcode (optional)",productBarcode,500);
+            var fields=new WrapPanel {Orientation=Orientation.Horizontal};body.Children.Add(fields);
+            var identity=Card(fields,"Product details","Name and base unit are required.",330);
+            Field(identity,"Product name *",productName,294);Field(identity,"Base stock unit *",productUnit,294);productUnit.SelectedIndex=0;
+            Field(identity,"Item code / SKU (optional)",productSku,294);
+            Field(identity,"Barcode (optional)",productBarcode,294);
+            var pricing=Card(fields,"Pricing & inventory","Set a price per base unit, not per pack.",330);
+            Field(pricing,"Selling price ("+preview!.Currency+", optional)",productPrice,294);
+            pricing.Children.Add(Copy("Leave blank if the item is not priced yet.",12,Muted));
+            if(preview.Modules.HasFlag(ShopModules.Inventory))
+            {productTrack.IsChecked=true;pricing.Children.Add(productTrack);}
         }
-        Field(card,"Selling price ("+preview.Currency+", optional)",productPrice,500);
-        if(row is not null) productPrice.Text=row.SellingPricePaise.HasValue?PriceText(row.SellingPricePaise):"";
-        if(row is null && preview.Modules.HasFlag(ShopModules.Inventory))
-        {productTrack.IsChecked=true;card.Children.Add(productTrack);}
+        else
+        {
+            var card=Card(body,"Selling price",row.Name+" • "+row.BaseUnitCode,550);
+            Field(card,"Price per "+row.BaseUnitCode+" ("+preview!.Currency+", optional)",productPrice,500);
+            productPrice.Text=row.SellingPricePaise.HasValue?PriceText(row.SellingPricePaise):"";
+        }
         Actions(productSave,productCancel);productSave.IsDefault=true;PrepareKeyboard(row is null?productName:productPrice);
     }
 

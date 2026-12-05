@@ -129,8 +129,8 @@ internal sealed partial class SetupWindow : Window
     private static readonly Brush Navy=new SolidColorBrush(Color.FromRgb(19,39,68));
     private static readonly Brush Ink=new SolidColorBrush(Color.FromRgb(23,36,55));
     private static readonly Brush Muted=new SolidColorBrush(Color.FromRgb(71,85,105));
-    private static readonly Brush Teal=new SolidColorBrush(Color.FromRgb(13,118,110));
-    private static readonly Brush Canvas=new SolidColorBrush(Color.FromRgb(244,246,250));
+    private static readonly Brush Teal=new SolidColorBrush(Color.FromRgb(25,72,143));
+    private static readonly Brush Canvas=new SolidColorBrush(Color.FromRgb(244,247,252));
     private static readonly Brush Line=new SolidColorBrush(Color.FromRgb(203,213,225));
 
     private FrameworkElement[] Reusable()=>[username,password,developerName,business,type,owner,ownerName,ownerPassword,
@@ -196,7 +196,7 @@ internal sealed partial class SetupWindow : Window
 
     private void NavButton(Button button,bool selected)
     {
-        button.Background=selected?new SolidColorBrush(Color.FromRgb(37,62,94)):Navy.Clone();
+        button.Background=selected?new SolidColorBrush(Color.FromRgb(32,81,154)):Navy.Clone();
         button.Foreground=Brushes.White;button.HorizontalAlignment=HorizontalAlignment.Stretch;
         button.HorizontalContentAlignment=HorizontalAlignment.Left;button.Margin=new Thickness(0,3,0,3);
         navigation.Children.Add(button);
@@ -226,7 +226,16 @@ internal sealed partial class SetupWindow : Window
         }
         else if(ownerMode)
         {
-            if(preview is not null) { NavButton(productsNav,title is "Products" or "New product" or "Edit selling price");NavButton(ownerSwitch,false); }
+            if(preview is not null)
+            {
+                var identity=new Border {Background=new SolidColorBrush(Color.FromRgb(28,52,85)),CornerRadius=new CornerRadius(8),
+                    Padding=new Thickness(12),Margin=new Thickness(0,0,0,14),Child=Copy(preview.BusinessName+"\n"+preview.LocationName,14,Brushes.White,true)};
+                navigation.Children.Add(identity);
+                var masters=Copy("MASTERS",11,new SolidColorBrush(Color.FromRgb(203,213,225)),true);
+                masters.Margin=new Thickness(8,6,0,5);navigation.Children.Add(masters);
+                NavButton(productsNav,title is "Products" or "New product" or "Edit selling price");
+                NavButton(ownerSwitch,false);
+            }
             NavButton(ownerBack,false);
         }
         else
@@ -235,9 +244,9 @@ internal sealed partial class SetupWindow : Window
             intro.Margin=new Thickness(0,32,0,18);navigation.Children.Add(intro);
             navigation.Children.Add(Copy("Private, offline Windows workspace",14,new SolidColorBrush(Color.FromRgb(203,213,225))));
         }
-        body.Children.Add(Copy(signedIn?"SETTINGS  /  "+title.ToUpperInvariant():"SECURE LOCAL ACCESS",12,Muted,true));
-        var heading=Copy(title,32,Ink,true);heading.Margin=new Thickness(0,7,0,6);body.Children.Add(heading);AnimateHeading(heading);
-        var desc=Copy(signedIn?"Configure your installation and business settings.":ownerMode?"Owner access • development preview only":"Sign in with your installation-specific developer account.",14,Muted);
+        body.Children.Add(Copy(signedIn?"SETTINGS  /  "+title.ToUpperInvariant():preview is not null?"WORKSPACE  /  "+title.ToUpperInvariant():"SECURE LOCAL ACCESS",12,Muted,true));
+        var heading=Copy(title,preview is not null?26:32,Ink,true);heading.Margin=new Thickness(0,7,0,6);body.Children.Add(heading);AnimateHeading(heading);
+        var desc=Copy(signedIn?"Configure your installation and business settings.":ownerMode?(preview is not null?preview.BusinessName+"  /  "+preview.LocationName+"  •  Development":"Owner access • development preview only"):"Sign in with your installation-specific developer account.",14,Muted);
         desc.Margin=new Thickness(0,0,0,12);body.Children.Add(desc);
     }
 
@@ -297,6 +306,7 @@ internal sealed partial class SetupWindow : Window
     {
         body.HorizontalAlignment=signedIn||preview is not null?HorizontalAlignment.Stretch:HorizontalAlignment.Center;
         body.MaxWidth=signedIn||preview is not null?double.PositiveInfinity:460;
+        if(productGrid.Parent is not null) productGrid.Height=Math.Max(180,contentHost.ActualHeight-260);
         foreach(var element in body.Children)
         {
             if(element is Border card && card.Tag is double width) card.Width=FitWidth(width);
@@ -759,6 +769,9 @@ internal sealed partial class SetupWindow : Window
             Click(productsNav);
             if(productGrid.Items.Count!=0) throw new Exception("Unexpected initial products");
             Click(productAdd);
+            if(productName.Parent is null || productPrice.Parent is null || productName.Parent==productPrice.Parent ||
+                !navigation.Children.OfType<Border>().Any(border=>border.Child is TextBlock label && label.Text.Contains("Snack Shop")))
+                throw new Exception("Business SaaS-inspired product layout missing.");
             if(productTrack.Parent is not null) throw new Exception("Inventory OFF shows tracking");
             Click(productSave);await pendingProductAction;
             if(invalidField!=productName) throw new Exception("Product name validation missing");

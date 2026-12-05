@@ -34,7 +34,7 @@ internal sealed partial class SetupForm : Form
 {
     private readonly string path;
     private readonly bool test;
-    private readonly Panel body = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.FromArgb(244,246,250) };
+    private readonly Panel body = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.FromArgb(244,247,252) };
     private readonly TableLayoutPanel contentHost=new() { Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty };
     private readonly FlowLayoutPanel footer=new() { Dock=DockStyle.Fill,AutoSize=false,Height=90,
         FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(18,6,18,8),Margin=Padding.Empty,BackColor=Color.White };
@@ -93,7 +93,7 @@ internal sealed partial class SetupForm : Form
         ClientSize=new Size(1120,720); MinimumSize=new Size(640,460);
         AutoScaleDimensions=new SizeF(96,96);
         AutoScaleMode=AutoScaleMode.Dpi;
-        Font=new Font("Segoe UI",10); BackColor=Color.FromArgb(244,246,250);
+        Font=new Font("Segoe UI",10); BackColor=Color.FromArgb(244,247,252);
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,222));
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
@@ -144,8 +144,8 @@ internal sealed partial class SetupForm : Form
     private static readonly Color Navy=Color.FromArgb(19,39,68);
     private static readonly Color Ink=Color.FromArgb(23,36,55);
     private static readonly Color Muted=Color.FromArgb(71,85,105);
-    private static readonly Color Teal=Color.FromArgb(13,118,110);
-    private static readonly Color Canvas=Color.FromArgb(244,246,250);
+    private static readonly Color Teal=Color.FromArgb(25,72,143);
+    private static readonly Color Canvas=Color.FromArgb(244,247,252);
 
     private Control[] Reusable() => [username,password,developerName,business,type,owner,ownerName,ownerPassword,
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,
@@ -190,8 +190,8 @@ internal sealed partial class SetupForm : Form
                 button.BackColor=Teal;button.ForeColor=Color.White;button.AutoSize=false;
                 button.Size=new Size(190,38);button.Margin=new Padding(0,6,8,6);
                 button.Cursor=Cursors.Hand;
-                button.FlatAppearance.MouseOverBackColor=Color.FromArgb(18,132,122);
-                button.FlatAppearance.MouseDownBackColor=Color.FromArgb(10,94,87);
+                button.FlatAppearance.MouseOverBackColor=Color.FromArgb(32,81,154);
+                button.FlatAppearance.MouseDownBackColor=Color.FromArgb(19,59,126);
             }
         }
         status.ForeColor=Ink; status.MaximumSize=new Size(660,0);
@@ -211,8 +211,8 @@ internal sealed partial class SetupForm : Form
 
     private void NavButton(Button button, bool selected)
     {
-        button.BackColor=selected?Color.FromArgb(37,62,94):Navy;
-        button.FlatAppearance.MouseOverBackColor=Color.FromArgb(37,62,94);button.FlatAppearance.MouseDownBackColor=Color.FromArgb(44,74,105);
+        button.BackColor=selected?Color.FromArgb(32,81,154):Navy;
+        button.FlatAppearance.MouseOverBackColor=Color.FromArgb(32,81,154);button.FlatAppearance.MouseDownBackColor=Color.FromArgb(41,75,120);
         button.ForeColor=Color.White;button.Width=Px(182);button.Margin=new Padding(0,3,0,3);
         button.TextAlign=ContentAlignment.MiddleLeft;button.Padding=new Padding(10,0,0,0);
         navigation.Controls.Add(button);
@@ -246,7 +246,16 @@ internal sealed partial class SetupForm : Form
         }
         else if(ownerMode)
         {
-            if(preview is not null) { NavButton(productsNav,title is "Products" or "New product" or "Edit selling price");NavButton(ownerSwitch,false); }
+            if(preview is not null)
+            {
+                navigation.Controls.Add(new Label {Text=preview.BusinessName+"\n"+preview.LocationName,AutoSize=true,
+                    MaximumSize=new Size(Px(180),0),BackColor=Color.FromArgb(28,52,85),ForeColor=Color.White,
+                    Padding=new Padding(10),Margin=new Padding(0,8,0,12),UseMnemonic=false});
+                navigation.Controls.Add(new Label {Text="MASTERS",AutoSize=true,ForeColor=Color.FromArgb(203,213,225),
+                    Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(10,6,0,4)});
+                NavButton(productsNav,title is "Products" or "New product" or "Edit selling price");
+                NavButton(ownerSwitch,false);
+            }
             NavButton(ownerBack,false);
         }
         else
@@ -259,12 +268,12 @@ internal sealed partial class SetupForm : Form
         var panel=new FlowLayoutPanel { Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,
             WrapContents=false,AutoScroll=true,Padding=new Padding(20),BackColor=Canvas };
         body.Controls.Add(panel);
-        panel.Controls.Add(new Label { Text=signedIn?"SETTINGS  /  "+title.ToUpperInvariant():"SECURE LOCAL ACCESS",
+        panel.Controls.Add(new Label { Text=signedIn?"SETTINGS  /  "+title.ToUpperInvariant():preview is not null?"WORKSPACE  /  "+title.ToUpperInvariant():"SECURE LOCAL ACCESS",
             AutoSize=true,UseMnemonic=false,ForeColor=Muted,Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(0,0,0,8) });
         var heading=new Label { Text=title,UseMnemonic=false,AutoSize=true,ForeColor=Ink,
-            Font=new Font("Segoe UI",24,FontStyle.Bold),Margin=new Padding(0,0,0,6) };
+            Font=new Font("Segoe UI",preview is not null?20:24,FontStyle.Bold),Margin=new Padding(0,0,0,6) };
         panel.Controls.Add(heading);AnimateHeading(heading);
-        panel.Controls.Add(new Label { Text=signedIn?"Configure your installation and business settings.":ownerMode?"Owner access • development preview only":"Sign in with your installation-specific developer account.",
+        panel.Controls.Add(new Label { Text=signedIn?"Configure your installation and business settings.":ownerMode?(preview is not null?preview.BusinessName+"  /  "+preview.LocationName+"  •  Development":"Owner access • development preview only"):"Sign in with your installation-specific developer account.",
             AutoSize=true,ForeColor=Muted,MaximumSize=new Size(620,0),Margin=new Padding(0,0,0,12) });
         status.Text="";
         return panel;
@@ -295,7 +304,7 @@ internal sealed partial class SetupForm : Form
     private static void Primary(FlowLayoutPanel panel,Button button)
     {
         button.BackColor=Teal;button.ForeColor=Color.White;
-        button.FlatAppearance.MouseOverBackColor=Color.FromArgb(18,132,122);button.FlatAppearance.MouseDownBackColor=Color.FromArgb(10,94,87);
+        button.FlatAppearance.MouseOverBackColor=Color.FromArgb(32,81,154);button.FlatAppearance.MouseDownBackColor=Color.FromArgb(19,59,126);
         button.TextAlign=ContentAlignment.MiddleCenter;button.Padding=Padding.Empty;
         panel.Controls.Add(button);
     }
@@ -338,6 +347,7 @@ internal sealed partial class SetupForm : Form
             page.Padding=new Padding(loginInset,Px(signedIn||preview is not null?20:36),Px(20),Px(20));
             int available=Math.Max(Px(180),body.ClientSize.Width-loginInset-Px(36));
             FitChildren(page,available);
+            if(productGrid.Parent is not null) productGrid.Height=Math.Max(Px(180),body.ClientSize.Height-Px(195));
             if(footer.Visible) FitFooter();
         }
         finally {page.ResumeLayout(true);fitting=false;}
@@ -907,6 +917,9 @@ internal sealed partial class SetupForm : Form
             productsNav.PerformClick();
             if(productGrid.Rows.Count!=0) throw new Exception("Unexpected initial products");
             productAdd.PerformClick();
+            if(productName.Parent is null || productPrice.Parent is null || productName.Parent==productPrice.Parent ||
+                !navigation.Controls.OfType<Label>().Any(label=>label.Text.Contains("Snack Shop")))
+                throw new Exception("Business SaaS-inspired product layout missing.");
             if(productTrack.Parent is not null) throw new Exception("Inventory OFF shows tracking");
             productSave.PerformClick();await pendingProductAction;
             if(invalidField!=productName) throw new Exception("Product name validation missing");
