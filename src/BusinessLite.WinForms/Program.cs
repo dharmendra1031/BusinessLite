@@ -35,8 +35,8 @@ internal sealed class SetupForm : Form
     private readonly string path;
     private readonly bool test;
     private readonly Panel body = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.FromArgb(244,246,250) };
-    private readonly TableLayoutPanel contentHost=new() { Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty };
-    private readonly FlowLayoutPanel footer=new() { Dock=DockStyle.Fill,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,
+    private readonly Panel contentHost=new() { Dock=DockStyle.Fill,Margin=Padding.Empty };
+    private readonly FlowLayoutPanel footer=new() { Dock=DockStyle.Bottom,AutoSize=false,Height=90,
         FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(18,6,18,8),Margin=Padding.Empty,BackColor=Color.White };
     private readonly FlowLayoutPanel navigation = new() { Dock=DockStyle.Fill, FlowDirection=FlowDirection.TopDown, WrapContents=false, Padding=new Padding(16,24,16,16), BackColor=Color.FromArgb(19,39,68) };
     private readonly TableLayoutPanel shell = new() { Dock=DockStyle.Fill, ColumnCount=2, RowCount=1, Margin=Padding.Empty };
@@ -87,10 +87,8 @@ internal sealed class SetupForm : Form
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,222));
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        contentHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-        contentHost.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        contentHost.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        contentHost.Controls.Add(body,0,0);contentHost.Controls.Add(footer,0,1);
+        contentHost.Controls.Add(body);contentHost.Controls.Add(footer);
+        footer.BringToFront();
         footer.Visible=false;
         shell.Controls.Add(navigation,0,0);shell.Controls.Add(contentHost,1,0);Controls.Add(shell);
         ApplyStyle();
@@ -112,6 +110,7 @@ internal sealed class SetupForm : Form
         activateLicence.Click += (_,_) => LicenceAction(true);
         refreshLicence.Click += (_,_) => LicenceAction(false);
         body.SizeChanged+=(_,_)=>FitPage();
+        status.TextChanged+=(_,_)=> { if(footer.Visible && status.Parent==footer) FitPage(); };
         LoginPage();
         if (test) Shown += (_,_) => TestFlow();
     }
@@ -264,7 +263,7 @@ internal sealed class SetupForm : Form
 
     private void Actions(params Button[] buttons)
     {
-        var row=Row();
+        var row=new FlowLayoutPanel { AutoSize=false,FlowDirection=FlowDirection.LeftToRight,WrapContents=true,Margin=Padding.Empty };
         foreach(var button in buttons)
         {
             button.Margin=new Padding(0,2,8,2);
@@ -290,9 +289,41 @@ internal sealed class SetupForm : Form
             page.Padding=new Padding(loginInset,signedIn?20:36,20,20);
             available=Math.Max(240,body.ClientSize.Width-loginInset-36);
             FitChildren(page,available);
-            if(footer.Visible) FitChildren(footer,Math.Max(240,contentHost.ClientSize.Width-footer.Padding.Horizontal-8));
+            if(footer.Visible) FitFooter();
         }
         finally {page.ResumeLayout(true);fitting=false;}
+    }
+
+    // Footer size is reserved explicitly instead of relying on the table AutoSize row
+    // to infer a height from a nested wrapping, auto-sized flow panel.
+    private void FitFooter()
+    {
+        if(footer.Controls.Count!=2 || footer.Controls[0] is not FlowLayoutPanel row) return;
+        int available=Math.Max(1,contentHost.ClientSize.Width-footer.Padding.Horizontal-4);
+        int rowHeight=0, lineHeight=0, occupied=0;
+        row.SuspendLayout();
+        try
+        {
+            row.Width=available;
+            foreach(Button button in row.Controls.OfType<Button>())
+            {
+                button.Width=Math.Min(190,Math.Max(1,available-button.Margin.Horizontal));
+                int width=button.Width+button.Margin.Horizontal;
+                int height=button.Height+button.Margin.Vertical;
+                if(occupied>0 && occupied+width>available)
+                {
+                    rowHeight+=lineHeight;occupied=0;lineHeight=0;
+                }
+                occupied+=width;lineHeight=Math.Max(lineHeight,height);
+            }
+            row.Height=rowHeight+lineHeight;
+            status.MaximumSize=new Size(available,0);
+            int statusHeight=string.IsNullOrEmpty(status.Text)?0:status.GetPreferredSize(new Size(available,0)).Height+status.Margin.Vertical;
+            footer.Height=footer.Padding.Vertical+row.Height+statusHeight+6;
+        }
+        finally { row.ResumeLayout(true); }
+        footer.PerformLayout();
+        contentHost.PerformLayout();
     }
 
     private static void FitChildren(FlowLayoutPanel parent,int available)
@@ -535,6 +566,12 @@ internal sealed class SetupForm : Form
         if(!Text.Contains("WinForms") || navigation.Controls["FrameworkLabel"] is not Label edition ||
             edition.Text!="WinForms edition" || !edition.Visible)
             throw new Exception("WinForms identity label missing: "+name);
+        // Save the actual rendered frame before geometry assertions, including failures.
+        using(var bitmap=new Bitmap(ClientSize.Width,ClientSize.Height))
+        {
+            DrawToBitmap(bitmap,new Rectangle(Point.Empty,ClientSize));
+            bitmap.Save(Path.Combine(output,name+".png"),System.Drawing.Imaging.ImageFormat.Png);
+        }
         if(signedIn)
         {
             var required=new[] {save,saveModules,activateLicence,refreshLicence}.Where(b=>b.Visible).ToArray();
@@ -542,13 +579,14 @@ internal sealed class SetupForm : Form
                 throw new Exception("Persistent action area missing: "+name);
             var viewport=RectangleToScreen(ClientRectangle);
             foreach(var button in required)
-                if(!footer.RectangleToScreen(footer.ClientRectangle).Contains(button.RectangleToScreen(button.ClientRectangle)) ||
-                   !viewport.Contains(button.RectangleToScreen(button.ClientRectangle)))
+            {
+                var area=footer.RectangleToScreen(footer.ClientRectangle);
+                var bounds=button.RectangleToScreen(button.ClientRectangle);
+                File.AppendAllText(Path.Combine(output,"layout-bounds.txt"),$"{name}: {button.Text}; viewport={viewport}; footer={area}; action={bounds}\n");
+                if(!area.Contains(bounds) || !viewport.Contains(bounds) || bounds.Width<=0 || bounds.Height<=0)
                     throw new Exception("Action outside visible footer: "+name+" "+button.Text);
+            }
         }
-        using var bitmap=new Bitmap(ClientSize.Width,ClientSize.Height);
-        DrawToBitmap(bitmap,new Rectangle(Point.Empty,ClientSize));
-        bitmap.Save(Path.Combine(output,name+".png"),System.Drawing.Imaging.ImageFormat.Png);
     }
 
     private void TestFlow()
