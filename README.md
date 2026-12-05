@@ -7,3 +7,7 @@ Offline-first Windows edition of Business SaaS. Designed for small retail and co
 - `development`: requirements, architecture and implementation work.
 
 Application implementation begins after architecture review. No daily cloud dependency.
+
+## Architecture review
+
+Start with [Phase 15 architecture audit and acceptance plan](docs/ARCHITECTURE-AUDIT-AND-ACCEPTANCE-V1.md). All 15 phases are documented; application implementation and empirical acceptance are pending. Development branch only.

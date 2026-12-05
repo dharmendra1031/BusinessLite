@@ -3,10 +3,10 @@ Date: 2026-12-05 | Phase 05 | Approved product direction: configure each shop ac
 References: ARCHITECTURE_BASELINE_V1.md, DATABASE-LOGICAL-DESIGN-V1.md, ADR-002-LOCAL-DATABASE.md, UI-UX-DESIGN-BASELINE-V1.md.
 
 ## 1. Product model
-One Windows installer, one codebase, one local SQLite database and the same proposed 26 application tables. Different businesses on the same installation may enable different modules. No separate binary, per-shop schema, mandatory online service or unnecessary processing for disabled modules. Configuration belongs to a business, not to the owner or whole machine, except installation licence and installation-wide settings. Location permissions remain independent. An owner may manage authorized businesses; Developer configures modules within entitlement and with owner agreement. Profiles are starting defaults, not mandatory packages, pricing tiers or actual field-survey findings.
+One Windows installer, one codebase, one local SQLite database and the same proposed 26 application tables. Different businesses on the same installation may enable different modules. No separate binary, per-shop schema, mandatory online service or unnecessary processing for disabled modules. Configuration belongs to a business, not to the owner or whole machine, except installation licence and installation-wide settings. Location permissions remain independent. An owner may manage authorized businesses; Developer configures modules with owner agreement and dependency checks. Profiles are starting defaults, not mandatory packages, pricing tiers or actual field-survey findings.
 
 ## 2. Module catalogue and dependency rules
-Core = always enabled for an active billing business. Optional = business switch, subject to licence. Subfeature = typed policy inside parent module, not necessarily independent licence SKU. Installation capabilities are licence-scoped. Dependencies must be validated both on configuration changes and on authoritative operations.
+Core = always enabled for an active billing business. Optional = business switch. Subfeature = typed policy inside parent module. Licence only checks device and expiry, not modules or counts. Dependencies must be validated both on configuration changes and on authoritative operations.
 | Key | Class | Hard dependency / condition |
 |---|---|---|
 | Products | Core | Units; business-scoped listing |
@@ -29,8 +29,8 @@ Core = always enabled for an active billing business. Optional = business switch
 | Discount | Optional | Billing; GP/below-cost logic requires known cost, authorized override rules |
 | SalesReports | Optional | Billing history; read-only historical access/audit remains available as authorized |
 | ProfitReports | Optional | Billing and reliable realized cost snapshots; inventory valuation or explicitly maintained validated cost policy, not merely purchase enabled |
-| MultiBusiness | Installation capability | Signed licence business limit |
-| MultiBranch | Optional | Business and licence; at least one default location always exists |
+| MultiBusiness | Installation capability | No licence-based count limit |
+| MultiBranch | Optional | Business configuration; at least one default location always exists |
 | StockTransfer | Optional | Inventory, MultiBranch, at least two eligible active locations |
 | ReceiptPrinting | Core support | Posted invoice, RDLC, configured local printer; reprint is not a new sale |
 | BackupRestore | Core technical | Authorized developer/owner recovery workflow, safe even if licence expired per proposed recovery policy |
@@ -78,7 +78,7 @@ Interview for installation: number of businesses and PCs, billing unit/barcode, 
 1. Installation/licence verification and owner identity setup.
 2. Create business, shop type, currency/time zone, default location and receipt series.
 3. Choose suggested preset or Custom.
-4. Toggle optional modules; preview prerequisite additions and affected dependent modules. Never silently remove active features or enable paid entitlements; confirm exact diff.
+4. Toggle optional modules; preview prerequisite additions and affected dependent modules. Never silently remove active features or enable unrequested modules; confirm exact diff.
 5. Complete only relevant settings: inventory opening/valuation, supplier/customer policies, cash drawer, discount limits, refunds, printers, staff permissions.
 6. Save validated configuration and revision atomically, append safe audit event, open owner workspace.
 7. Each business has own settings. Business selection retains scoped drafts, no cross-business writes. Owner can request module changes later; Developer/authorized policy actor makes audited technical change.
@@ -86,7 +86,7 @@ Interview for installation: number of businesses and PCs, billing unit/barcode, 
 UI: premium compact checklist with ON/OFF state, dependency explanations and reasons for blocked changes. Disabled menus, tiles, reports and navigation actions hidden; authorized historical/audit and recovery screens remain accessible. Disabled modules are not loaded, queried or polled unnecessarily. No per-shop custom source-code fork.
 
 ## 6. Runtime authorization and state
-Effective operation = licence claims (verified signature and policy) AND business active AND required module flags AND role/branch permissions AND workflow/transaction invariants. Technical recovery exceptions explicitly allowlisted; no broad developer bypass. Core cannot be switched off for active business; archive business only through separate safe lifecycle. Store typed versioned flags/policies + monotonically increasing SettingsRevision in Businesses; existing 26-table design retained. A pending change may be UI preview only; no extra job/table. Inside one write transaction verify current revision, effective configuration, blockers, then save and audit. Revalidate at checkout; stale cart cannot silently apply a new policy. Cache configuration by business/revision, invalidate on change; no recurring polling necessary on same process. Never trust UI visibility alone.
+Effective operation = valid signed machine/expiry licence AND business active AND required module flags AND role/branch permissions AND workflow/transaction invariants. Technical recovery exceptions explicitly allowlisted; no broad developer bypass. Core cannot be switched off for active business; archive business only through separate safe lifecycle. Store typed versioned flags/policies + monotonically increasing SettingsRevision in Businesses; existing 26-table design retained. A pending change may be UI preview only; no extra job/table. Inside one write transaction verify current revision, effective configuration, blockers, then save and audit. Revalidate at checkout; stale cart cannot silently apply a new policy. Cache configuration by business/revision, invalidate on change; no recurring polling necessary on same process. Never trust UI visibility alone.
 
 ## 7. Disable and re-enable rules
 | Module | Disable blockers / transition | Re-enable behavior |
@@ -131,4 +131,4 @@ M11: Disabled modules invisible and no unnecessary loads, SQL or background proc
 M12: Restart, backup/restore and historical reprint preserve settings and data; approved change audit recorded.
 
 ## 11. Scope and gate
-Phase 05 module architecture and presets documented. Actual field survey, final UX/policy and licence limits, physical SQLite DDL, exact settlement/state-machine constraints, supported tax/locale scope, Windows benchmarks, LAN and encryption remain pending. No new tables required by this logical proposal; physical implementation may need reviewed adjustments. Next phase: Developer Login and Shop Configuration design, then offline licence. No application code, migrations or live setup done. BusinessLite development only; old business_saas and main unchanged.
+Phase 05 module architecture and presets documented. Actual field survey, final UX/policy, physical SQLite DDL, exact settlement/state-machine constraints, supported tax/locale scope, Windows benchmarks, LAN and encryption remain pending. No new tables required by this logical proposal; physical implementation may need reviewed adjustments. Next phase: Developer Login and Shop Configuration design, then offline licence. No application code, migrations or live setup done. BusinessLite development only; old business_saas and main unchanged.

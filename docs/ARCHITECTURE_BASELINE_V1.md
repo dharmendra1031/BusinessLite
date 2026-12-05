@@ -8,7 +8,7 @@ Priority 1: Kirana, general store, supermarket, hardware, electrical, cosmetics,
 
 ## 2. Installation and business structure
 - Windows installation -> developer setup -> local database initialization -> offline licence activation -> business setup -> owner creation -> printer and backup configuration -> billing.
-- Installation can host multiple businesses under one owner account, within licensed limits. Business is not the same as a branch. Each branch belongs to a business; branch stock, invoice series and registers are scoped appropriately.
+- Installation can host multiple businesses under one owner account, without licence-based business-count limits. Business is not the same as a branch. Each branch belongs to a business; branch stock, invoice series and registers are scoped appropriately.
 - Example: adjacent samosa and retail shops share one PC and local database. Samosa has billing-only; retail has purchase and stock. Business switching must preserve separate drafts and payment context. Each window/tab binds to its own immutable business context; never use a shared mutable current business for posting. One keyboard/mouse means one simultaneous human operator. Multiple computers/LAN and remote-store synchronization are separate pending decisions.
 - Owner may see business-wise and authorized combined reports; never combine unrelated accounts, currencies or stock implicitly.
 - All business-owned data, indexes, joins, access checks and foreign-key relationships must enforce business scope. No cross-business invoice, refund, product, customer or stock association.
@@ -23,10 +23,10 @@ Priority 1: Kirana, general store, supermarket, hardware, electrical, cosmetics,
 | Manager | Explicitly granted business operations |
 | Cashier | Billing and explicitly granted returns/payment operations |
 
-Developer must not silently modify posted financial or stock records. Technical access is scoped and audited; no shared permanent developer password or embedded private signing key. Installation-specific credential provisioning, recovery and password hashing design are pending. Owner consent and appropriate authorization for sensitive recovery/export; application permissions are not protection against a privileged Windows administrator with direct file access. Offline licence validation must use signed entitlements and local verification; expiry, renewal, device binding, clock rollback, recovery and licence policy remain design decisions. Never block safe data recovery/export solely because a licence expires. This last recovery rule is a proposed safety default.
+Developer must not silently modify posted financial or stock records. Technical access is scoped and audited; no shared permanent developer password or embedded private signing key. Installation-specific credential provisioning, recovery and password hashing design are pending. Owner consent and appropriate authorization for sensitive recovery/export; application permissions are not protection against a privileged Windows administrator with direct file access. Offline licence validation must use a signed device-bound expiry licence and local verification; expiry, renewal, device binding, clock rollback, recovery and licence policy remain design decisions. Never block safe data recovery/export solely because a licence expires. This last recovery rule is a proposed safety default.
 
 ## 4. Module catalogue and dependency requirements
-Core modules remain available for billing installations. Configurable modules are independently enabled per business subject to dependencies and licence. Exact feature entitlement and dependency graph to be reviewed in Phase 05.
+Core modules remain available for billing installations. Configurable modules are independently enabled per business subject to dependencies and permissions. No module licence entitlements; see Phase 07.
 
 | Module | Class | Workflow and data requirements | Dependencies / OFF behavior |
 |---|---|---|---|
@@ -44,14 +44,14 @@ Core modules remain available for billing installations. Configurable modules ar
 | Sales Reports | Optional | Day/date/branch-wise totals and invoice register | Existing posted transactions remain retained |
 | Profit Reports | Optional | Revenue less validated cost, return corrections | Reliable cost source; no invented profit where cost unknown |
 | Stock Transfer | Optional | Source/destination, dispatch/receive, audit | Inventory and multiple eligible locations |
-| Multi-Business | Optional | Business profiles, owner membership, separate contexts | Licensed business limits; never merge accounts |
+| Multi-Business | Optional | Business profiles, owner membership, separate contexts | No licence count limit; never merge accounts |
 | Multi-Branch | Optional | Branch records and branch assignments | Business; inventory-dependent functions require inventory |
 
 Expense management, GST/tax scope, specialized variants, and advanced food workflows are not yet approved for initial implementation.
 Suggested profiles: Billing Only (core + optional sales reports); Retail Standard (core + purchase, inventory, suppliers, customers, credit, returns, reports as required); Full Retail (authorized extra features). No module is enabled just because a shop belongs to a category.
 
 ## 5. Module state lifecycle
-- Effective permission = valid entitlement + enabled business module + role/branch authorization + operation-specific safety checks.
+- Effective permission = valid machine/expiry licence + enabled business module + role/branch authorization + operation-specific safety checks.
 - OFF means no menu, no new related commands via service/backend, no unnecessary queries, writes, or background tasks. Historical records remain readable to authorized users where needed for audit, recovery or financial obligations.
 - Before disabling: identify open purchase/transfer/register/drafts and unpaid liabilities; block or explicitly reconcile outstanding obligations; do not delete history.
 - Before enabling inventory: establish activation date, opening stock and valuation, reconcile and record the transition; never retrospectively generate stock from old untracked invoices.
