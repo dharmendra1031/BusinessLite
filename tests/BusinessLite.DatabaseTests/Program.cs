@@ -10,7 +10,7 @@ try
     Check(!File.Exists(path), "Missing DB not created");
     LocalDatabase.Create(path);
     using var connection = LocalDatabase.Open(path);
-    Check(Convert.ToInt64(Scalar("PRAGMA user_version;")) == 2, "Schema version");
+    Check(Convert.ToInt64(Scalar("PRAGMA user_version;")) == 3, "Schema version");
     Check(Convert.ToInt64(Scalar("PRAGMA foreign_keys;")) == 1, "Foreign keys enabled");
     Check(Convert.ToInt64(Scalar("PRAGMA synchronous;")) == 2, "FULL durability");
     Check((string?)Scalar("PRAGMA journal_mode;") == "wal", "WAL");
@@ -85,7 +85,7 @@ try
     Reject<InvalidOperationException>("Unknown newer schema rejected", () => { using var db = LocalDatabase.Open(path); });
     Run("PRAGMA user_version=1;");
     Reject<InvalidOperationException>("Older schema requires controlled upgrade", () => { using var db = LocalDatabase.Open(path); });
-    Run("PRAGMA user_version=2;");
+    Run("PRAGMA user_version=3;");
     var foreign = Path.Combine(folder, "foreign.db");
     using (var db = new SqliteConnection($"Data Source={foreign};Pooling=False"))
     { db.Open(); }
@@ -133,7 +133,8 @@ try
     Constraint("Duplicate payment drawer movement", "INSERT INTO CashRegisterMovements(BusinessId,LocationId,SessionId,PaymentId,DeltaPaise,Kind,CreatedUtc,ActorUserId,RequestKey) VALUES(1,1,1,1,1000,'Payment','2026-12-05T00:00:00Z',1,'drawer-2');");
     Check((string?)Scalar("PRAGMA integrity_check;")=="ok","Transaction schema integrity");
     Check(Scalar("PRAGMA foreign_key_check;") is null,"Transaction schema foreign keys");
-    Console.WriteLine("ALL FOUNDATION AND TRANSACTION SCHEMA TESTS PASS");
+    SetupTests.Run(folder);
+    Console.WriteLine("ALL FOUNDATION, TRANSACTION SCHEMA AND SETUP TESTS PASS");
 
     object? Scalar(string sql)
     {

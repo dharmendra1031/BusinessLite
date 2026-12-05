@@ -13,7 +13,9 @@ CREATE TABLE Users (
     PasswordHash TEXT NOT NULL CHECK (length(PasswordHash) > 0),
     AccountType TEXT NOT NULL CHECK (AccountType IN ('Developer','Normal')),
     Active INTEGER NOT NULL DEFAULT 1 CHECK (Active IN (0,1)),
-    SecurityRevision INTEGER NOT NULL DEFAULT 0 CHECK (SecurityRevision >= 0)
+    SecurityRevision INTEGER NOT NULL DEFAULT 0 CHECK (SecurityRevision >= 0),
+    FailedAttempts INTEGER NOT NULL DEFAULT 0 CHECK (FailedAttempts BETWEEN 0 AND 5),
+    LockedUntilUtc TEXT
 ) STRICT;
 
 CREATE TABLE Businesses (
