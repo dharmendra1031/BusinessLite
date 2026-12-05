@@ -28,9 +28,14 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList @('--smoke', ('"' + $out + '"')) -Wait -PassThru
           if (Test-Path $out) { Get-Content $out }
           if ($p.ExitCode -ne 0 -or !(Test-Path $out)) { throw "Smoke failed: $($p.ExitCode)" }
+      - name: Execute native UI probe
+        shell: pwsh
+        run: ./benchmarks/Measure-Ui.ps1 -Framework ${{ matrix.framework }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: smoke-${{ matrix.framework }}
-          path: smoke.json
+          path: |
+            smoke.json
+            ui-results/
           if-no-files-found: warn

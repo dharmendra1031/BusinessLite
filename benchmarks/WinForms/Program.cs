@@ -16,11 +16,12 @@ internal static class Program
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(CreateWindow(store,clock));
-        return 0;
+        var probe = UiProbe.FromArgs(args, "WinForms", size);
+        Application.Run(CreateWindow(store,clock,probe));
+        return probe?.ExitCode ?? 0;
     }
 
-    private static Form CreateWindow(Store store, Stopwatch startup)
+    private static Form CreateWindow(Store store, Stopwatch startup, UiProbe? probe = null)
     {
         var form=new Form {Text="BusinessLite WinForms Spike",Width=1024,Height=768};
         var search=new TextBox {Dock=DockStyle.Top,PlaceholderText="Search / barcode"};
@@ -43,7 +44,7 @@ internal static class Program
         {
             var clock=Stopwatch.StartNew();
             products.DataSource=store.Search(search.Text);
-            Benchmark.Snapshot("WinForms","search-bind",clock);
+            if (probe is null) Benchmark.Snapshot("WinForms","search-bind",clock);
         }
         search.TextChanged+=(_,_)=>Search();
         add.Click+=(_,_)=>{if(products.SelectedItem is Product p){items.Add(p);cart.Items.Add(p);}};
@@ -51,12 +52,44 @@ internal static class Program
             try {
                 var clock=Stopwatch.StartNew();
                 long id=store.Checkout(items);
-                Benchmark.Snapshot("WinForms","checkout",clock);
+                if (probe is null) Benchmark.Snapshot("WinForms","checkout",clock);
                 items.Clear();cart.Items.Clear();status.Text=$"Test bill {id} posted";
             }catch(Exception ex){status.Text=ex.Message;}
         };
         second.Click+=(_,_)=>CreateWindow(store,Stopwatch.StartNew()).Show(form);
-        form.Shown+=(_,_)=>{Search();search.Focus();Benchmark.Snapshot("WinForms","shown",startup);};
+        form.Shown += async (_, _) =>
+        {
+            Search();
+            search.Focus();
+            if (probe is null)
+            {
+                Benchmark.Snapshot("WinForms","shown",startup);
+                return;
+            }
+            Form? child = null;
+            await probe.RunAsync(store, startup,
+                () => form.IsHandleCreated && form.Visible,
+                () =>
+                {
+                    child = CreateWindow(store, Stopwatch.StartNew());
+                    child.Show(form);
+                    return child.IsHandleCreated && child.Visible;
+                },
+                query => { search.Text = query; return products.Items.Count; },
+                () =>
+                {
+                    for (int i = 0; i < 20; i++)
+                    {
+                        products.SelectedIndex = i;
+                        add.PerformClick();
+                    }
+                    if (cart.Items.Count != 20) throw new InvalidOperationException("Cart binding failed.");
+                    pay.PerformClick();
+                    return cart.Items.Count == 0;
+                });
+            child?.Close();
+            form.Close();
+        };
         return form;
     }
 }

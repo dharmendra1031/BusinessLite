@@ -16,10 +16,12 @@ internal static class Program
         using var store=new Store(Benchmark.Fixture("Wpf",size),size);
         if(args.Contains("--prepare")) return 0;
         var app=new Application {ShutdownMode=ShutdownMode.OnMainWindowClose};
-        return app.Run(CreateWindow(store,clock));
+        var probe = UiProbe.FromArgs(args, "Wpf", size);
+        app.Run(CreateWindow(store,clock,probe));
+        return probe?.ExitCode ?? 0;
     }
 
-    private static Window CreateWindow(Store store, Stopwatch startup)
+    private static Window CreateWindow(Store store, Stopwatch startup, UiProbe? probe = null)
     {
         var window=new Window {Title="BusinessLite WPF Spike",Width=1024,Height=768};
         var search=new TextBox {Height=32};
@@ -45,7 +47,7 @@ internal static class Program
         {
             var clock=Stopwatch.StartNew();
             products.ItemsSource=store.Search(search.Text);
-            Benchmark.Snapshot("Wpf","search-bind",clock);
+            if (probe is null) Benchmark.Snapshot("Wpf","search-bind",clock);
         }
         search.TextChanged+=(_,_)=>Search();
         add.Click+=(_,_)=>{if(products.SelectedItem is Product p){items.Add(p);cart.Items.Add(p);}};
@@ -53,12 +55,48 @@ internal static class Program
             try {
                 var clock=Stopwatch.StartNew();
                 long id=store.Checkout(items);
-                Benchmark.Snapshot("Wpf","checkout",clock);
+                if (probe is null) Benchmark.Snapshot("Wpf","checkout",clock);
                 items.Clear();cart.Items.Clear();status.Text=$"Test bill {id} posted";
             }catch(Exception ex){status.Text=ex.Message;}
         };
         second.Click+=(_,_)=>{var child=CreateWindow(store,Stopwatch.StartNew());child.Owner=window;child.Show();};
-        window.ContentRendered+=(_,_)=>{Search();search.Focus();Benchmark.Snapshot("Wpf","rendered",startup);};
+        bool started = false;
+        window.ContentRendered += async (_, _) =>
+        {
+            if (started) return;
+            started = true;
+            Search();
+            search.Focus();
+            if (probe is null)
+            {
+                Benchmark.Snapshot("Wpf","rendered",startup);
+                return;
+            }
+            Window? child = null;
+            await probe.RunAsync(store, startup,
+                () => window.IsVisible && new System.Windows.Interop.WindowInteropHelper(window).Handle != IntPtr.Zero,
+                () =>
+                {
+                    child = CreateWindow(store, Stopwatch.StartNew());
+                    child.Owner = window;
+                    child.Show();
+                    return child.IsVisible && new System.Windows.Interop.WindowInteropHelper(child).Handle != IntPtr.Zero;
+                },
+                query => { search.Text = query; return products.Items.Count; },
+                () =>
+                {
+                    for (int i = 0; i < 20; i++)
+                    {
+                        products.SelectedIndex = i;
+                        add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    }
+                    if (cart.Items.Count != 20) throw new InvalidOperationException("Cart binding failed.");
+                    pay.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    return cart.Items.Count == 0;
+                });
+            child?.Close();
+            window.Close();
+        };
         return window;
     }
 }
