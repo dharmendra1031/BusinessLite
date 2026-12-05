@@ -114,6 +114,17 @@ internal sealed class SetupForm : Form
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,
         newShop,licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,workspace];
 
+    private static string ModuleLabel(ShopModules value) => value switch
+    {
+        ShopModules.SupplierPayables => "Supplier outstanding",
+        ShopModules.CustomerCredit => "Customer credit / Udhar",
+        ShopModules.SalesReturn => "Sales return",
+        ShopModules.PurchaseReturn => "Purchase return",
+        ShopModules.CashRegister => "Cash register",
+        ShopModules.SalesReports => "Sales reports",
+        _ => value.ToString()
+    };
+
     private void ApplyStyle()
     {
         foreach(var control in Reusable())
@@ -130,7 +141,7 @@ internal sealed class SetupForm : Form
             {
                 button.FlatStyle=FlatStyle.Flat;button.FlatAppearance.BorderSize=0;
                 button.BackColor=Teal;button.ForeColor=Color.White;button.AutoSize=false;
-                button.Size=new Size(218,40);button.Margin=new Padding(0,6,8,6);
+                button.Size=new Size(190,38);button.Margin=new Padding(0,6,8,6);
                 button.Cursor=Cursors.Hand;
             }
         }
@@ -138,10 +149,13 @@ internal sealed class SetupForm : Form
         status.Margin=new Padding(0,12,0,4);
         modules.ForeColor=Muted;modules.MaximumSize=new Size(300,0);
         licenceStatus.ForeColor=Ink;licenceStatus.MaximumSize=new Size(570,0);
-        switches.BorderStyle=BorderStyle.FixedSingle;
+        switches.BorderStyle=BorderStyle.None;
+        switches.FormattingEnabled=true;
+        switches.Format+=(_,e)=> { if(e.ListItem is ShopModules value) e.Value=ModuleLabel(value); };
+        switches.Height=252;
         switches.BackColor=Color.White;
         commission.Text="Create test installation";login.Text="Sign in";
-        save.Text="Create business";listShops.Text="Businesses & modules";
+        save.Text="Create business";listShops.Text="Businesses && modules";
         licencePage.Text="Software licence";logout.Text="Sign out";
         newShop.Text="New business";refreshLicence.Text="Refresh status";
     }
@@ -182,14 +196,14 @@ internal sealed class SetupForm : Form
                 MaximumSize=new Size(240,0),ForeColor=Color.FromArgb(203,213,225),Margin=new Padding(4,20,0,0) });
         }
         var panel=new FlowLayoutPanel { Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,
-            WrapContents=false,AutoScroll=true,Padding=new Padding(24),BackColor=Canvas };
+            WrapContents=false,AutoScroll=true,Padding=new Padding(20),BackColor=Canvas };
         body.Controls.Add(panel);
         panel.Controls.Add(new Label { Text=signedIn?"SETTINGS  /  "+title.ToUpperInvariant():"SECURE LOCAL ACCESS",
-            AutoSize=true,ForeColor=Muted,Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(0,0,0,8) });
-        panel.Controls.Add(new Label { Text=title,AutoSize=true,ForeColor=Ink,
+            AutoSize=true,UseMnemonic=false,ForeColor=Muted,Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(0,0,0,8) });
+        panel.Controls.Add(new Label { Text=title,UseMnemonic=false,AutoSize=true,ForeColor=Ink,
             Font=new Font("Segoe UI",24,FontStyle.Bold),Margin=new Padding(0,0,0,6) });
         panel.Controls.Add(new Label { Text=signedIn?"Configure your installation and business settings.":"Sign in with your installation-specific developer account.",
-            AutoSize=true,ForeColor=Muted,MaximumSize=new Size(620,0),Margin=new Padding(0,0,0,18) });
+            AutoSize=true,ForeColor=Muted,MaximumSize=new Size(620,0),Margin=new Padding(0,0,0,12) });
         status.Text="";
         return panel;
     }
@@ -197,18 +211,18 @@ internal sealed class SetupForm : Form
     private FlowLayoutPanel Card(string title, string detail, int width=330)
     {
         var card=new FlowLayoutPanel { FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoSize=true,
-            AutoSizeMode=AutoSizeMode.GrowAndShrink,MinimumSize=new Size(width,0),Padding=new Padding(18),
+            AutoSizeMode=AutoSizeMode.GrowAndShrink,MinimumSize=new Size(width,0),Padding=new Padding(14),
             Margin=new Padding(0,0,12,12),BackColor=Color.White };
         card.Controls.Add(new Label { Text=title,AutoSize=true,ForeColor=Ink,Font=new Font("Segoe UI",13,FontStyle.Bold),Margin=new Padding(0,0,0,4) });
-        card.Controls.Add(new Label { Text=detail,AutoSize=true,MaximumSize=new Size(width-36,0),ForeColor=Muted,Margin=new Padding(0,0,0,12) });
+        card.Controls.Add(new Label { Text=detail,AutoSize=true,MaximumSize=new Size(width-28,0),ForeColor=Muted,Margin=new Padding(0,0,0,6) });
         return card;
     }
 
     private static void Field(FlowLayoutPanel panel,string name,Control input,int width=294)
     {
         panel.Controls.Add(new Label { Text=name,AutoSize=true,ForeColor=Ink,
-            Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(0,8,0,5) });
-        input.Width=width;input.Margin=new Padding(0,0,0,7);
+            Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(0,5,0,4) });
+        input.Width=width;input.Margin=new Padding(0,0,0,4);
         panel.Controls.Add(input);
     }
 
@@ -281,7 +295,10 @@ internal sealed class SetupForm : Form
         Field(account,"Owner password (12+ characters)",ownerPassword);
         row.Controls.Add(account);panel.Controls.Add(row);
         var confirmation=Card("03   Confirm and save","Enter the developer password to save, open modules or view the licence.",672);
-        Field(confirmation,"Developer password",password,294);Primary(confirmation,save);
+        var actions=Row();
+        var credentials=new FlowLayoutPanel { AutoSize=true,FlowDirection=FlowDirection.TopDown,WrapContents=false,Margin=new Padding(0,0,12,0) };
+        Field(credentials,"Developer password",password,294);actions.Controls.Add(credentials);
+        Primary(actions,save);save.Margin=new Padding(0,25,0,0);confirmation.Controls.Add(actions);
         confirmation.Controls.Add(status);panel.Controls.Add(confirmation);
     }
 
@@ -359,7 +376,7 @@ internal sealed class SetupForm : Form
         Field(deviceCard,"Computer ID (read only)",computerId,600);
         deviceCard.Controls.Add(licenceStatus);panel.Controls.Add(deviceCard);
         var activationCard=Card("02   Activate or renew","Paste the signed licence from the authorised issuer. Expiry cannot be edited.",640);
-        Field(activationCard,"Signed licence key",licenceKey,600);
+        Field(activationCard,"Signed licence key",licenceKey,580);licenceKey.Height=78;
         Field(activationCard,"Developer password",password,294);
         var actions=Row();Primary(actions,activateLicence);Primary(actions,refreshLicence);
         activationCard.Controls.Add(actions);activationCard.Controls.Add(status);panel.Controls.Add(activationCard);
@@ -442,6 +459,12 @@ internal sealed class SetupForm : Form
             if(Convert.ToInt64(cmd.ExecuteScalar())!=1) throw new Exception("Staged business missing");
             password.Text=secret;listShops.PerformClick();
             if(shops.SelectedItem is not StagedShop) throw new Exception("Business navigation failed");
+            int discountIndex=switches.Items.IndexOf(ShopModules.Discount);
+            if(discountIndex<0) throw new Exception("Discount switch missing");
+            switches.SetItemChecked(discountIndex,true);
+            owner.Text="owner";ownerPassword.Text=secret;password.Text=secret;saveModules.PerformClick();
+            if(!status.Text.Contains("Modules saved") || shops.SelectedItem is not StagedShop changed || !changed.Modules.HasFlag(ShopModules.Discount))
+                throw new Exception("Module UI persistence failed");
             CaptureScreen("04-modules");
             password.Text=secret; licencePage.PerformClick();
             CaptureScreen("05-licence");

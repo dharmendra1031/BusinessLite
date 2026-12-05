@@ -33,7 +33,7 @@ internal static class Program
 internal sealed class SetupWindow : Window
 {
     private readonly string path;
-    private readonly StackPanel body=new() { Margin=new Thickness(24) };
+    private readonly StackPanel body=new() { Margin=new Thickness(20) };
     private readonly Grid shell=new();
     private readonly StackPanel navigation=new() { Margin=new Thickness(16,24,16,16) };
     private readonly TextBlock status=new() { TextWrapping=TextWrapping.Wrap };
@@ -109,6 +109,17 @@ internal sealed class SetupWindow : Window
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,newShop,
         licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status];
 
+    private static string ModuleLabel(ShopModules value) => value switch
+    {
+        ShopModules.SupplierPayables => "Supplier outstanding",
+        ShopModules.CustomerCredit => "Customer credit / Udhar",
+        ShopModules.SalesReturn => "Sales return",
+        ShopModules.PurchaseReturn => "Purchase return",
+        ShopModules.CashRegister => "Cash register",
+        ShopModules.SalesReports => "Sales reports",
+        _ => value.ToString()
+    };
+
     private void ApplyStyle()
     {
         foreach(var item in Reusable())
@@ -164,25 +175,25 @@ internal sealed class SetupWindow : Window
         body.Children.Add(Copy(signedIn?"SETTINGS  /  "+title.ToUpperInvariant():"SECURE LOCAL ACCESS",12,Muted,true));
         var heading=Copy(title,32,Ink,true);heading.Margin=new Thickness(0,7,0,6);body.Children.Add(heading);
         var desc=Copy(signedIn?"Configure your installation and business settings.":"Sign in with your installation-specific developer account.",14,Muted);
-        desc.Margin=new Thickness(0,0,0,20);body.Children.Add(desc);
+        desc.Margin=new Thickness(0,0,0,12);body.Children.Add(desc);
     }
 
     private static StackPanel Card(Panel parent,string title,string detail,double width=330)
     {
-        var stack=new StackPanel {Margin=new Thickness(18)};
+        var stack=new StackPanel {Margin=new Thickness(14)};
         var border=new Border {Background=Brushes.White,BorderBrush=Line,BorderThickness=new Thickness(1),
             CornerRadius=new CornerRadius(8),Width=width,Child=stack,Margin=new Thickness(0,0,12,12),
             HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top};
         stack.Children.Add(Copy(title,18,Ink,true));
-        var desc=Copy(detail,13,Muted);desc.Margin=new Thickness(0,5,0,12);stack.Children.Add(desc);
+        var desc=Copy(detail,13,Muted);desc.Margin=new Thickness(0,4,0,7);stack.Children.Add(desc);
         parent.Children.Add(border);return stack;
     }
 
     private static void Field(StackPanel panel,string name,Control control,double width=292)
     {
-        var label=Copy(name,13,Ink,true);label.Margin=new Thickness(0,8,0,5);panel.Children.Add(label);
+        var label=Copy(name,13,Ink,true);label.Margin=new Thickness(0,5,0,4);panel.Children.Add(label);
         control.Width=width;control.Height=36;control.HorizontalAlignment=HorizontalAlignment.Left;
-        control.Margin=new Thickness(0,0,0,7);panel.Children.Add(control);
+        control.Margin=new Thickness(0,0,0,4);panel.Children.Add(control);
     }
 
     private static void Primary(Panel panel,Button button)
@@ -288,7 +299,7 @@ internal sealed class SetupWindow : Window
         switches.Children.Clear();
         if(shops.SelectedItem is not StagedShop shop) return;
         foreach(ShopModules flag in Enum.GetValues<ShopModules>())
-            if(flag!=ShopModules.None) switches.Children.Add(new CheckBox { Content=flag.ToString(),Tag=flag,IsChecked=shop.Modules.HasFlag(flag),Margin=new Thickness(0,4,0,4),Foreground=Ink });
+            if(flag!=ShopModules.None) switches.Children.Add(new CheckBox { Content=ModuleLabel(flag),Tag=flag,IsChecked=shop.Modules.HasFlag(flag),Margin=new Thickness(0,3,0,3),Foreground=Ink });
     }
 
     private void SaveModules()
@@ -316,7 +327,7 @@ internal sealed class SetupWindow : Window
         var deviceCard=Card(body,"01   Device & validity","The licence is bound to this Windows device. No online activation.",640);
         Field(deviceCard,"Computer ID (read only)",computerId,600);deviceCard.Children.Add(licenceStatus);
         var activationCard=Card(body,"02   Activate or renew","Paste the signed licence from the authorised issuer. Expiry cannot be edited.",640);
-        Field(activationCard,"Signed licence key",licenceKey,600);licenceKey.Height=110;
+        Field(activationCard,"Signed licence key",licenceKey,600);licenceKey.Height=78;
         Field(activationCard,"Developer password",password);
         var actions=new StackPanel {Orientation=Orientation.Horizontal};
         Primary(actions,activateLicence);Primary(actions,refreshLicence);activationCard.Children.Add(actions);
@@ -392,6 +403,10 @@ internal sealed class SetupWindow : Window
             if(Convert.ToInt64(cmd.ExecuteScalar())!=1) throw new Exception("Staged business missing");
             password.Password=secret;Click(listShops);
             if(shops.SelectedItem is not StagedShop) throw new Exception("Business navigation failed");
+            var discount=switches.Children.OfType<CheckBox>().Single(box=>box.Tag is ShopModules flag && flag==ShopModules.Discount);
+            discount.IsChecked=true;owner.Text="owner";ownerPassword.Password=secret;password.Password=secret;Click(saveModules);
+            if(!status.Text.Contains("Modules saved") || shops.SelectedItem is not StagedShop changed || !changed.Modules.HasFlag(ShopModules.Discount))
+                throw new Exception("Module UI persistence failed");
             Capture("04-modules");
             password.Password=secret;Click(licencePage);Capture("05-licence");
             if(!licenceStatus.Text.Contains("StateMissing")) throw new Exception("Missing licence state not shown");
