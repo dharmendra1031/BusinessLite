@@ -120,7 +120,7 @@ public static partial class DeveloperSetup
         return business;
     }
 
-    private static long? Authenticate(SqliteConnection db, SqliteTransaction tx, string key, string password, string accountType = "Developer")
+    internal static long? Authenticate(SqliteConnection db, SqliteTransaction tx, string key, string password, string accountType = "Developer")
     {
         using var command = db.CreateCommand();
         command.Transaction = tx;
@@ -161,7 +161,7 @@ public static partial class DeveloperSetup
         return valid ? id : null;
     }
 
-    private static string UsernameKey(string username)
+    internal static string UsernameKey(string username)
         => Required(username, 128).ToUpperInvariant();
 
     private static string Required(string value, int max)

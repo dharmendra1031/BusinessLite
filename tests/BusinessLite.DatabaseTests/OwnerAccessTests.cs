@@ -1,0 +1,72 @@
+using BusinessLite.Core.Database;
+using BusinessLite.Core.Setup;
+
+internal static class OwnerAccessTests
+{
+    internal static void Run(string folder)
+    {
+        string path=Path.Combine(folder,"owner-access.db");
+        const string dev="Synthetic-Developer-123";
+        const string pw="Synthetic-Owner-456";
+        DeveloperSetup.Commission(path,"developer","Developer",dev);
+        long a=DeveloperSetup.StageBusiness(path,"developer",dev,"Snacks","Counter",ShopProfile.BillingOnly,"owner1","Owner One",pw);
+        long b=DeveloperSetup.StageBusiness(path,"developer",dev,"Retail","Kirana",ShopProfile.FullRetail,"owner1","",pw,true);
+        long c=DeveloperSetup.StageBusiness(path,"developer",dev,"Hardware","Hardware",ShopProfile.BillingInventory,"owner2","Owner Two",pw);
+        var list=OwnerAccess.ListBusinesses(path," OWNER1 ",pw);
+        Check(list.Count==2 && list.Select(x=>x.BusinessId).ToHashSet().SetEquals(new[]{a,b}),"Owner sees exactly two authorized businesses");
+        var first=list.Single(x=>x.BusinessId==a);
+        var second=list.Single(x=>x.BusinessId==b);
+        var third=OwnerAccess.ListBusinesses(path,"owner2",pw).Single();
+        Check(third.BusinessId==c && third.OwnerId!=first.OwnerId,"Other owner isolated");
+        Check(first.OwnerId==second.OwnerId && first.LocationId!=second.LocationId,"Shared owner, independent locations");
+        Check(first.Modules==ShopModules.SalesReports && second.Modules.HasFlag(ShopModules.Inventory),"Owner scope module flags");
+        Check(!first.InstallationSetupComplete && !first.BusinessSetupComplete,"Staged preview is not operational readiness");
+        Check(OwnerAccess.SelectBusiness(path,"owner1",pw,b,second.LocationId)==second,"Exact scope re-read");
+        Denied(()=>OwnerAccess.SelectBusiness(path,"owner1",pw,c,third.LocationId),"Forged foreign business denied");
+        Denied(()=>OwnerAccess.SelectBusiness(path,"owner1",pw,a,second.LocationId),"Mismatched business/location denied");
+        Denied(()=>OwnerAccess.ListBusinesses(path,"developer",dev),"Developer cannot enter owner access");
+        Denied(()=>OwnerAccess.ListBusinesses(path,"owner1","wrong"),"Wrong owner credentials denied");
+        using var db=LocalDatabase.Open(path);
+        Check(Scalar($"SELECT FailedAttempts FROM Users WHERE Id={first.OwnerId}")==1,"Owner failed attempt persisted");
+        OwnerAccess.ListBusinesses(path,"owner1",pw);
+        Check(Scalar($"SELECT FailedAttempts FROM Users WHERE Id={first.OwnerId}")==0,"Owner valid authentication resets attempts");
+        Execute($"UPDATE Businesses SET SettingsRevision=SettingsRevision+1 WHERE Id={a};");
+        Check(OwnerAccess.SelectBusiness(path,"owner1",pw,a,first.LocationId).SettingsRevision==first.SettingsRevision+1,"Scope reflects current settings revision");
+        Execute($"UPDATE Users SET SecurityRevision=SecurityRevision+1 WHERE Id={first.OwnerId};");
+        Check(OwnerAccess.SelectBusiness(path,"owner1",pw,a,first.LocationId).SecurityRevision==first.SecurityRevision+1,"Scope reflects current security revision");
+        Execute($"UPDATE BusinessUsers SET Role='Cashier' WHERE BusinessId={a} AND UserId={first.OwnerId};");
+        Denied(()=>OwnerAccess.SelectBusiness(path,"owner1",pw,a,first.LocationId),"Cashier membership cannot grant owner access");
+        Execute($"UPDATE BusinessUsers SET Role='Owner',Active=0 WHERE BusinessId={a} AND UserId={first.OwnerId};");
+        Denied(()=>OwnerAccess.SelectBusiness(path,"owner1",pw,a,first.LocationId),"Inactive owner membership denied");
+        Execute($"UPDATE BusinessUsers SET Active=1,AllLocations=0 WHERE BusinessId={a} AND UserId={first.OwnerId};");
+        Denied(()=>OwnerAccess.SelectBusiness(path,"owner1",pw,a,first.LocationId),"Missing location grant denied");
+        Execute($"INSERT INTO UserLocations(BusinessId,UserId,LocationId) VALUES({a},{first.OwnerId},{first.LocationId});");
+        Check(OwnerAccess.SelectBusiness(path,"owner1",pw,a,first.LocationId).BusinessId==a,"Explicit authorized location grant accepted");
+        Execute($"UPDATE Locations SET Active=0 WHERE Id={first.LocationId};");
+        Denied(()=>OwnerAccess.SelectBusiness(path,"owner1",pw,a,first.LocationId),"Inactive location denied");
+        Execute($"UPDATE Locations SET Active=1 WHERE Id={first.LocationId}; UPDATE Businesses SET Active=0 WHERE Id={a};");
+        Denied(()=>OwnerAccess.SelectBusiness(path,"owner1",pw,a,first.LocationId),"Inactive business denied");
+        Execute($"UPDATE Businesses SET Active=1 WHERE Id={a}; UPDATE Users SET Active=0 WHERE Id={first.OwnerId};");
+        Denied(()=>OwnerAccess.ListBusinesses(path,"owner1",pw),"Inactive account denied");
+        Execute($"UPDATE Users SET Active=1 WHERE Id={first.OwnerId};");
+        for(int j=0;j<5;j++) Denied(()=>OwnerAccess.ListBusinesses(path,"owner1","wrong"),$"Owner failed login {j+1}");
+        Denied(()=>OwnerAccess.ListBusinesses(path,"owner1",pw),"Owner lockout persists");
+        Check(Scalar($"SELECT FailedAttempts FROM Users WHERE Id={first.OwnerId}")==5,"Owner lockout count");
+        Check(Scalar("SELECT COUNT(*) FROM Documents;")==0 && Scalar("SELECT COUNT(*) FROM Payments;")==0 &&
+            Scalar("SELECT SUM(SetupComplete) FROM Businesses;")==0,"Owner preview never posts or completes setup");
+        void Execute(string sql) { using var cmd=db.CreateCommand();cmd.CommandText=sql;cmd.ExecuteNonQuery(); }
+        long Scalar(string sql) { using var cmd=db.CreateCommand();cmd.CommandText=sql;return Convert.ToInt64(cmd.ExecuteScalar()); }
+    }
+
+    private static void Denied(Action action,string name)
+    {
+        try { action(); }
+        catch(UnauthorizedAccessException) { Check(true,name);return; }
+        throw new Exception("FAIL "+name);
+    }
+    private static void Check(bool condition,string name)
+    {
+        if(!condition) throw new Exception("FAIL "+name);
+        Console.WriteLine("PASS "+name);
+    }
+}
