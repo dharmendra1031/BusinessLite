@@ -67,6 +67,14 @@ internal sealed class SetupWindow : Window
     private readonly TextBlock licenceStatus=new() { TextWrapping=TextWrapping.Wrap };
     private readonly Button activateLicence=new() { Content="Activate licence" };
     private readonly Button refreshLicence=new() { Content="Refresh status" };
+    private readonly Button ownerEntry=new() { Content="Owner sign in" };
+    private readonly Button ownerLogin=new() { Content="Sign in as owner" };
+    private readonly Button ownerSelect=new() { Content="Open business preview" };
+    private readonly Button ownerBack=new() { Content="Back to sign in" };
+    private readonly ComboBox ownerBusinesses=new();
+    private bool ownerMode;
+    private string ownerIdentity="";
+    private OwnerBusinessPreview? preview;
     private bool signedIn;
     private string developer="";
     internal int ExitCode { get; private set; }
@@ -101,6 +109,10 @@ internal sealed class SetupWindow : Window
         licencePage.Click+=(_,_)=>LicencePage();
         activateLicence.Click+=(_,_)=>LicenceAction(true);
         refreshLicence.Click+=(_,_)=>LicenceAction(false);
+        ownerEntry.Click+=(_,_)=>OwnerLoginPage();
+        ownerBack.Click+=(_,_)=>LoginPage();
+        ownerLogin.Click+=(_,_)=>OwnerSignIn();
+        ownerSelect.Click+=(_,_)=>OpenOwnerBusiness();
         LoginPage();
         Loaded+=(_,_)=> { FitWorkArea();FitPage();username.Focus(); };
         if(test) Loaded+=(_,_)=>Dispatcher.BeginInvoke(new Action(TestFlow));
@@ -115,7 +127,7 @@ internal sealed class SetupWindow : Window
 
     private FrameworkElement[] Reusable()=>[username,password,developerName,business,type,owner,ownerName,ownerPassword,
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,newShop,
-        licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status];
+        licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses];
 
     private static string ProfileLabel(ShopProfile value) => value switch
     {
@@ -184,6 +196,7 @@ internal sealed class SetupWindow : Window
     private void Page(string title)
     {
         ClearFieldError();
+        ownerLogin.IsDefault=false;ownerSelect.IsDefault=false;
         foreach(var item in Reusable()) if(item.Parent is Panel parent) parent.Children.Remove(item);
         body.Children.Clear();navigation.Children.Clear();footer.Children.Clear();footerFrame.Visibility=Visibility.Collapsed;status.Text="";
         body.HorizontalAlignment=signedIn?HorizontalAlignment.Stretch:HorizontalAlignment.Center;
@@ -192,7 +205,7 @@ internal sealed class SetupWindow : Window
         navigation.Children.Add(Copy("BusinessLite",29,Brushes.White,true));
         var edition=Copy("WPF edition",14,new SolidColorBrush(Color.FromRgb(94,234,212)),true);
         edition.Name="FrameworkLabel";edition.Margin=new Thickness(0,2,0,8);navigation.Children.Add(edition);
-        var subtitle=Copy(signedIn?"DEVELOPER WORKSPACE":"OFFLINE RETAIL SOFTWARE",12,new SolidColorBrush(Color.FromRgb(203,213,225)),true);
+        var subtitle=Copy(signedIn?"DEVELOPER WORKSPACE":ownerMode?"OWNER WORKSPACE":"OFFLINE RETAIL SOFTWARE",12,new SolidColorBrush(Color.FromRgb(203,213,225)),true);
         subtitle.Margin=new Thickness(0,5,0,24);navigation.Children.Add(subtitle);
         if(signedIn)
         {
@@ -200,6 +213,10 @@ internal sealed class SetupWindow : Window
             NavButton(licencePage,title=="Software licence");NavButton(logout,false);
             var local=Copy("LOCAL INSTALLATION\nDevelopment build",12,new SolidColorBrush(Color.FromRgb(203,213,225)));
             local.Margin=new Thickness(0,26,0,0);navigation.Children.Add(local);
+        }
+        else if(ownerMode)
+        {
+            NavButton(ownerBack,false);
         }
         else
         {
@@ -209,7 +226,7 @@ internal sealed class SetupWindow : Window
         }
         body.Children.Add(Copy(signedIn?"SETTINGS  /  "+title.ToUpperInvariant():"SECURE LOCAL ACCESS",12,Muted,true));
         var heading=Copy(title,32,Ink,true);heading.Margin=new Thickness(0,7,0,6);body.Children.Add(heading);
-        var desc=Copy(signedIn?"Configure your installation and business settings.":"Sign in with your installation-specific developer account.",14,Muted);
+        var desc=Copy(signedIn?"Configure your installation and business settings.":ownerMode?"Owner access • development preview only":"Sign in with your installation-specific developer account.",14,Muted);
         desc.Margin=new Thickness(0,0,0,12);body.Children.Add(desc);
     }
 
@@ -362,17 +379,76 @@ internal sealed class SetupWindow : Window
 
     private void LoginPage()
     {
-        signedIn=false;developer="";password.Clear();ownerPassword.Clear();licenceKey.Clear();
+        signedIn=false;developer="";ownerMode=false;ownerIdentity="";preview=null;ownerBusinesses.ItemsSource=null;password.Clear();ownerPassword.Clear();licenceKey.Clear();
         bool fresh=!File.Exists(path);
         Page(fresh?"Set up your installation":"Welcome back");
         var card=Card(body,fresh?"First-time setup":"Developer sign in",
             fresh?"Create a new local test database. Existing databases are never replaced.":"Enter your developer credentials to manage this installation.",440);
         Field(card,"Username",username,400);Field(card,"Password",password,400);
         if(fresh) {Field(card,"Developer display name",developerName,400);Primary(card,commission);}
-        else Primary(card,login);
+        else { Primary(card,login);Primary(card,ownerEntry); }
         commission.IsDefault=fresh;login.IsDefault=!fresh;save.IsDefault=false;saveModules.IsDefault=false;activateLicence.IsDefault=false;
         card.Children.Add(status);body.Children.Add(Copy("Development environment  •  No live billing",13,Muted));FitPage();
         PrepareKeyboard(username);
+    }
+
+    private void OwnerLoginPage()
+    {
+        if(signedIn || !File.Exists(path)) return;
+        ownerMode=true;ownerIdentity="";preview=null;ownerBusinesses.ItemsSource=null;
+        username.Clear();password.Clear();ownerPassword.Clear();licenceKey.Clear();
+        Page("Owner sign in");
+        commission.IsDefault=false;login.IsDefault=false;save.IsDefault=false;saveModules.IsDefault=false;activateLicence.IsDefault=false;
+        var card=Card(body,"Welcome to your shop","Sign in with your business owner account.",440);
+        Field(card,"Owner username",username,400);Field(card,"Password",password,400);
+        Primary(card,ownerLogin);card.Children.Add(status);
+        ownerLogin.IsDefault=true;FitPage();PrepareKeyboard(username);
+    }
+
+    private void OwnerSignIn()
+    {
+        if(!ownerMode || signedIn || ownerIdentity.Length!=0) return;
+        ClearFieldError();
+        if(string.IsNullOrWhiteSpace(username.Text)) { Invalid(username,"Enter the owner username.");return; }
+        if(password.Password.Length==0) { Invalid(password,"Enter the owner password.");return; }
+        try
+        {
+            var rows=OwnerAccess.ListBusinesses(path,username.Text,password.Password);
+            ownerIdentity=username.Text;
+            Page("Select your business");
+            var card=Card(body,"Your businesses","Select an authorized shop and confirm your password.",440);
+            ownerBusinesses.ItemsSource=rows;ownerBusinesses.SelectedIndex=0;
+            Field(card,"Business and location",ownerBusinesses,400);Field(card,"Owner password",password,400);
+            Actions(ownerSelect);ownerSelect.IsDefault=true;PrepareKeyboard(ownerBusinesses);
+        }
+        catch { OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
+        finally { password.Clear(); }
+    }
+
+    private void OpenOwnerBusiness()
+    {
+        if(!ownerMode || signedIn || ownerIdentity.Length==0) return;
+        ClearFieldError();
+        if(ownerBusinesses.SelectedItem is not OwnerBusinessPreview shop) { Invalid(ownerBusinesses,"Select a business.");return; }
+        if(password.Password.Length==0) { Invalid(password,"Enter the owner password.");return; }
+        try
+        {
+            preview=OwnerAccess.SelectBusiness(path,ownerIdentity,password.Password,shop.BusinessId,shop.LocationId);
+            var selected=preview;
+            ownerBusinesses.ItemsSource=null;
+            Page("Owner dashboard");
+            var card=Card(body,selected.BusinessName,selected.BusinessType+" • "+selected.LocationName,440);
+            card.Children.Add(Copy("Owner: "+selected.OwnerName,14,Ink,true));
+            card.Children.Add(Copy("Business #"+selected.BusinessId+"  |  "+selected.Currency,13,Muted));
+            card.Children.Add(Copy("Billing disabled — setup and licence acceptance required.",14,Ink,true));
+            var enabled=Card(body,"Configured modules","Read-only configuration preview. No transactions available.",440);
+            enabled.Children.Add(Copy("Products • Units • POS (not yet available)",13,Muted));
+            foreach(ShopModules flag in Enum.GetValues<ShopModules>())
+                if(flag!=ShopModules.None && selected.Modules.HasFlag(flag)) enabled.Children.Add(Copy(ModuleLabel(flag),14,Ink));
+            FitPage();PrepareKeyboard(ownerBack);
+        }
+        catch { OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
+        finally { password.Clear(); }
     }
 
     private void Commission()
@@ -644,6 +720,19 @@ internal sealed class SetupWindow : Window
                 throw new Exception("Unprovisioned activation accepted");
             Click(logout);
             if(signedIn || password.Password.Length!=0) throw new Exception("Logout failed");
+            DeveloperSetup.StageBusiness(path,"developer",secret,"Other shop","Retail",ShopProfile.FullRetail,"other","Other",secret);
+            Click(ownerEntry);Capture("06-owner-login");
+            username.Text="developer";password.Password=secret;Click(ownerLogin);
+            if(!ownerMode || ownerIdentity.Length!=0 || !status.Text.Contains("denied")) throw new Exception("Developer entered owner mode");
+            username.Text="owner";password.Password=secret;Click(ownerLogin);
+            if(!ownerMode || signedIn || ownerBusinesses.Items.Count!=1 || password.Password.Length!=0) throw new Exception("Owner selection isolation failed");
+            Capture("07-owner-selection");
+            password.Password=secret;Click(ownerSelect);
+            if(preview is null || preview.BusinessName!="Snack Shop" || signedIn || password.Password.Length!=0 ||
+                navigation.Children.Contains(newShop)) throw new Exception("Owner preview failed");
+            Capture("08-owner-dashboard");
+            Click(ownerBack);
+            if(ownerMode || preview is not null || ownerIdentity.Length!=0 || ownerBusinesses.Items.Count!=0) throw new Exception("Owner logout failed");
             ExitCode=0;
         }
         catch(Exception ex)

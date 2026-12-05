@@ -34,9 +34,9 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList '--ui-test' -PassThru
           if (!$p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw "UI timeout" }
           if ($p.ExitCode -ne 0) { throw "UI setup failed: $($p.ExitCode)" }
-          if ((Get-ChildItem $env:BUSINESSLITE_UI_CAPTURE -Filter *.png).Count -ne 15) { throw "Expected fifteen normal, compact and narrow captures" }
+          if ((Get-ChildItem $env:BUSINESSLITE_UI_CAPTURE -Filter *.png).Count -ne 24) { throw "Expected twenty-four normal, compact and narrow captures" }
           Get-Content (Join-Path $env:BUSINESSLITE_UI_CAPTURE "display-metrics.txt")
-          Write-Host "PASS native setup: initialize, denied login, valid login, staged business, database check, module switch persistence, blank navigation prompt, normal, compact and narrow captures with measured DPI, visible persistent actions, required field validation, native focus traversal, default action checks, resize data retention, compact save, licence reauthentication, unprovisioned activation denial, logout"
+          Write-Host "PASS native setup: initialize, denied login, valid login, staged business, database check, module switch persistence, blank navigation prompt, normal, compact and narrow captures with measured DPI, visible persistent actions, required field validation, native focus traversal, default action checks, resize data retention, compact save, licence reauthentication, unprovisioned activation denial, logout, owner login and scoped read-only business preview"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -69,6 +69,14 @@ internal sealed class SetupForm : Form
     private readonly Label licenceStatus = new() { AutoSize=true, MaximumSize=new Size(620,0) };
     private readonly Button activateLicence = new() { Text="Activate licence", AutoSize=true };
     private readonly Button refreshLicence = new() { Text="Refresh status", AutoSize=true };
+    private readonly Button ownerEntry=new() { Text="Owner sign in" };
+    private readonly Button ownerLogin=new() { Text="Sign in as owner" };
+    private readonly Button ownerSelect=new() { Text="Open business preview" };
+    private readonly Button ownerBack=new() { Text="Back to sign in" };
+    private readonly ComboBox ownerBusinesses=new() { DropDownStyle=ComboBoxStyle.DropDownList };
+    private bool ownerMode;
+    private string ownerIdentity="";
+    private OwnerBusinessPreview? preview;
     private bool fitting;
     private bool signedIn;
     private string developer = "";
@@ -115,6 +123,10 @@ internal sealed class SetupForm : Form
         refreshLicence.Click += (_,_) => LicenceAction(false);
         body.SizeChanged+=(_,_)=>FitPage();
         status.TextChanged+=(_,_)=> { if(footer.Visible && status.Parent==footer) FitPage(); };
+        ownerEntry.Click+=(_,_)=>OwnerLoginPage();
+        ownerBack.Click+=(_,_)=>LoginPage();
+        ownerLogin.Click+=(_,_)=>OwnerSignIn();
+        ownerSelect.Click+=(_,_)=>OpenOwnerBusiness();
         LoginPage();
         Shown+=(_,_)=> { FitWorkArea();FitPage();username.Focus(); };
         DpiChanged+=(_,_)=>BeginInvoke(new Action(()=> { FitWorkArea();FitPage(); }));
@@ -129,7 +141,7 @@ internal sealed class SetupForm : Form
 
     private Control[] Reusable() => [username,password,developerName,business,type,owner,ownerName,ownerPassword,
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,
-        newShop,licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,workspace];
+        newShop,licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,workspace,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses];
 
     private static string ProfileLabel(ShopProfile value) => value switch
     {
@@ -210,7 +222,7 @@ internal sealed class SetupForm : Form
             Font=new Font("Segoe UI",18,FontStyle.Bold),Margin=new Padding(4,0,0,2) });
         navigation.Controls.Add(new Label { Name="FrameworkLabel", Text="WinForms edition", AutoSize=true,
             Font=new Font("Segoe UI",10,FontStyle.Bold),ForeColor=Color.FromArgb(94,234,212),Margin=new Padding(4,2,0,8) });
-        workspace.ForeColor=Color.FromArgb(203,213,225);workspace.Text=signedIn?"DEVELOPER WORKSPACE":"OFFLINE RETAIL SOFTWARE";
+        workspace.ForeColor=Color.FromArgb(203,213,225);workspace.Text=signedIn?"DEVELOPER WORKSPACE":ownerMode?"OWNER WORKSPACE":"OFFLINE RETAIL SOFTWARE";
         navigation.Controls.Add(workspace);
         if(signedIn)
         {
@@ -220,6 +232,10 @@ internal sealed class SetupForm : Form
             NavButton(logout,false);
             navigation.Controls.Add(new Label { Text="LOCAL INSTALLATION\nDevelopment build",AutoSize=true,
                 ForeColor=Color.FromArgb(203,213,225),Margin=new Padding(4,26,0,0) });
+        }
+        else if(ownerMode)
+        {
+            NavButton(ownerBack,false);
         }
         else
         {
@@ -235,7 +251,7 @@ internal sealed class SetupForm : Form
             AutoSize=true,UseMnemonic=false,ForeColor=Muted,Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(0,0,0,8) });
         panel.Controls.Add(new Label { Text=title,UseMnemonic=false,AutoSize=true,ForeColor=Ink,
             Font=new Font("Segoe UI",24,FontStyle.Bold),Margin=new Padding(0,0,0,6) });
-        panel.Controls.Add(new Label { Text=signedIn?"Configure your installation and business settings.":"Sign in with your installation-specific developer account.",
+        panel.Controls.Add(new Label { Text=signedIn?"Configure your installation and business settings.":ownerMode?"Owner access • development preview only":"Sign in with your installation-specific developer account.",
             AutoSize=true,ForeColor=Muted,MaximumSize=new Size(620,0),Margin=new Padding(0,0,0,12) });
         status.Text="";
         return panel;
@@ -450,7 +466,7 @@ internal sealed class SetupForm : Form
 
     private void LoginPage()
     {
-        signedIn=false;developer="";password.Clear();ownerPassword.Clear();licenceKey.Clear();
+        signedIn=false;developer="";ownerMode=false;ownerIdentity="";preview=null;ownerBusinesses.Items.Clear();password.Clear();ownerPassword.Clear();licenceKey.Clear();
         bool fresh=!File.Exists(path);
         var panel=Page(fresh?"Set up your installation":"Welcome back");
         var card=Card(fresh?"First-time setup":"Developer sign in",
@@ -461,11 +477,74 @@ internal sealed class SetupForm : Form
             Field(card,"Developer display name",developerName,400);
             Primary(card,commission);
         }
-        else Primary(card,login);
+        else { Primary(card,login);Primary(card,ownerEntry); }
         card.Controls.Add(status);panel.Controls.Add(card);
         panel.Controls.Add(new Label { Text="Development environment  •  No live billing",AutoSize=true,ForeColor=Muted });
         AcceptButton=fresh?commission:login;FitPage();
         PrepareKeyboard(username);
+    }
+
+    private void OwnerLoginPage()
+    {
+        if(signedIn || !File.Exists(path)) return;
+        ownerMode=true;ownerIdentity="";preview=null;ownerBusinesses.Items.Clear();
+        username.Clear();password.Clear();ownerPassword.Clear();licenceKey.Clear();
+        var panel=Page("Owner sign in");
+        var card=Card("Welcome to your shop","Sign in with your business owner account.",440);
+        Field(card,"Owner username",username,400);Field(card,"Password",password,400);
+        Primary(card,ownerLogin);card.Controls.Add(status);panel.Controls.Add(card);
+        AcceptButton=ownerLogin;FitPage();PrepareKeyboard(username);
+    }
+
+    private void OwnerSignIn()
+    {
+        if(!ownerMode || signedIn || ownerIdentity.Length!=0) return;
+        ClearFieldError();
+        if(string.IsNullOrWhiteSpace(username.Text)) { Invalid(username,"Enter the owner username.");return; }
+        if(password.Text.Length==0) { Invalid(password,"Enter the owner password.");return; }
+        try
+        {
+            var rows=OwnerAccess.ListBusinesses(path,username.Text,password.Text);
+            ownerIdentity=username.Text;
+            var panel=Page("Select your business");
+            var card=Card("Your businesses","Select an authorized shop and confirm your password.",440);
+            ownerBusinesses.Items.Clear();ownerBusinesses.Items.AddRange(rows.Cast<object>().ToArray());
+            ownerBusinesses.SelectedIndex=0;
+            Field(card,"Business and location",ownerBusinesses,400);
+            Field(card,"Owner password",password,400);panel.Controls.Add(card);
+            Actions(ownerSelect);AcceptButton=ownerSelect;PrepareKeyboard(ownerBusinesses);
+        }
+        catch { OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
+        finally { password.Clear(); }
+    }
+
+    private void OpenOwnerBusiness()
+    {
+        if(!ownerMode || signedIn || ownerIdentity.Length==0) return;
+        ClearFieldError();
+        if(ownerBusinesses.SelectedItem is not OwnerBusinessPreview shop) { Invalid(ownerBusinesses,"Select a business.");return; }
+        if(password.Text.Length==0) { Invalid(password,"Enter the owner password.");return; }
+        try
+        {
+            preview=OwnerAccess.SelectBusiness(path,ownerIdentity,password.Text,shop.BusinessId,shop.LocationId);
+            var selected=preview;
+            ownerBusinesses.Items.Clear();
+            var panel=Page("Owner dashboard");
+            var card=Card(selected.BusinessName,selected.BusinessType+" • "+selected.LocationName,440);
+            card.Controls.Add(new Label { Text="Owner: "+selected.OwnerName,AutoSize=true,ForeColor=Ink,MaximumSize=new Size(400,0) });
+            card.Controls.Add(new Label { Text="Business #"+selected.BusinessId+"  |  "+selected.Currency,AutoSize=true,ForeColor=Muted });
+            card.Controls.Add(new Label { Text="Billing disabled — setup and licence acceptance required.",AutoSize=true,ForeColor=Ink,MaximumSize=new Size(400,0) });
+            panel.Controls.Add(card);
+            var enabled=Card("Configured modules","Read-only configuration preview. No transactions available.",440);
+            enabled.Controls.Add(new Label {Text="Products • Units • POS (not yet available)",AutoSize=true,ForeColor=Muted,MaximumSize=new Size(400,0)});
+            foreach(ShopModules flag in Enum.GetValues<ShopModules>())
+                if(flag!=ShopModules.None && selected.Modules.HasFlag(flag))
+                    enabled.Controls.Add(new Label {Text=ModuleLabel(flag),AutoSize=true,ForeColor=Ink});
+            panel.Controls.Add(enabled);
+            AcceptButton=null;FitPage();PrepareKeyboard(ownerBack);
+        }
+        catch { OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
+        finally { password.Clear(); }
     }
 
     private void Commission()
@@ -785,6 +864,20 @@ internal sealed class SetupForm : Form
                 throw new Exception("Unprovisioned activation accepted");
             logout.PerformClick();
             if(signedIn || password.Text.Length!=0) throw new Exception("Logout failed");
+            // Synthetic second business belongs to another owner, never to this account.
+            DeveloperSetup.StageBusiness(path,"developer",secret,"Other shop","Retail",ShopProfile.FullRetail,"other","Other",secret);
+            ownerEntry.PerformClick();CaptureScreen("06-owner-login");
+            username.Text="developer";password.Text=secret;ownerLogin.PerformClick();
+            if(!ownerMode || ownerIdentity.Length!=0 || !status.Text.Contains("denied")) throw new Exception("Developer entered owner mode");
+            username.Text="owner";password.Text=secret;ownerLogin.PerformClick();
+            if(!ownerMode || signedIn || ownerBusinesses.Items.Count!=1 || password.Text.Length!=0) throw new Exception("Owner selection isolation failed");
+            CaptureScreen("07-owner-selection");
+            password.Text=secret;ownerSelect.PerformClick();
+            if(preview is null || preview.BusinessName!="Snack Shop" || signedIn || password.Text.Length!=0 ||
+                navigation.Controls.Contains(newShop)) throw new Exception("Owner preview failed");
+            CaptureScreen("08-owner-dashboard");
+            ownerBack.PerformClick();
+            if(ownerMode || preview is not null || ownerIdentity.Length!=0 || ownerBusinesses.Items.Count!=0) throw new Exception("Owner logout failed");
             ExitCode=0;
         }
         catch(Exception ex) { ReportTestError(ex); ExitCode=1; }
