@@ -1,0 +1,46 @@
+# BusinessLite — UI/UX design baseline V1.0
+Date: 2026-12-05
+Status: UI quality requirement approved in conversation; visual tokens and framework selection remain proposed.
+Related: [Architecture baseline](ARCHITECTURE_BASELINE_V1.md), [Windows technology ADR](ADR-001-WINDOWS-TECHNOLOGY.md).
+
+## 1. Design intent
+Modern, premium, professional Windows desktop UI without sacrificing offline operation, small-PC performance or fast checkout. The same design system applies across businesses; navigation and actions reflect effective module settings and user permissions. Reference designs supplied in conversation are inspiration only, not assets to copy. No commercial UI library required unless independently justified and licensed.
+
+## 2. Proposed visual system
+| Token | Light theme | Dark theme (proposed) |
+|---|---|---|
+| Primary/navigation | #14243C | #14243C |
+| Accent | #0D9488 | #2DD4BF |
+| Background | #F4F6FA | #101827 |
+| Surface | #FFFFFF | #1D2939 |
+| Text | #172437 | #F1F5F9 |
+| Danger | #DC2626 | #F87171 |
+Use Segoe UI with tested fallback fonts for Hindi and Arabic if those locales are approved. Check foreground/background contrast, visible keyboard focus and meaningful status text; color alone must not convey an error or state. Proposed spacing scale 4/8/12/16/24 px, compact tables, restrained rounded corners, minimal consistent icons and no decorative heavy animation. Light and dark theme preference retained locally. Validate contrast for actual component combinations; palette is not a guarantee of accessibility.
+
+## 3. Shell and screens
+- Login: simple local sign-in, separate Developer access, clear offline/licence status without exposing secrets.
+- Business selection: authorized profiles, clear current business name and branch, fast switching; preserve isolated draft context and prevent cross-business posting.
+- Main shell: collapsible sidebar, top header with business/branch context and local status; no empty module links. On-demand dashboard KPI cards scoped to authorized business, financial metrics only for authorized roles.
+- POS: dedicated full-screen layout; search/barcode focus, categories and fast product selection, keyboard-friendly cart grid, quantities/units, totals and payment dialog, optional images loaded lazily. Support billing-only and stock-managed profiles without redundant controls. No hidden purchase cost in cashier UI or UI-bound data. Keep active business and bill context obvious at checkout; print/reprint separate from posting.
+- Master, purchase, stock, customer/supplier and reports: consistent search, filters, pagination/virtualization, compact tables, empty/error/loading states, explicit confirmation for consequential actions.
+- Developer settings: installation/licence, business setup, module dependencies, owner and printer settings, backup/recovery and audit; separate permission gates. No permanent shared password. Never expose signing secrets or allow direct posted-ledger edits through settings.
+- Payment: show payable, selected method, received/change, outstanding where enabled; prevent duplicate submissions; clearly distinguish offline UPI recording from confirmed bank settlement.
+
+## 4. Input and layout
+Keyboard-first billing, keyboard-wedge barcode scanner, clear tab order and shortcuts with discoverable labels. Touch targets in POS approximately 44 logical px where practical; no touch-only controls. Target 1024x768 and 1366x768 layouts initially; test 100/125/150% DPI, scaling, resize and multiple business windows. Avoid clipping totals, payment buttons and active business label; use scroll/compact layouts as needed. Proposed locale support English/Hindi/Arabic RTL is not yet approved scope; avoid hardcoded strings and verify RTL, mixed numeric text and printer font compatibility before claiming support.
+
+## 5. Performance
+Retain ADR-001 budgets as targets, not measurements. Virtualize large lists; do not bind all 50k products to rendered controls. Load only visible screens, avoid repeated dashboard aggregation and idle polling. Keep UI responsive while report/print/DB operations run; cancellation and errors must not compromise atomic transactions. No WebView2/browser or separate web server for the single-PC edition. Use lightweight reusable components, not duplicated per-screen styling. Avoid uncontrolled cached windows and dispose resources. Benchmark equivalent WinForms and WPF prototypes with the same premium UI requirements, dataset and workflow; select based on measured startup, memory, CPU, responsiveness, DPI, theme/RTL feasibility and local printing. WinForms remains the initial recommendation; WPF is a credible alternative, not yet a final choice.
+
+## 6. Acceptance
+- Billing-only and full retail UI show only allowed modules; direct invocation is also guarded.
+- Two businesses have independent draft, printer and invoice context.
+- Search and billing usable with keyboard, barcode scanner and touch.
+- Light/dark layouts readable, keyboard focus visible, contrast and errors checked.
+- Small monitor and DPI tests: no inaccessible checkout controls.
+- No confidential cost/financial information exposed to cashier; role checks enforced outside UI.
+- Offline login, billing, print and recovery operate without network.
+- 4 GB representative PC performance and WinForms/WPF comparison measured before framework acceptance.
+- No screenshots, mockups or UI implementation are claimed by this document.
+
+No application coding or database selection in this phase. All changes remain in BusinessLite development; business_saas stays paused.
