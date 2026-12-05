@@ -95,3 +95,6 @@ No legacy database migration assumed; fresh install. Versioned migrations with p
 
 ## Open decisions
 Phase 05 dependency matrix and allowed settlement/transfer lifecycle, statutory tax scope, exact currency/rate scales, locale support, encryption/key management, licence policy, full Windows UI benchmark and LAN are pending. 26 tables is recommended logical baseline, not final approved DDL. No application code or database created. All work in BusinessLite development only.
+
+## Fresh-data decision — 2026-12-05
+User explicitly requires BusinessLite to start with new data. No legacy Business SaaS database/data import, and no V1 development-fixture to V2 migration work. Create fresh databases using the current schema; tests use disposable newly seeded synthetic data only. Do not delete or overwrite any existing database automatically; opening an obsolete, missing or unrecognized database remains a safe rejection. After a real customer release, preserve BusinessLite customer data through verified backups and controlled schema upgrades as already required. This decision does not waive backup, restore, financial integrity, or release acceptance gates. No old data or repository has been modified.
