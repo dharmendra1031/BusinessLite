@@ -1,0 +1,71 @@
+using System.Drawing.Imaging;
+
+namespace BusinessLite.WinForms;
+
+internal sealed partial class SetupForm
+{
+    private bool actionBusy;
+    private Task pendingProductAction=Task.CompletedTask;
+    private string lastOutcome="";
+    private string normalActionText="";
+
+    private void BeginAction(Button button,string label,bool processing)
+    {
+        if(actionBusy) throw new InvalidOperationException("An action is already running.");
+        actionBusy=true;normalActionText=button.Text;
+        button.Text=label;button.BackColor=processing?Color.FromArgb(37,99,235):Muted;
+        status.Text=processing?"Processing — please wait.":"Loading products…";
+        UseWaitCursor=true;shell.Enabled=false;
+    }
+    private void EndAction(Button button)
+    {
+        shell.Enabled=true;UseWaitCursor=false;
+        button.Text=normalActionText;button.BackColor=Teal;actionBusy=false;
+    }
+    private void SetOutcomeButton(Button button,bool success)
+    {
+        button.Text=success?"✓ Saved":"Retry";
+        button.BackColor=success?Color.FromArgb(21,128,61):Color.FromArgb(185,28,28);
+    }
+    private void ResetOutcomeButton(Button button)
+    {button.Text=normalActionText;button.BackColor=Teal;}
+
+    // Native owned modal: no automatic dismissal for actual users.
+    private void ShowOutcome(bool success,string title,string message)
+    {
+        lastOutcome=success?"success":"failure";
+        Color accent=success?Color.FromArgb(21,128,61):Color.FromArgb(185,28,28);
+        using var dialog=new Form {Text=title,StartPosition=FormStartPosition.CenterParent,
+            FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,
+            ShowInTaskbar=false,ClientSize=new Size(390,208),BackColor=Color.White,
+            Font=new Font("Segoe UI",10),AutoScaleDimensions=new SizeF(96,96),AutoScaleMode=AutoScaleMode.Dpi};
+        var frame=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(22,14,22,14)};
+        frame.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        frame.RowStyles.Add(new RowStyle(SizeType.Absolute,40));
+        frame.RowStyles.Add(new RowStyle(SizeType.Absolute,34));
+        frame.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        frame.RowStyles.Add(new RowStyle(SizeType.Absolute,42));
+        frame.Controls.Add(new Label {Text=success?"✓":"!",Font=new Font("Segoe UI",22,FontStyle.Bold),
+            ForeColor=accent,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft},0,0);
+        frame.Controls.Add(new Label {Text=title,Font=new Font("Segoe UI",16,FontStyle.Bold),ForeColor=Ink,Dock=DockStyle.Fill},0,1);
+        frame.Controls.Add(new Label {Text=message,ForeColor=Muted,Dock=DockStyle.Fill},0,2);
+        var ok=new Button {Text="OK",DialogResult=DialogResult.OK,BackColor=accent,ForeColor=Color.White,
+            FlatStyle=FlatStyle.Flat,Dock=DockStyle.Right,Width=110,Cursor=Cursors.Hand};
+        ok.FlatAppearance.BorderSize=0;frame.Controls.Add(ok,0,3);
+        dialog.Controls.Add(frame);dialog.AcceptButton=ok;dialog.CancelButton=ok;
+        if(test) dialog.Shown+=(_,_)=>dialog.BeginInvoke(new Action(()=>{
+            string? output=Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE");
+            if(!string.IsNullOrEmpty(output))
+            {
+                var file=Path.Combine(output,success?"12-popup-success.png":"13-popup-failure.png");
+                if(!File.Exists(file))
+                {
+                    frame.PerformLayout();using var bitmap=new Bitmap(frame.Width,frame.Height);
+                    frame.DrawToBitmap(bitmap,new Rectangle(Point.Empty,frame.Size));bitmap.Save(file,ImageFormat.Png);
+                }
+            }
+            dialog.Close();
+        }));
+        dialog.ShowDialog(this);
+    }
+}

@@ -117,7 +117,8 @@ internal sealed partial class SetupWindow : Window
         ownerSwitch.Click+=(_,_)=>ShowOwnerSelection();
         WireProducts();
         var sessionTimer=new System.Windows.Threading.DispatcherTimer { Interval=TimeSpan.FromSeconds(5) };
-        sessionTimer.Tick+=(_,_)=> { if(ownerSession?.IsExpired==true) { LoginPage();status.Text="Owner access timed out. Sign in again."; } };
+        sessionTimer.Tick+=(_,_)=> { if(!actionBusy && ownerSession?.IsExpired==true) { LoginPage();status.Text="Owner access timed out. Sign in again."; } };
+        Closing+=(_,e)=> { if(actionBusy) e.Cancel=true; };
         Closed+=(_,_)=> { sessionTimer.Stop();ownerSession?.Dispose(); };
         sessionTimer.Start();
         LoginPage();
@@ -683,7 +684,7 @@ internal sealed partial class SetupWindow : Window
         using var file=File.Create(Path.Combine(output,name+".png"));encoder.Save(file);
     }
 
-    private void TestFlow()
+    private async void TestFlow()
     {
         try
         {
@@ -759,20 +760,27 @@ internal sealed partial class SetupWindow : Window
             if(productGrid.Items.Count!=0) throw new Exception("Unexpected initial products");
             Click(productAdd);
             if(productTrack.Parent is not null) throw new Exception("Inventory OFF shows tracking");
-            Click(productSave);
+            Click(productSave);await pendingProductAction;
             if(invalidField!=productName) throw new Exception("Product name validation missing");
             productName.Text="Samosa";productPrice.Text="10";productSku.Text="SN-1";
             Capture("10-product-create");
-            Click(productSave);
+            Click(productSave);await pendingProductAction;
             if(productGrid.Items.Count!=1) throw new Exception("Product create UI failed");
             Capture("09-products");
-            productSearch.Text="missing";Click(productFind);
+            if(lastOutcome!="success" || actionBusy || !shell.IsEnabled) throw new Exception("Success feedback or action restoration missing");
+            Click(productAdd);productName.Text="Duplicate";productPrice.Text="11";productSku.Text="SN-1";
+            Click(productSave);await pendingProductAction;
+            if(lastOutcome!="failure" || productName.Text!="Duplicate" || actionBusy || !productSave.IsEnabled)
+                throw new Exception("Failure popup or input retention missing");
+            Click(productCancel);
+            if(productGrid.Items.Count!=1) throw new Exception("Duplicate product was committed");
+            productSearch.Text="missing";Click(productFind);await pendingProductAction;
             if(productGrid.Items.Count!=0) throw new Exception("Product search failed");
-            productSearch.Text="SN-1";Click(productFind);
+            productSearch.Text="SN-1";Click(productFind);await pendingProductAction;
             if(productGrid.Items.Count!=1) throw new Exception("Product SKU search failed");
             productGrid.SelectedIndex=0;Click(productEdit);
             productPrice.Text="12.50";Capture("11-product-price");
-            Click(productSave);
+            Click(productSave);await pendingProductAction;
             if(productGrid.Items.Count!=1 || productGrid.Items[0] is not ProductDisplay changedProduct || changedProduct.Source.SellingPricePaise!=1250)
                 throw new Exception("Product price UI failed");
             Click(ownerSwitch);
