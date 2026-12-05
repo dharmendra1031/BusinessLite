@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <DharmuSecurityRoot Condition="'$(DharmuSecurityRoot)' == ''">$(MSBuildThisFileDirectory)../../.sdk/Dharmu.Security</DharmuSecurityRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(DharmuSecurityRoot)/src/Dharmu.Security.Core/Dharmu.Security.Core.csproj" />
+    <ProjectReference Include="$(DharmuSecurityRoot)/src/Dharmu.Security.Windows/Dharmu.Security.Windows.csproj" />
+    <InternalsVisibleTo Include="BusinessLite.LicensingTests" />
+  </ItemGroup>
+</Project>
