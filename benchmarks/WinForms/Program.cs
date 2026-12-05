@@ -13,7 +13,9 @@ internal static class Program
         int size=args.Contains("--small")?500:50000;
         using var store=new Store(Benchmark.Fixture("WinForms",size),size);
         if(args.Contains("--prepare")) return 0;
-        ApplicationConfiguration.Initialize();
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
         Application.Run(CreateWindow(store,clock));
         return 0;
     }
