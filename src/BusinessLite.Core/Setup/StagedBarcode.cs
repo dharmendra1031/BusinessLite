@@ -20,7 +20,7 @@ public sealed partial class OwnerPreviewSession
     private static bool IsGtinCandidate(string code)=>
         (code.Length is 8 or 12 or 13 or 14) && code.All(c=>c is >= '0' and <= '9');
 
-    private static string? TryCanonicalGtin(string code)
+    internal static string? TryCanonicalGtin(string code)
     {
         if(!IsGtinCandidate(code)) return null;
         int sum=0,weight=3;
