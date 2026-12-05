@@ -115,6 +115,7 @@ internal sealed class SetupForm : Form
         body.SizeChanged+=(_,_)=>FitPage();
         status.TextChanged+=(_,_)=> { if(footer.Visible && status.Parent==footer) FitPage(); };
         LoginPage();
+        Shown+=(_,_)=>username.Focus();
         if (test) Shown += (_,_) => TestFlow();
     }
 
@@ -194,6 +195,7 @@ internal sealed class SetupForm : Form
 
     private FlowLayoutPanel Page(string title)
     {
+        ClearFieldError();
         // Reparent the existing fields and event-bound controls; dispose only temporary layout.
         foreach(var control in Reusable()) control.Parent?.Controls.Remove(control);
         foreach(Control old in body.Controls.Cast<Control>().ToArray()) old.Dispose();
@@ -251,6 +253,7 @@ internal sealed class SetupForm : Form
     {
         panel.Controls.Add(new Label { Text=name,AutoSize=true,ForeColor=Ink,
             Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(0,5,0,4) });
+        input.AccessibleName=name;input.TabIndex=panel.Controls.Count;
         input.Tag=width;input.Width=width;input.Margin=new Padding(0,0,0,4);
         panel.Controls.Add(input);
     }
@@ -356,6 +359,56 @@ internal sealed class SetupForm : Form
         }
     }
 
+    private Control? invalidField;
+    private void ClearFieldError()
+    {
+        if(invalidField is not null)
+        {
+            invalidField.BackColor=Color.White;
+            invalidField=null;
+        }
+        status.ForeColor=Ink;
+    }
+
+    private bool Invalid(Control field,string message)
+    {
+        ClearFieldError();
+        invalidField=field;
+        field.BackColor=Color.FromArgb(254,226,226);
+        status.ForeColor=Color.FromArgb(185,28,28);
+        status.Text=message;
+        if(body.Controls.Count==1 && body.Controls[0] is ScrollableControl scroll)
+            scroll.ScrollControlIntoView(field);
+        field.Focus();
+        return false;
+    }
+
+    private bool ValidateLogin(bool fresh)
+    {
+        ClearFieldError();
+        if(string.IsNullOrWhiteSpace(username.Text)) return Invalid(username,"Enter the developer username.");
+        if(password.Text.Length==0) return Invalid(password,"Enter the developer password.");
+        if(fresh && password.Text.Length<12) return Invalid(password,"Choose a developer password with at least 12 characters.");
+        if(fresh && string.IsNullOrWhiteSpace(developerName.Text)) return Invalid(developerName,"Enter the developer display name.");
+        return true;
+    }
+
+    private bool ValidateBusiness()
+    {
+        ClearFieldError();
+        if(string.IsNullOrWhiteSpace(business.Text)) return Invalid(business,"Enter the business name.");
+        if(string.IsNullOrWhiteSpace(type.Text)) return Invalid(type,"Enter the business type.");
+        if(profile.SelectedItem is not ShopProfile) return Invalid(profile,"Select a business profile.");
+        if(string.IsNullOrWhiteSpace(owner.Text)) return Invalid(owner,"Enter the owner username.");
+        if(!existingOwner.Checked && string.IsNullOrWhiteSpace(ownerName.Text))
+            return Invalid(ownerName,"Enter the owner display name.");
+        if(ownerPassword.Text.Length==0) return Invalid(ownerPassword,"Enter the owner password.");
+        if(!existingOwner.Checked && ownerPassword.Text.Length<12)
+            return Invalid(ownerPassword,"Choose an owner password with at least 12 characters.");
+        if(password.Text.Length==0) return Invalid(password,"Enter the developer password.");
+        return true;
+    }
+
     private void LoginPage()
     {
         signedIn=false;developer="";password.Clear();ownerPassword.Clear();licenceKey.Clear();
@@ -373,10 +426,12 @@ internal sealed class SetupForm : Form
         card.Controls.Add(status);panel.Controls.Add(card);
         panel.Controls.Add(new Label { Text="Development environment  •  No live billing",AutoSize=true,ForeColor=Muted });
         AcceptButton=fresh?commission:login;FitPage();
+        if(Visible) username.Focus();
     }
 
     private void Commission()
     {
+        if(!ValidateLogin(true)) return;
         try
         {
             DeveloperSetup.Commission(path,username.Text,developerName.Text,password.Text);
@@ -388,6 +443,7 @@ internal sealed class SetupForm : Form
 
     private void Login()
     {
+        if(!ValidateLogin(false)) return;
         try
         {
             if (!DeveloperSetup.VerifyDeveloper(path,username.Text,password.Text))
@@ -416,12 +472,12 @@ internal sealed class SetupForm : Form
         row.Controls.Add(account);panel.Controls.Add(row);
         var confirmation=Card("03   Confirm and save","Enter the developer password to save or open another protected page.",672);
         Field(confirmation,"Developer password",password,294);
-        panel.Controls.Add(confirmation);Actions(save);
+        panel.Controls.Add(confirmation);Actions(save);business.Focus();
     }
 
     private void Save()
     {
-        if (!signedIn) return;
+        if(!signedIn || !ValidateBusiness()) return;
         try
         {
             long id=DeveloperSetup.StageBusiness(path,developer,password.Text,business.Text,type.Text,
@@ -448,7 +504,7 @@ internal sealed class SetupForm : Form
             var right=Card("02   Confirm changes","Both developer and business owner approval are required.");
             Field(right,"Owner username",owner);Field(right,"Owner password",ownerPassword);
             Field(right,"Developer password",password);
-            row.Controls.Add(right);panel.Controls.Add(row);Actions(saveModules);
+            row.Controls.Add(right);panel.Controls.Add(row);Actions(saveModules);shops.Focus();
         }
         catch(Exception ex) { ReportTestError(ex); status.Text="Business list unavailable. Confirm developer password."; }
         finally { password.Clear();ownerPassword.Clear(); }
@@ -470,7 +526,12 @@ internal sealed class SetupForm : Form
 
     private void SaveModules()
     {
-        if(!signedIn || shops.SelectedItem is not StagedShop shop) return;
+        if(!signedIn) return;
+        ClearFieldError();
+        if(shops.SelectedItem is not StagedShop shop) { Invalid(shops,"Select a staged business.");return; }
+        if(string.IsNullOrWhiteSpace(owner.Text)) { Invalid(owner,"Enter the owner username.");return; }
+        if(ownerPassword.Text.Length==0) { Invalid(ownerPassword,"Enter the owner password.");return; }
+        if(password.Text.Length==0) { Invalid(password,"Enter the developer password.");return; }
         try
         {
             ShopModules flags=ShopModules.None;
@@ -497,14 +558,13 @@ internal sealed class SetupForm : Form
         Field(activationCard,"Signed licence key",licenceKey,580);licenceKey.Height=78;
         Field(activationCard,"Developer password",password,294);
         panel.Controls.Add(activationCard);Actions(activateLicence,refreshLicence);
-        ShowLicence(licence.Check());FitPage();
+        ShowLicence(licence.Check());FitPage();licenceKey.Focus();
     }
 
     private bool RequirePasswordInput()
     {
         if(password.Text.Length>0) return true;
-        status.Text="Enter the developer password on this page to continue.";
-        password.Focus();return false;
+        return Invalid(password,"Enter the developer password on this page to continue.");
     }
 
     private bool ConfirmLicenceAccess()
@@ -529,6 +589,9 @@ internal sealed class SetupForm : Form
 
     private void LicenceAction(bool activate)
     {
+        ClearFieldError();
+        if(password.Text.Length==0) { Invalid(password,"Enter the developer password.");return; }
+        if(activate && string.IsNullOrWhiteSpace(licenceKey.Text)) { Invalid(licenceKey,"Paste the signed licence key.");return; }
         if (!ConfirmLicenceAccess()) { licenceKey.Clear(); return; }
         try
         {
@@ -624,10 +687,17 @@ internal sealed class SetupForm : Form
             password.Clear();CaptureScreen("01-initial-setup");password.Text=secret;
             commission.PerformClick();
             CaptureScreen("02-login");
-            password.Text="wrong"; login.PerformClick();
+            username.Clear();password.Text="wrong";login.PerformClick();
+            if(signedIn || invalidField!=username || !status.Text.Contains("username")) throw new Exception("Required login field not highlighted");
+            username.Text="developer";password.Text="wrong"; login.PerformClick();
             if(signedIn) throw new Exception("Wrong login accepted");
             password.Text=secret; login.PerformClick();
             if(!signedIn || !business.Visible || !save.Visible || profile.SelectedItem is not ShopProfile) throw new Exception("Business setup controls missing after login");
+            save.PerformClick();
+            if(invalidField!=business || !status.Text.Contains("business name")) throw new Exception("Required business field not highlighted");
+            business.Text="Snack Shop";save.PerformClick();
+            if(invalidField!=type || business.Text!="Snack Shop") throw new Exception("Validation lost input");
+            ClearFieldError();status.Text="";
             business.Text="Snack Shop";CaptureScreen("03-business-setup");
             if(business.Text!="Snack Shop") throw new Exception("Resize lost business input");
             business.Text="Snack Shop"; type.Text="Counter"; owner.Text="owner"; ownerName.Text="Owner";

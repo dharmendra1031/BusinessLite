@@ -102,6 +102,7 @@ internal sealed class SetupWindow : Window
         activateLicence.Click+=(_,_)=>LicenceAction(true);
         refreshLicence.Click+=(_,_)=>LicenceAction(false);
         LoginPage();
+        Loaded+=(_,_)=>username.Focus();
         if(test) Loaded+=(_,_)=>Dispatcher.BeginInvoke(new Action(TestFlow));
     }
 
@@ -182,6 +183,7 @@ internal sealed class SetupWindow : Window
 
     private void Page(string title)
     {
+        ClearFieldError();
         foreach(var item in Reusable()) if(item.Parent is Panel parent) parent.Children.Remove(item);
         body.Children.Clear();navigation.Children.Clear();footer.Children.Clear();footerFrame.Visibility=Visibility.Collapsed;status.Text="";
         body.HorizontalAlignment=signedIn?HorizontalAlignment.Stretch:HorizontalAlignment.Center;
@@ -225,6 +227,8 @@ internal sealed class SetupWindow : Window
     private static void Field(StackPanel panel,string name,Control control,double width=292)
     {
         var label=Copy(name,13,Ink,true);label.Margin=new Thickness(0,5,0,4);panel.Children.Add(label);
+        System.Windows.Automation.AutomationProperties.SetName(control,name);
+        control.TabIndex=panel.Children.Count;
         control.Width=double.NaN;control.MaxWidth=width;control.Height=36;control.HorizontalAlignment=HorizontalAlignment.Stretch;
         control.Margin=new Thickness(0,0,0,4);panel.Children.Add(control);
     }
@@ -265,6 +269,56 @@ internal sealed class SetupWindow : Window
         }
     }
 
+    private Control? invalidField;
+    private void ClearFieldError()
+    {
+        if(invalidField is not null)
+        {
+            invalidField.ClearValue(Control.BackgroundProperty);
+            invalidField.BorderBrush=Line;
+            invalidField=null;
+        }
+        status.Foreground=Ink;
+    }
+
+    private bool Invalid(Control field,string message)
+    {
+        ClearFieldError();
+        invalidField=field;
+        field.Background=new SolidColorBrush(Color.FromRgb(254,242,242));
+        field.BorderBrush=new SolidColorBrush(Color.FromRgb(185,28,28));
+        status.Foreground=new SolidColorBrush(Color.FromRgb(185,28,28));
+        status.Text=message;
+        field.BringIntoView();field.Focus();
+        return false;
+    }
+
+    private bool ValidateLogin(bool fresh)
+    {
+        ClearFieldError();
+        if(string.IsNullOrWhiteSpace(username.Text)) return Invalid(username,"Enter the developer username.");
+        if(password.Password.Length==0) return Invalid(password,"Enter the developer password.");
+        if(fresh && password.Password.Length<12) return Invalid(password,"Choose a developer password with at least 12 characters.");
+        if(fresh && string.IsNullOrWhiteSpace(developerName.Text)) return Invalid(developerName,"Enter the developer display name.");
+        return true;
+    }
+
+    private bool ValidateBusiness()
+    {
+        ClearFieldError();
+        if(string.IsNullOrWhiteSpace(business.Text)) return Invalid(business,"Enter the business name.");
+        if(string.IsNullOrWhiteSpace(type.Text)) return Invalid(type,"Enter the business type.");
+        if(profile.SelectedItem is not ShopProfile) return Invalid(profile,"Select a business profile.");
+        if(string.IsNullOrWhiteSpace(owner.Text)) return Invalid(owner,"Enter the owner username.");
+        if(existingOwner.IsChecked!=true && string.IsNullOrWhiteSpace(ownerName.Text))
+            return Invalid(ownerName,"Enter the owner display name.");
+        if(ownerPassword.Password.Length==0) return Invalid(ownerPassword,"Enter the owner password.");
+        if(existingOwner.IsChecked!=true && ownerPassword.Password.Length<12)
+            return Invalid(ownerPassword,"Choose an owner password with at least 12 characters.");
+        if(password.Password.Length==0) return Invalid(password,"Enter the developer password.");
+        return true;
+    }
+
     private void LoginPage()
     {
         signedIn=false;developer="";password.Clear();ownerPassword.Clear();licenceKey.Clear();
@@ -277,10 +331,12 @@ internal sealed class SetupWindow : Window
         else Primary(card,login);
         commission.IsDefault=fresh;login.IsDefault=!fresh;save.IsDefault=false;saveModules.IsDefault=false;activateLicence.IsDefault=false;
         card.Children.Add(status);body.Children.Add(Copy("Development environment  •  No live billing",13,Muted));FitPage();
+        if(IsLoaded) username.Focus();
     }
 
     private void Commission()
     {
+        if(!ValidateLogin(true)) return;
         try
         {
             DeveloperSetup.Commission(path,username.Text,developerName.Text,password.Password);
@@ -292,6 +348,7 @@ internal sealed class SetupWindow : Window
 
     private void Login()
     {
+        if(!ValidateLogin(false)) return;
         try
         {
             if(!DeveloperSetup.VerifyDeveloper(path,username.Text,password.Password))
@@ -317,12 +374,12 @@ internal sealed class SetupWindow : Window
         Field(account,"Owner username",owner);Field(account,"Owner display name",ownerName);
         Field(account,"Owner password (12+ characters)",ownerPassword);
         var confirmation=Card(body,"03   Confirm and save","Enter the developer password to save or open another protected page.",672);
-        Field(confirmation,"Developer password",password);Actions(save);
+        Field(confirmation,"Developer password",password);Actions(save);business.Focus();
     }
 
     private void Save()
     {
-        if(!signedIn) return;
+        if(!signedIn || !ValidateBusiness()) return;
         try
         {
             long id=DeveloperSetup.StageBusiness(path,developer,password.Password,business.Text,type.Text,
@@ -349,7 +406,7 @@ internal sealed class SetupWindow : Window
             left.Children.Add(switches);LoadModules();
             var right=Card(row,"02   Confirm changes","Both developer and business owner approval are required.");
             Field(right,"Owner username",owner);Field(right,"Owner password",ownerPassword);
-            Field(right,"Developer password",password);Actions(saveModules);
+            Field(right,"Developer password",password);Actions(saveModules);shops.Focus();
         }
         catch { status.Text="Business list unavailable. Confirm developer password."; }
         finally { password.Clear();ownerPassword.Clear(); }
@@ -365,7 +422,12 @@ internal sealed class SetupWindow : Window
 
     private void SaveModules()
     {
-        if(!signedIn || shops.SelectedItem is not StagedShop shop) return;
+        if(!signedIn) return;
+        ClearFieldError();
+        if(shops.SelectedItem is not StagedShop shop) { Invalid(shops,"Select a staged business.");return; }
+        if(string.IsNullOrWhiteSpace(owner.Text)) { Invalid(owner,"Enter the owner username.");return; }
+        if(ownerPassword.Password.Length==0) { Invalid(ownerPassword,"Enter the owner password.");return; }
+        if(password.Password.Length==0) { Invalid(password,"Enter the developer password.");return; }
         try
         {
             ShopModules flags=ShopModules.None;
@@ -391,14 +453,13 @@ internal sealed class SetupWindow : Window
         Field(activationCard,"Signed licence key",licenceKey,600);licenceKey.Height=78;
         Field(activationCard,"Developer password",password);
         Actions(activateLicence,refreshLicence);
-        ShowLicence(licence.Check());FitPage();
+        ShowLicence(licence.Check());FitPage();licenceKey.Focus();
     }
 
     private bool RequirePasswordInput()
     {
         if(password.Password.Length>0) return true;
-        status.Text="Enter the developer password on this page to continue.";
-        password.Focus();return false;
+        return Invalid(password,"Enter the developer password on this page to continue.");
     }
 
     private bool ConfirmLicenceAccess()
@@ -423,6 +484,9 @@ internal sealed class SetupWindow : Window
 
     private void LicenceAction(bool activate)
     {
+        ClearFieldError();
+        if(password.Password.Length==0) { Invalid(password,"Enter the developer password.");return; }
+        if(activate && string.IsNullOrWhiteSpace(licenceKey.Text)) { Invalid(licenceKey,"Paste the signed licence key.");return; }
         if (!ConfirmLicenceAccess()) { licenceKey.Clear(); return; }
         try
         {
@@ -480,10 +544,17 @@ internal sealed class SetupWindow : Window
             username.Text="developer";developerName.Text="Test Developer";password.Password=secret;
             password.Clear();Capture("01-initial-setup");password.Password=secret;
             Click(commission);Capture("02-login");
-            password.Password="wrong";Click(login);
+            username.Clear();password.Password="wrong";Click(login);
+            if(signedIn || invalidField!=username || !status.Text.Contains("username")) throw new Exception("Required login field not highlighted");
+            username.Text="developer";password.Password="wrong";Click(login);
             if(signedIn) throw new Exception("Wrong login accepted");
             password.Password=secret;Click(login);
             if(!signedIn) throw new Exception("Correct login denied");
+            Click(save);
+            if(invalidField!=business || !status.Text.Contains("business name")) throw new Exception("Required business field not highlighted");
+            business.Text="Snack Shop";Click(save);
+            if(invalidField!=type || business.Text!="Snack Shop") throw new Exception("Validation lost input");
+            ClearFieldError();status.Text="";
             business.Text="Snack Shop";Capture("03-business-setup");
             if(business.Text!="Snack Shop") throw new Exception("Resize lost business input");
             business.Text="Snack Shop";type.Text="Counter";owner.Text="owner";ownerName.Text="Owner";
