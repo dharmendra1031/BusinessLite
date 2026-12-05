@@ -11,31 +11,27 @@ namespace BusinessLite.Wpf;
 internal sealed partial class SetupWindow
 {
     private readonly bool uiTest;
-    private readonly Button productsNav=new(){Content="Products"};
-    private readonly TextBox productSearch=new(){MaxLength=300};
-    private readonly Button productFind=new(){Content="Search"};
-    private readonly DataGrid productGrid=new(){IsReadOnly=true,CanUserAddRows=false,CanUserDeleteRows=false,
-        AutoGenerateColumns=false,SelectionMode=DataGridSelectionMode.Single,SelectionUnit=DataGridSelectionUnit.FullRow,
-        HeadersVisibility=DataGridHeadersVisibility.Column,Height=230,Background=Brushes.White,RowHeight=32,
-        GridLinesVisibility=DataGridGridLinesVisibility.Horizontal,AlternatingRowBackground=Canvas};
-    private readonly Button productAdd=new(){Content="New product"};
-    private readonly Button productEdit=new(){Content="Edit selling price"};
-    private readonly TextBox productName=new(){MaxLength=300};
-    private readonly ComboBox productUnit=new();
-    private readonly TextBox productPrice=new(){MaxLength=16};
-    private readonly TextBox productSku=new(){MaxLength=128};
-    private readonly TextBox productBarcode=new(){MaxLength=128};
-    private readonly CheckBox productTrack=new(){Content="Track inventory"};
-    private readonly Button productSave=new(){Content="Save product"};
-    private readonly Button productCancel=new(){Content="Cancel"};
-    private StagedProduct? editingProduct;
-    private sealed record ProductDisplay(StagedProduct Source)
+    private readonly Button productsNav = new() { Content = "Products" };
+    private readonly ProductListView productList = new(Canvas, Ink);
+    private readonly ProductEditorView productEditor = new();
+
+    private TextBox productSearch => productList.productSearch;
+    private Button productFind => productList.productFind;
+    private DataGrid productGrid => productList.productGrid;
+    private Button productAdd => productList.productAdd;
+    private Button productEdit => productList.productEdit;
+    private TextBox productName => productEditor.productName;
+    private ComboBox productUnit => productEditor.productUnit;
+    private TextBox productPrice => productEditor.productPrice;
+    private TextBox productSku => productEditor.productSku;
+    private TextBox productBarcode => productEditor.productBarcode;
+    private CheckBox productTrack => productEditor.productTrack;
+    private Button productSave => productEditor.productSave;
+    private Button productCancel => productEditor.productCancel;
+    private StagedProduct? editingProduct
     {
-        public string Name=>Source.Name;
-        public string Unit=>Source.BaseUnitCode;
-        public string Price=>PriceText(Source.SellingPricePaise);
-        public string Sku=>Source.Sku??"";
-        public string Barcode=>Source.Barcode??"";
+        get => productEditor.EditingProduct;
+        set => productEditor.EditingProduct = value;
     }
 
     private void AnimateHeading(TextBlock heading)
@@ -60,32 +56,16 @@ internal sealed partial class SetupWindow
         productsNav.Click+=(_,_)=>ProductsPage();productFind.Click+=(_,_)=>pendingProductAction=SearchProductsAsync();
         productAdd.Click+=(_,_)=>ProductEditor(null);
         productEdit.Click+=(_,_)=>{
-            if(productGrid.SelectedItem is ProductDisplay row) ProductEditor(row.Source);
+            if (productList.SelectedProduct is StagedProduct row) ProductEditor(row);
             else status.Text="Select a product to edit its price.";
         };
         productSave.Click+=(_,_)=>pendingProductAction=SaveProductAsync();productCancel.Click+=(_,_)=>ProductsPage();
-        foreach(var col in new[]{("Product","Name",2.5,100d),("Unit","Unit",1d,52d),("Selling price","Price",1.4,95d),("SKU","Sku",1.2,72d),("Barcode","Barcode",1.6,100d)})
-            productGrid.Columns.Add(new DataGridTextColumn {Header=col.Item1,Binding=new Binding(col.Item2),
-                Width=new DataGridLength(col.Item3,DataGridLengthUnitType.Star),MinWidth=col.Item4});
-        var headerStyle=new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader));
-        headerStyle.Setters.Add(new Setter(Control.BackgroundProperty,new SolidColorBrush(Color.FromRgb(246,248,252))));
-        headerStyle.Setters.Add(new Setter(Control.ForegroundProperty,Ink));
-        headerStyle.Setters.Add(new Setter(Control.FontWeightProperty,FontWeights.SemiBold));
-        headerStyle.Setters.Add(new Setter(Control.PaddingProperty,new Thickness(8,8,8,8)));
-        productGrid.ColumnHeaderStyle=headerStyle;
-        productGrid.HorizontalGridLinesBrush=new SolidColorBrush(Color.FromRgb(233,237,244));
-        var priceStyle=new Style(typeof(TextBlock));
-        priceStyle.Setters.Add(new Setter(TextBlock.TextAlignmentProperty,TextAlignment.Right));
-        priceStyle.Setters.Add(new Setter(FrameworkElement.MarginProperty,new Thickness(4,0,8,0)));
-        ((DataGridTextColumn)productGrid.Columns[2]).ElementStyle=priceStyle;
-        System.Windows.Automation.AutomationProperties.SetName(productGrid,"Products");
-        productUnit.ItemsSource=OwnerPreviewSession.StandardUnits;
     }
 
     private void ClearProductControls()
     {
-        productGrid.ItemsSource=null;productSearch.Clear();productName.Clear();productPrice.Clear();productSku.Clear();productBarcode.Clear();
-        productUnit.SelectedIndex=-1;productTrack.IsChecked=false;editingProduct=null;
+        productList.Reset();
+        productEditor.Reset();
     }
 
     private bool HasProductScope()=>ownerMode && !signedIn && ownerSession is not null && preview is not null;
@@ -114,7 +94,7 @@ internal sealed partial class SetupWindow
 
         if (!result.Succeeded)
         {
-            productGrid.ItemsSource = null;
+            productList.ClearRows();
             status.Text = "Catalogue unavailable. Check setup and try again.";
             return;
         }
@@ -125,7 +105,7 @@ internal sealed partial class SetupWindow
 
     private void BindProducts(IReadOnlyList<StagedProduct> rows)
     {
-        productGrid.ItemsSource = rows.Select(row => new ProductDisplay(row)).ToList();
+        productList.Bind(rows);
         status.Text = rows.Count + " product(s) shown.";
     }
 
@@ -161,19 +141,10 @@ internal sealed partial class SetupWindow
         if (actionBusy || !HasProductScope() || productPrice.Parent is null) return;
         ClearFieldError();
 
-        var unit = productUnit.SelectedItem as StandardUnit;
-        var validation = ProductApplicationService.ValidateDraft(
-            editingProduct is null, productName.Text, unit, productBarcode.Text, productPrice.Text);
+        var validation = productEditor.ValidateDraft();
         if (!validation.IsValid)
         {
-            Control field = validation.Field switch
-            {
-                ProductField.Name => productName,
-                ProductField.Unit => productUnit,
-                ProductField.Barcode => productBarcode,
-                _ => productPrice
-            };
-            Invalid(field, validation.Message!);
+            Invalid(productEditor.FieldFor(validation.Field), validation.Message!);
             return;
         }
 
@@ -182,10 +153,7 @@ internal sealed partial class SetupWindow
         var session = ownerSession!;
         var existing = editingProduct;
         var price = validation.PricePaise;
-        NewStagedProduct? input = existing is null
-            ? new(productName.Text, unit!.Code, price,
-                productTrack.Parent is not null && productTrack.IsChecked == true, productSku.Text, productBarcode.Text)
-            : null;
+        NewStagedProduct? input = productEditor.CreateInput(price);
 
         ProductOperationResult<long> result;
         BeginAction(productSave, "Saving…", true);
@@ -244,7 +212,7 @@ internal sealed partial class SetupWindow
 
         if (!result.Succeeded)
         {
-            productGrid.ItemsSource = null;
+            productList.ClearRows();
             status.Text = result.Message!;
             SetOutcomeButton(productFind, false);
             try { ShowOutcome(false, "Search failed", result.Message!); }
