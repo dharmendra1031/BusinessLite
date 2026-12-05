@@ -38,10 +38,29 @@ internal static class SetupTests
         catch(SqliteException ex) when(ex.SqliteErrorCode==19) { Check(true,"Duplicate owner rejected"); }
         Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM Businesses"))==2 &&
               Convert.ToInt64(Scalar("SELECT COUNT(*) FROM Users"))==3,"Failed setup no extra records");
+        long third=DeveloperSetup.StageBusiness(path,"developer",developerPassword,"Tea Shop","Counter",ShopProfile.BillingOnly,"owner1","",ownerPassword,true);
+        Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM Users"))==3,"Existing owner not duplicated");
+        Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM BusinessUsers WHERE UserId=(SELECT Id FROM Users WHERE UsernameKey='OWNER1')"))==2,"One owner two businesses");
+        var shops=DeveloperSetup.ListStagedBusinesses(path,"developer",developerPassword);
+        Check(shops.Count==3,"Staged business list");
+        var snack=shops.Single(x=>x.Id==first);
+        Check(snack.Modules==ShopModules.SalesReports,"Read persisted module flags");
+        var updated=ShopModules.SalesReports|ShopModules.Customer|ShopModules.CustomerCredit;
+        DeveloperSetup.SaveStagedModules(path,"developer",developerPassword,first,snack.Revision,updated,"owner1",ownerPassword);
+        var newSnack=DeveloperSetup.ListStagedBusinesses(path,"developer",developerPassword).Single(x=>x.Id==first);
+        Check(newSnack.Modules==updated && newSnack.Revision==snack.Revision+1,"Custom switches persisted");
+        Check(DeveloperSetup.ListStagedBusinesses(path,"developer",developerPassword).Single(x=>x.Id==third).Modules==ShopModules.SalesReports,"Other shop unchanged");
+        try { DeveloperSetup.SaveStagedModules(path,"developer",developerPassword,first,snack.Revision,updated,"owner1",ownerPassword); throw new Exception("Stale save"); }
+        catch(InvalidOperationException) { Check(true,"Stale module revision denied"); }
+        try { DeveloperSetup.SaveStagedModules(path,"developer",developerPassword,first,newSnack.Revision,ShopModules.CustomerCredit,"owner1",ownerPassword); throw new Exception("Invalid dependency"); }
+        catch(ArgumentException) { Check(true,"Module dependency denied"); }
+        try { DeveloperSetup.SaveStagedModules(path,"developer",developerPassword,first,newSnack.Revision,updated,"owner2",ownerPassword); throw new Exception("Wrong owner"); }
+        catch(UnauthorizedAccessException) { Check(true,"Other owner denied"); }
+        Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM AuditEvents WHERE Action='StageModules'"))==1,"Module audit");
         for(int i=0;i<5;i++) Check(!DeveloperSetup.VerifyDeveloper(path,"developer","wrong"),"Failed attempt "+(i+1));
         Check(!DeveloperSetup.VerifyDeveloper(path,"developer",developerPassword),"Temporary lockout persists");
         Check(Convert.ToInt64(Scalar("SELECT FailedAttempts FROM Users WHERE AccountType='Developer'"))==5,"Lockout persisted in DB");
-        Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM AuditEvents WHERE Action='StageBusiness'"))==2,"Setup audit");
+        Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM AuditEvents WHERE Action='StageBusiness'"))==3,"Setup audit");
         Check(Scalar("PRAGMA foreign_key_check;") is null,"Setup foreign keys");
 
         object? Scalar(string sql) { using var cmd=db.CreateCommand(); cmd.CommandText=sql; return cmd.ExecuteScalar(); }

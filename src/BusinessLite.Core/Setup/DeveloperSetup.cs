@@ -5,7 +5,7 @@ namespace BusinessLite.Core.Setup;
 
 public enum ShopProfile { BillingOnly, BillingCredit, BillingPurchase, BillingInventory, FullRetail }
 
-public static class DeveloperSetup
+public static partial class DeveloperSetup
 {
     public static string ProfileDescription(ShopProfile profile) => profile switch
     {
@@ -39,12 +39,12 @@ public static class DeveloperSetup
     // Each sensitive operation requires the developer's password again.
     public static long StageBusiness(string path, string developerUsername, string developerPassword,
         string businessName, string businessType, ShopProfile profile,
-        string ownerUsername, string ownerName, string ownerPassword)
+        string ownerUsername, string ownerName, string ownerPassword, bool useExistingOwner = false)
     {
         string name = Required(businessName, 200);
         string type = Required(businessType, 100);
         string ownerKey = UsernameKey(ownerUsername);
-        string ownerDisplayName = Required(ownerName, 200);
+        string ownerDisplayName = useExistingOwner ? "" : Required(ownerName, 200);
         if (!Enum.IsDefined(profile)) throw new ArgumentException("Unknown shop profile.");
         using var db = LocalDatabase.Open(path);
         using var tx = db.BeginTransaction(deferred: false);
@@ -54,18 +54,30 @@ public static class DeveloperSetup
             tx.Commit(); // Persist failed-attempt throttling even when denied.
             throw new UnauthorizedAccessException("Developer authentication failed.");
         }
-        // Existing owner reuse is a separate authorized workflow, not a name match.
-        string hash = Passwords.Hash(ownerPassword);
         using var command = db.CreateCommand();
         command.Transaction = tx;
-        command.CommandText = """
-            INSERT INTO Users(UsernameKey,DisplayName,PasswordHash,AccountType)
-            VALUES($owner,$display,$hash,'Normal') RETURNING Id;
-            """;
-        command.Parameters.AddWithValue("$owner", ownerKey);
-        command.Parameters.AddWithValue("$display", ownerDisplayName);
-        command.Parameters.AddWithValue("$hash", hash);
-        long owner = Convert.ToInt64(command.ExecuteScalar());
+        long owner;
+        if (useExistingOwner)
+        {
+            long? existing = Authenticate(db, tx, ownerKey, ownerPassword, "Normal");
+            if (!existing.HasValue || !IsOwner(db, tx, existing.Value, null))
+            {
+                tx.Commit();
+                throw new UnauthorizedAccessException("Existing owner authorization failed.");
+            }
+            owner = existing.Value;
+        }
+        else
+        {
+            command.CommandText = """
+                INSERT INTO Users(UsernameKey,DisplayName,PasswordHash,AccountType)
+                VALUES($owner,$display,$hash,'Normal') RETURNING Id;
+                """;
+            command.Parameters.AddWithValue("$owner", ownerKey);
+            command.Parameters.AddWithValue("$display", ownerDisplayName);
+            command.Parameters.AddWithValue("$hash", Passwords.Hash(ownerPassword));
+            owner = Convert.ToInt64(command.ExecuteScalar());
+        }
         command.Parameters.Clear();
         command.CommandText = """
             INSERT INTO Businesses(Name,BusinessType,Currency,TimeZoneId,
@@ -108,15 +120,16 @@ public static class DeveloperSetup
         return business;
     }
 
-    private static long? Authenticate(SqliteConnection db, SqliteTransaction tx, string key, string password)
+    private static long? Authenticate(SqliteConnection db, SqliteTransaction tx, string key, string password, string accountType = "Developer")
     {
         using var command = db.CreateCommand();
         command.Transaction = tx;
         command.CommandText = """
             SELECT Id,PasswordHash,FailedAttempts,LockedUntilUtc FROM Users
-            WHERE UsernameKey=$key AND AccountType='Developer' AND Active=1;
+            WHERE UsernameKey=$key AND AccountType=$accountType AND Active=1;
             """;
         command.Parameters.AddWithValue("$key", key);
+        command.Parameters.AddWithValue("$accountType", accountType);
         long id;
         string hash;
         int attempts;

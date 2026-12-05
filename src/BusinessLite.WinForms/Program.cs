@@ -49,6 +49,12 @@ internal sealed class SetupForm : Form
     private readonly Button login = new() { Text = "Developer login", AutoSize = true };
     private readonly Button save = new() { Text = "Save staged business", AutoSize = true };
     private readonly Button logout = new() { Text = "Logout", AutoSize = true };
+    private readonly CheckBox existingOwner = new() { Text="Use existing owner", AutoSize=true };
+    private readonly Button listShops = new() { Text="Existing businesses / modules", AutoSize=true };
+    private readonly ComboBox shops = new() { Width=420, DropDownStyle=ComboBoxStyle.DropDownList };
+    private readonly CheckedListBox switches = new() { Width=420, Height=220, CheckOnClick=true };
+    private readonly Button saveModules = new() { Text="Save modules", AutoSize=true };
+    private readonly Button newShop = new() { Text="New business", AutoSize=true };
     private bool signedIn;
     private string developer = "";
     internal int ExitCode { get; private set; }
@@ -69,6 +75,11 @@ internal sealed class SetupForm : Form
         login.Click += (_,_) => Login();
         save.Click += (_,_) => Save();
         logout.Click += (_,_) => LoginPage();
+        listShops.Click += (_,_) => ListShops();
+        newShop.Click += (_,_) => BusinessPage();
+        saveModules.Click += (_,_) => SaveModules();
+        shops.SelectedIndexChanged += (_,_) => LoadModules();
+        existingOwner.CheckedChanged += (_,_) => ownerName.Enabled=!existingOwner.Checked;
         LoginPage();
         if (test) Shown += (_,_) => TestFlow();
     }
@@ -135,10 +146,11 @@ internal sealed class SetupForm : Form
         Field(panel,"Profile",profile);
         modules.Text=DeveloperSetup.ProfileDescription((ShopProfile)profile.SelectedItem!);
         panel.Controls.Add(modules);
-        Field(panel,"New owner username",owner); Field(panel,"Owner name",ownerName);
+        existingOwner.Checked=false; panel.Controls.Add(existingOwner);
+        Field(panel,"Owner username",owner); Field(panel,"Owner name",ownerName);
         Field(panel,"Owner password (12+ characters)",ownerPassword);
         Field(panel,"Confirm developer password",password);
-        panel.Controls.Add(save); panel.Controls.Add(logout); panel.Controls.Add(status);
+        panel.Controls.Add(save); panel.Controls.Add(listShops); panel.Controls.Add(logout); panel.Controls.Add(status);
     }
 
     private void Save()
@@ -147,12 +159,55 @@ internal sealed class SetupForm : Form
         try
         {
             long id=DeveloperSetup.StageBusiness(path,developer,password.Text,business.Text,type.Text,
-                (ShopProfile)profile.SelectedItem!,owner.Text,ownerName.Text,ownerPassword.Text);
+                (ShopProfile)profile.SelectedItem!,owner.Text,ownerName.Text,ownerPassword.Text,existingOwner.Checked);
             status.Text=$"Business {id} saved — setup incomplete; billing disabled.";
         }
         catch(UnauthorizedAccessException) { LoginPage(); status.Text="Developer authentication failed."; }
         catch { status.Text="Setup failed. No partial business was saved."; }
         finally { password.Clear(); ownerPassword.Clear(); }
+    }
+
+    private void ListShops()
+    {
+        if(!signedIn) return;
+        try
+        {
+            var rows=DeveloperSetup.ListStagedBusinesses(path,developer,password.Text);
+            var panel=Page("Existing staged businesses");
+            Field(panel,"Business",shops); shops.DataSource=rows;
+            Field(panel,"Optional modules (Products, Units, POS always on)",switches);
+            LoadModules();
+            Field(panel,"Owner username",owner); Field(panel,"Owner confirmation password",ownerPassword);
+            Field(panel,"Confirm developer password",password);
+            panel.Controls.Add(saveModules); panel.Controls.Add(newShop); panel.Controls.Add(logout); panel.Controls.Add(status);
+        }
+        catch { status.Text="Business list unavailable. Confirm developer password."; }
+        finally { password.Clear();ownerPassword.Clear(); }
+    }
+
+    private void LoadModules()
+    {
+        switches.Items.Clear();
+        if(shops.SelectedItem is not StagedShop shop) return;
+        foreach(ShopModules flag in Enum.GetValues<ShopModules>())
+            if(flag!=ShopModules.None) switches.Items.Add(flag,shop.Modules.HasFlag(flag));
+    }
+
+    private void SaveModules()
+    {
+        if(!signedIn || shops.SelectedItem is not StagedShop shop) return;
+        try
+        {
+            ShopModules flags=ShopModules.None;
+            foreach(ShopModules flag in switches.CheckedItems) flags|=flag;
+            DeveloperSetup.SaveStagedModules(path,developer,password.Text,shop.Id,shop.Revision,flags,owner.Text,ownerPassword.Text);
+            // Re-read persisted revision using the same fresh developer credentials.
+            shops.DataSource=DeveloperSetup.ListStagedBusinesses(path,developer,password.Text);
+            shops.SelectedItem=((List<StagedShop>)shops.DataSource).First(x=>x.Id==shop.Id);
+            LoadModules();status.Text="Modules saved.";
+        }
+        catch { status.Text="Module save denied. Check credentials, dependencies or refresh the business list."; }
+        finally { password.Clear();ownerPassword.Clear(); }
     }
 
     private void TestFlow()
