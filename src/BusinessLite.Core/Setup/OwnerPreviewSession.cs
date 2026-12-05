@@ -13,7 +13,7 @@ public sealed class OwnerPreviewSession : IDisposable
     private readonly object gate=new();
     private long lastAccess=Stopwatch.GetTimestamp();
     private bool closed;
-    private static readonly TimeSpan IdleLimit=TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan IdleLimit=TimeSpan.FromHours(24);
 
     internal OwnerPreviewSession(string path,OwnerBusinessPreview identity)
     {
