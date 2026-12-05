@@ -319,6 +319,38 @@ internal sealed class SetupWindow : Window
         return true;
     }
 
+    private static void OrderTabs(DependencyObject element,ref int index)
+    {
+        // Logical order follows the authored layout, not template visuals.
+        if(element is Control control)
+        {
+            control.TabIndex=index++;
+            return;
+        }
+        foreach(object child in LogicalTreeHelper.GetChildren(element))
+            if(child is DependencyObject node) OrderTabs(node,ref index);
+    }
+
+    private void PrepareKeyboard(Control first)
+    {
+        int index=0;
+        OrderTabs(body,ref index);
+        OrderTabs(footer,ref index);
+        OrderTabs(navigation,ref index);
+        if(IsLoaded) first.Focus();
+    }
+
+    private static void AssertTab(Control from,Control to,bool forward)
+    {
+        from.Focus();
+        var request=new System.Windows.Input.TraversalRequest(forward?
+            System.Windows.Input.FocusNavigationDirection.Next:System.Windows.Input.FocusNavigationDirection.Previous);
+        if(!from.MoveFocus(request) || !to.IsKeyboardFocused)
+            throw new Exception("Native tab traversal failed: "+
+                System.Windows.Automation.AutomationProperties.GetName(from)+" -> "+
+                System.Windows.Automation.AutomationProperties.GetName(to));
+    }
+
     private void LoginPage()
     {
         signedIn=false;developer="";password.Clear();ownerPassword.Clear();licenceKey.Clear();
@@ -331,7 +363,7 @@ internal sealed class SetupWindow : Window
         else Primary(card,login);
         commission.IsDefault=fresh;login.IsDefault=!fresh;save.IsDefault=false;saveModules.IsDefault=false;activateLicence.IsDefault=false;
         card.Children.Add(status);body.Children.Add(Copy("Development environment  •  No live billing",13,Muted));FitPage();
-        if(IsLoaded) username.Focus();
+        PrepareKeyboard(username);
     }
 
     private void Commission()
@@ -374,7 +406,7 @@ internal sealed class SetupWindow : Window
         Field(account,"Owner username",owner);Field(account,"Owner display name",ownerName);
         Field(account,"Owner password (12+ characters)",ownerPassword);
         var confirmation=Card(body,"03   Confirm and save","Enter the developer password to save or open another protected page.",672);
-        Field(confirmation,"Developer password",password);Actions(save);business.Focus();
+        Field(confirmation,"Developer password",password);Actions(save);PrepareKeyboard(business);
     }
 
     private void Save()
@@ -406,7 +438,7 @@ internal sealed class SetupWindow : Window
             left.Children.Add(switches);LoadModules();
             var right=Card(row,"02   Confirm changes","Both developer and business owner approval are required.");
             Field(right,"Owner username",owner);Field(right,"Owner password",ownerPassword);
-            Field(right,"Developer password",password);Actions(saveModules);shops.Focus();
+            Field(right,"Developer password",password);Actions(saveModules);PrepareKeyboard(shops);
         }
         catch { status.Text="Business list unavailable. Confirm developer password."; }
         finally { password.Clear();ownerPassword.Clear(); }
@@ -418,6 +450,7 @@ internal sealed class SetupWindow : Window
         if(shops.SelectedItem is not StagedShop shop) return;
         foreach(ShopModules flag in Enum.GetValues<ShopModules>())
             if(flag!=ShopModules.None) switches.Children.Add(new CheckBox { Content=ModuleLabel(flag),Tag=flag,IsChecked=shop.Modules.HasFlag(flag),Margin=new Thickness(0,3,0,3),Foreground=Ink });
+        int index=0;OrderTabs(body,ref index);OrderTabs(footer,ref index);OrderTabs(navigation,ref index);
     }
 
     private void SaveModules()
@@ -453,7 +486,7 @@ internal sealed class SetupWindow : Window
         Field(activationCard,"Signed licence key",licenceKey,600);licenceKey.Height=78;
         Field(activationCard,"Developer password",password);
         Actions(activateLicence,refreshLicence);
-        ShowLicence(licence.Check());FitPage();licenceKey.Focus();
+        ShowLicence(licence.Check());FitPage();PrepareKeyboard(licenceKey);
     }
 
     private bool RequirePasswordInput()
@@ -544,12 +577,16 @@ internal sealed class SetupWindow : Window
             username.Text="developer";developerName.Text="Test Developer";password.Password=secret;
             password.Clear();Capture("01-initial-setup");password.Password=secret;
             Click(commission);Capture("02-login");
+            AssertTab(username,password,true);AssertTab(password,username,false);
+            if(!login.IsDefault || commission.IsDefault) throw new Exception("Login default action missing");
             username.Clear();password.Password="wrong";Click(login);
             if(signedIn || invalidField!=username || !status.Text.Contains("username")) throw new Exception("Required login field not highlighted");
             username.Text="developer";password.Password="wrong";Click(login);
             if(signedIn) throw new Exception("Wrong login accepted");
             password.Password=secret;Click(login);
             if(!signedIn) throw new Exception("Correct login denied");
+            AssertTab(business,type,true);AssertTab(type,business,false);
+            if(!save.IsDefault || login.IsDefault) throw new Exception("Business default action missing");
             Click(save);
             if(invalidField!=business || !status.Text.Contains("business name")) throw new Exception("Required business field not highlighted");
             business.Text="Snack Shop";Click(save);
@@ -572,6 +609,7 @@ internal sealed class SetupWindow : Window
             if(!status.Text.Contains("Enter the developer password")) throw new Exception("Navigation prompt missing");
             password.Password=secret;Click(listShops);
             if(shops.SelectedItem is not StagedShop) throw new Exception("Business navigation failed");
+            if(!saveModules.IsDefault || save.IsDefault) throw new Exception("Module default action missing");
             var discount=switches.Children.OfType<CheckBox>().Single(box=>box.Tag is ShopModules flag && flag==ShopModules.Discount);
             discount.IsChecked=true;owner.Text="owner";ownerPassword.Password=secret;password.Password=secret;Click(saveModules);
             if(!status.Text.Contains("Modules saved") || shops.SelectedItem is not StagedShop changed || !changed.Modules.HasFlag(ShopModules.Discount))
@@ -579,6 +617,8 @@ internal sealed class SetupWindow : Window
             Capture("04-modules");
             password.Password=secret;Click(licencePage);Capture("05-licence");
             if(!licenceStatus.Text.Contains("StateMissing")) throw new Exception("Missing licence state not shown");
+            if(!activateLicence.IsDefault || saveModules.IsDefault) throw new Exception("Licence default action missing");
+            AssertTab(licenceKey,password,true);AssertTab(password,licenceKey,false);
             licenceKey.Text="invalid";password.Password="wrong";Click(activateLicence);
             if(!status.Text.Contains("authentication failed") || licenceKey.Text.Length!=0)
                 throw new Exception("Licence reauthentication failed");
@@ -591,7 +631,16 @@ internal sealed class SetupWindow : Window
             if(signedIn || password.Password.Length!=0) throw new Exception("Logout failed");
             ExitCode=0;
         }
-        catch(Exception ex) { Console.Error.WriteLine(ex);ExitCode=1; }
+        catch(Exception ex)
+        {
+            string? output=Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE");
+            if(!string.IsNullOrEmpty(output))
+            {
+                Directory.CreateDirectory(output);
+                File.AppendAllText(Path.Combine(output,"diagnostics.txt"),ex.GetType().Name+"\n"+ex.Message+"\n"+ex.StackTrace+"\n");
+            }
+            ExitCode=1;
+        }
         Close();
     }
 

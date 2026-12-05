@@ -409,6 +409,33 @@ internal sealed class SetupForm : Form
         return true;
     }
 
+    // Native traversal follows the visual order of each container, including nested cards.
+    private static void OrderTabs(Control container)
+    {
+        for(int i=0;i<container.Controls.Count;i++)
+        {
+            Control child=container.Controls[i];child.TabIndex=i;
+            if(child is Panel)
+            {
+                child.TabStop=false;
+                OrderTabs(child);
+            }
+            else if(child is Label) child.TabStop=false;
+        }
+    }
+
+    private void PrepareKeyboard(Control first)
+    {
+        OrderTabs(shell);
+        if(Visible) first.Focus();
+    }
+
+    private void AssertTab(Control from,Control to,bool forward)
+    {
+        if(!from.Focus() || !SelectNextControl(from,forward,true,true,true) || !to.Focused)
+            throw new Exception("Native tab traversal failed: "+from.AccessibleName+" -> "+to.AccessibleName);
+    }
+
     private void LoginPage()
     {
         signedIn=false;developer="";password.Clear();ownerPassword.Clear();licenceKey.Clear();
@@ -426,7 +453,7 @@ internal sealed class SetupForm : Form
         card.Controls.Add(status);panel.Controls.Add(card);
         panel.Controls.Add(new Label { Text="Development environment  •  No live billing",AutoSize=true,ForeColor=Muted });
         AcceptButton=fresh?commission:login;FitPage();
-        if(Visible) username.Focus();
+        PrepareKeyboard(username);
     }
 
     private void Commission()
@@ -472,7 +499,7 @@ internal sealed class SetupForm : Form
         row.Controls.Add(account);panel.Controls.Add(row);
         var confirmation=Card("03   Confirm and save","Enter the developer password to save or open another protected page.",672);
         Field(confirmation,"Developer password",password,294);
-        panel.Controls.Add(confirmation);Actions(save);business.Focus();
+        panel.Controls.Add(confirmation);Actions(save);PrepareKeyboard(business);
     }
 
     private void Save()
@@ -504,7 +531,7 @@ internal sealed class SetupForm : Form
             var right=Card("02   Confirm changes","Both developer and business owner approval are required.");
             Field(right,"Owner username",owner);Field(right,"Owner password",ownerPassword);
             Field(right,"Developer password",password);
-            row.Controls.Add(right);panel.Controls.Add(row);Actions(saveModules);shops.Focus();
+            row.Controls.Add(right);panel.Controls.Add(row);Actions(saveModules);PrepareKeyboard(shops);
         }
         catch(Exception ex) { ReportTestError(ex); status.Text="Business list unavailable. Confirm developer password."; }
         finally { password.Clear();ownerPassword.Clear(); }
@@ -558,7 +585,7 @@ internal sealed class SetupForm : Form
         Field(activationCard,"Signed licence key",licenceKey,580);licenceKey.Height=78;
         Field(activationCard,"Developer password",password,294);
         panel.Controls.Add(activationCard);Actions(activateLicence,refreshLicence);
-        ShowLicence(licence.Check());FitPage();licenceKey.Focus();
+        ShowLicence(licence.Check());FitPage();PrepareKeyboard(licenceKey);
     }
 
     private bool RequirePasswordInput()
@@ -687,13 +714,17 @@ internal sealed class SetupForm : Form
             password.Clear();CaptureScreen("01-initial-setup");password.Text=secret;
             commission.PerformClick();
             CaptureScreen("02-login");
+            AssertTab(username,password,true);AssertTab(password,username,false);
+            if(AcceptButton!=login) throw new Exception("Login default action missing");
             username.Clear();password.Text="wrong";login.PerformClick();
             if(signedIn || invalidField!=username || !status.Text.Contains("username")) throw new Exception("Required login field not highlighted");
             username.Text="developer";password.Text="wrong"; login.PerformClick();
             if(signedIn) throw new Exception("Wrong login accepted");
             password.Text=secret; login.PerformClick();
             if(!signedIn || !business.Visible || !save.Visible || profile.SelectedItem is not ShopProfile) throw new Exception("Business setup controls missing after login");
-            save.PerformClick();
+            AssertTab(business,type,true);AssertTab(type,business,false);
+            if(AcceptButton!=save) throw new Exception("Business default action missing");
+            ProcessDialogKey(Keys.Enter);
             if(invalidField!=business || !status.Text.Contains("business name")) throw new Exception("Required business field not highlighted");
             business.Text="Snack Shop";save.PerformClick();
             if(invalidField!=type || business.Text!="Snack Shop") throw new Exception("Validation lost input");
@@ -715,6 +746,8 @@ internal sealed class SetupForm : Form
             if(!status.Text.Contains("Enter the developer password")) throw new Exception("Navigation prompt missing");
             password.Text=secret;listShops.PerformClick();
             if(shops.SelectedItem is not StagedShop) throw new Exception("Business navigation failed");
+            if(AcceptButton!=saveModules) throw new Exception("Module default action missing");
+            AssertTab(shops,switches,true);
             int discountIndex=switches.Items.IndexOf(ShopModules.Discount);
             if(discountIndex<0) throw new Exception("Discount switch missing");
             switches.SetItemChecked(discountIndex,true);
@@ -725,6 +758,8 @@ internal sealed class SetupForm : Form
             password.Text=secret; licencePage.PerformClick();
             CaptureScreen("05-licence");
             if(!licenceStatus.Text.Contains("StateMissing")) throw new Exception("Missing licence state not shown");
+            if(AcceptButton!=activateLicence) throw new Exception("Licence default action missing");
+            AssertTab(licenceKey,password,true);AssertTab(password,licenceKey,false);
             licenceKey.Text="invalid"; password.Text="wrong"; activateLicence.PerformClick();
             if(!status.Text.Contains("authentication failed") || licenceKey.Text.Length!=0)
                 throw new Exception("Licence reauthentication failed");

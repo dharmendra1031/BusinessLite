@@ -35,7 +35,7 @@ jobs:
           if (!$p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw "UI timeout" }
           if ($p.ExitCode -ne 0) { throw "UI setup failed: $($p.ExitCode)" }
           if ((Get-ChildItem $env:BUSINESSLITE_UI_CAPTURE -Filter *.png).Count -ne 10) { throw "Expected ten normal and compact screen captures" }
-          Write-Host "PASS native setup: initialize, denied login, valid login, staged business, database check, module switch persistence, blank navigation prompt, normal and compact captures, visible persistent actions, required field validation, resize data retention, compact save, licence reauthentication, unprovisioned activation denial, logout"
+          Write-Host "PASS native setup: initialize, denied login, valid login, staged business, database check, module switch persistence, blank navigation prompt, normal and compact captures, visible persistent actions, required field validation, native focus traversal, default action checks, resize data retention, compact save, licence reauthentication, unprovisioned activation denial, logout"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
