@@ -1,0 +1,21 @@
+name: Database foundation
+on:
+  push:
+    branches: [development]
+    paths: ['src/**', 'tests/**', '.github/workflows/database.yml']
+permissions:
+  contents: read
+jobs:
+  database:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run actual SQLite integration tests
+        run: dotnet run --project tests/BusinessLite.DatabaseTests -c Release
