@@ -66,6 +66,7 @@ internal sealed class SetupForm : Form
     private readonly Label licenceStatus = new() { AutoSize=true, MaximumSize=new Size(620,0) };
     private readonly Button activateLicence = new() { Text="Activate licence", AutoSize=true };
     private readonly Button refreshLicence = new() { Text="Refresh status", AutoSize=true };
+    private bool fitting;
     private bool signedIn;
     private string developer = "";
     internal int ExitCode { get; private set; }
@@ -85,6 +86,8 @@ internal sealed class SetupForm : Form
         shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         shell.Controls.Add(navigation,0,0);shell.Controls.Add(body,1,0);Controls.Add(shell);
         ApplyStyle();
+        profile.FormattingEnabled=true;
+        profile.Format+=(_,e)=> { if(e.ListItem is ShopProfile selected) e.Value=ProfileLabel(selected); };
         profile.Items.AddRange(Enum.GetValues<ShopProfile>().Cast<object>().ToArray());
         profile.SelectedIndex=0;
         profile.SelectedIndexChanged += (_,_) => { if(profile.SelectedItem is ShopProfile selected) modules.Text=DeveloperSetup.ProfileDescription(selected); };
@@ -100,6 +103,7 @@ internal sealed class SetupForm : Form
         licencePage.Click += (_,_) => LicencePage();
         activateLicence.Click += (_,_) => LicenceAction(true);
         refreshLicence.Click += (_,_) => LicenceAction(false);
+        body.SizeChanged+=(_,_)=>FitPage();
         LoginPage();
         if (test) Shown += (_,_) => TestFlow();
     }
@@ -113,6 +117,16 @@ internal sealed class SetupForm : Form
     private Control[] Reusable() => [username,password,developerName,business,type,owner,ownerName,ownerPassword,
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,
         newShop,licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,workspace];
+
+    private static string ProfileLabel(ShopProfile value) => value switch
+    {
+        ShopProfile.BillingOnly => "Billing only",
+        ShopProfile.BillingCredit => "Billing + Udhar",
+        ShopProfile.BillingPurchase => "Billing + Purchase",
+        ShopProfile.BillingInventory => "Billing + Inventory",
+        ShopProfile.FullRetail => "Full retail",
+        _ => value.ToString()
+    };
 
     private static string ModuleLabel(ShopModules value) => value switch
     {
@@ -211,7 +225,7 @@ internal sealed class SetupForm : Form
     private FlowLayoutPanel Card(string title, string detail, int width=330)
     {
         var card=new FlowLayoutPanel { FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoSize=true,
-            AutoSizeMode=AutoSizeMode.GrowAndShrink,MinimumSize=new Size(width,0),Padding=new Padding(14),
+            AutoSizeMode=AutoSizeMode.GrowAndShrink,MinimumSize=new Size(width,0),Tag=width,Padding=new Padding(14),
             Margin=new Padding(0,0,12,12),BackColor=Color.White };
         card.Controls.Add(new Label { Text=title,AutoSize=true,ForeColor=Ink,Font=new Font("Segoe UI",13,FontStyle.Bold),Margin=new Padding(0,0,0,4) });
         card.Controls.Add(new Label { Text=detail,AutoSize=true,MaximumSize=new Size(width-28,0),ForeColor=Muted,Margin=new Padding(0,0,0,6) });
@@ -222,18 +236,61 @@ internal sealed class SetupForm : Form
     {
         panel.Controls.Add(new Label { Text=name,AutoSize=true,ForeColor=Ink,
             Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(0,5,0,4) });
-        input.Width=width;input.Margin=new Padding(0,0,0,4);
+        input.Tag=width;input.Width=width;input.Margin=new Padding(0,0,0,4);
         panel.Controls.Add(input);
     }
 
     private FlowLayoutPanel Row()
-        => new() { AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,FlowDirection=FlowDirection.LeftToRight,WrapContents=true,MaximumSize=new Size(Math.Max(320,body.ClientSize.Width-60),0),Margin=Padding.Empty };
+        => new() { AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,FlowDirection=FlowDirection.LeftToRight,WrapContents=true,Tag="row",MaximumSize=new Size(Math.Max(320,body.ClientSize.Width-60),0),Margin=Padding.Empty };
 
     private static void Primary(FlowLayoutPanel panel,Button button)
     {
         button.BackColor=Teal;button.ForeColor=Color.White;
         button.TextAlign=ContentAlignment.MiddleCenter;button.Padding=Padding.Empty;
         panel.Controls.Add(button);
+    }
+
+    // Adjust only the current layout; never rebuild a page or discard entered values on resize.
+    private void FitPage()
+    {
+        if(fitting || body.Controls.Count!=1 || body.Controls[0] is not FlowLayoutPanel page || body.ClientSize.Width<100) return;
+        fitting=true;
+        try
+        {
+            page.SuspendLayout();
+            int available=Math.Max(240,body.ClientSize.Width-56);
+            int loginInset=signedIn ? 20 : Math.Max(20,(body.ClientSize.Width-460)/2);
+            page.Padding=new Padding(loginInset,signedIn?20:36,20,20);
+            available=Math.Max(240,body.ClientSize.Width-loginInset-36);
+            FitChildren(page,available);
+        }
+        finally {page.ResumeLayout(true);fitting=false;}
+    }
+
+    private static void FitChildren(FlowLayoutPanel parent,int available)
+    {
+        foreach(Control child in parent.Controls)
+        {
+            if(child is FlowLayoutPanel group)
+            {
+                if(group.Tag is int preferred)
+                {
+                    int width=Math.Min(preferred,Math.Max(220,available-group.Margin.Horizontal));
+                    group.MinimumSize=Size.Empty;group.MaximumSize=new Size(width,0);
+                    group.MinimumSize=new Size(width,0);
+                    FitChildren(group,Math.Max(180,width-group.Padding.Horizontal));
+                }
+                else
+                {
+                    group.MaximumSize=new Size(Math.Max(180,available-group.Margin.Horizontal),0);
+                    FitChildren(group,Math.Max(180,available-group.Margin.Horizontal-group.Padding.Horizontal));
+                }
+            }
+            else if(child is Label label)
+                label.MaximumSize=new Size(Math.Max(160,available-child.Margin.Horizontal),0);
+            else if(child.Tag is int requested)
+                child.Width=Math.Min(requested,Math.Max(160,available-child.Margin.Horizontal));
+        }
     }
 
     private void LoginPage()
@@ -252,7 +309,7 @@ internal sealed class SetupForm : Form
         else Primary(card,login);
         card.Controls.Add(status);panel.Controls.Add(card);
         panel.Controls.Add(new Label { Text="Development environment  •  No live billing",AutoSize=true,ForeColor=Muted });
-        AcceptButton=fresh?commission:login;
+        AcceptButton=fresh?commission:login;FitPage();
     }
 
     private void Commission()
@@ -299,7 +356,7 @@ internal sealed class SetupForm : Form
         var credentials=new FlowLayoutPanel { AutoSize=true,FlowDirection=FlowDirection.TopDown,WrapContents=false,Margin=new Padding(0,0,12,0) };
         Field(credentials,"Developer password",password,294);actions.Controls.Add(credentials);
         Primary(actions,save);save.Margin=new Padding(0,25,0,0);confirmation.Controls.Add(actions);
-        confirmation.Controls.Add(status);panel.Controls.Add(confirmation);
+        confirmation.Controls.Add(status);panel.Controls.Add(confirmation);FitPage();
     }
 
     private void Save()
@@ -319,6 +376,7 @@ internal sealed class SetupForm : Form
     private void ListShops()
     {
         if(!signedIn) return;
+        if(!RequirePasswordInput()) return;
         try
         {
             var rows=DeveloperSetup.ListStagedBusinesses(path,developer,password.Text);
@@ -330,7 +388,7 @@ internal sealed class SetupForm : Form
             var right=Card("02   Confirm changes","Both developer and business owner approval are required.");
             Field(right,"Owner username",owner);Field(right,"Owner password",ownerPassword);
             Field(right,"Developer password",password);Primary(right,saveModules);
-            right.Controls.Add(status);row.Controls.Add(right);panel.Controls.Add(row);
+            right.Controls.Add(status);row.Controls.Add(right);panel.Controls.Add(row);FitPage();
         }
         catch(Exception ex) { ReportTestError(ex); status.Text="Business list unavailable. Confirm developer password."; }
         finally { password.Clear();ownerPassword.Clear(); }
@@ -369,7 +427,7 @@ internal sealed class SetupForm : Form
     private void LicencePage()
     {
         if (!signedIn) return;
-        if (!ConfirmLicenceAccess()) return;
+        if (!RequirePasswordInput() || !ConfirmLicenceAccess()) return;
         var panel=Page("Software licence");AcceptButton=activateLicence;
         ownerPassword.Clear();licenceKey.Clear();
         var deviceCard=Card("01   Device & validity","The licence is bound to this Windows device. No online activation.",640);
@@ -380,7 +438,14 @@ internal sealed class SetupForm : Form
         Field(activationCard,"Developer password",password,294);
         var actions=Row();Primary(actions,activateLicence);Primary(actions,refreshLicence);
         activationCard.Controls.Add(actions);activationCard.Controls.Add(status);panel.Controls.Add(activationCard);
-        ShowLicence(licence.Check());
+        ShowLicence(licence.Check());FitPage();
+    }
+
+    private bool RequirePasswordInput()
+    {
+        if(password.Text.Length>0) return true;
+        status.Text="Enter the developer password on this page to continue.";
+        password.Focus();return false;
     }
 
     private bool ConfirmLicenceAccess()
@@ -426,6 +491,19 @@ internal sealed class SetupForm : Form
 
     private void CaptureScreen(string name)
     {
+        CaptureAtCurrentSize(name);
+        if(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE"))) return;
+        var original=Size;
+        try
+        {
+            Size=new Size(800,600);PerformLayout();FitPage();
+            CaptureAtCurrentSize(name+"-compact");
+        }
+        finally {Size=original;PerformLayout();FitPage();}
+    }
+
+    private void CaptureAtCurrentSize(string name)
+    {
         string? output=Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE");
         if(string.IsNullOrEmpty(output)) return;
         Directory.CreateDirectory(output);
@@ -457,6 +535,8 @@ internal sealed class SetupForm : Form
             using var cmd=db.CreateCommand();
             cmd.CommandText="SELECT COUNT(*) FROM Businesses WHERE SetupComplete=0 AND InventoryEnabled=0;";
             if(Convert.ToInt64(cmd.ExecuteScalar())!=1) throw new Exception("Staged business missing");
+            listShops.PerformClick();
+            if(!status.Text.Contains("Enter the developer password")) throw new Exception("Navigation prompt missing");
             password.Text=secret;listShops.PerformClick();
             if(shops.SelectedItem is not StagedShop) throw new Exception("Business navigation failed");
             int discountIndex=switches.Items.IndexOf(ShopModules.Discount);

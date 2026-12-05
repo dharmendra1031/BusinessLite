@@ -80,8 +80,9 @@ internal sealed class SetupWindow : Window
         shell.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(1,GridUnitType.Star)});
         var side=new Border {Background=Navy,Child=navigation};
         shell.Children.Add(side);
-        var scroll=new ScrollViewer {Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};
+        var scroll=new ScrollViewer {Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         Grid.SetColumn(scroll,1);shell.Children.Add(scroll);Content=shell;
+        body.SizeChanged+=(_,_)=>FitPage();
         ApplyStyle();
         profile.ItemsSource=Enum.GetValues<ShopProfile>(); profile.SelectedIndex=0;
         profile.SelectionChanged+=(_,_)=> { if(profile.SelectedItem is ShopProfile selected) modules.Text=DeveloperSetup.ProfileDescription(selected); };
@@ -109,6 +110,24 @@ internal sealed class SetupWindow : Window
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,newShop,
         licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status];
 
+    private static string ProfileLabel(ShopProfile value) => value switch
+    {
+        ShopProfile.BillingOnly => "Billing only",
+        ShopProfile.BillingCredit => "Billing + Udhar",
+        ShopProfile.BillingPurchase => "Billing + Purchase",
+        ShopProfile.BillingInventory => "Billing + Inventory",
+        ShopProfile.FullRetail => "Full retail",
+        _ => value.ToString()
+    };
+
+    private sealed class ProfileTextConverter : System.Windows.Data.IValueConverter
+    {
+        public object Convert(object value,Type targetType,object parameter,System.Globalization.CultureInfo culture)
+            => value is ShopProfile selected ? ProfileLabel(selected) : "";
+        public object ConvertBack(object value,Type targetType,object parameter,System.Globalization.CultureInfo culture)
+            => throw new NotSupportedException();
+    }
+
     private static string ModuleLabel(ShopModules value) => value switch
     {
         ShopModules.SupplierPayables => "Supplier outstanding",
@@ -122,6 +141,10 @@ internal sealed class SetupWindow : Window
 
     private void ApplyStyle()
     {
+        var template=new DataTemplate(typeof(ShopProfile));
+        var itemLabel=new FrameworkElementFactory(typeof(TextBlock));
+        itemLabel.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding {Converter=new ProfileTextConverter()});
+        template.VisualTree=itemLabel;profile.ItemTemplate=template;
         foreach(var item in Reusable())
         {
             if(item is Control control) control.Foreground=Ink;
@@ -155,6 +178,8 @@ internal sealed class SetupWindow : Window
     {
         foreach(var item in Reusable()) if(item.Parent is Panel parent) parent.Children.Remove(item);
         body.Children.Clear();navigation.Children.Clear();status.Text="";
+        body.HorizontalAlignment=signedIn?HorizontalAlignment.Stretch:HorizontalAlignment.Center;
+        body.MaxWidth=signedIn?double.PositiveInfinity:460;
         shell.ColumnDefinitions[0].Width=new GridLength(signedIn?222:310);
         navigation.Children.Add(Copy("BusinessLite",29,Brushes.White,true));
         var subtitle=Copy(signedIn?"DEVELOPER WORKSPACE":"OFFLINE RETAIL SOFTWARE",12,new SolidColorBrush(Color.FromRgb(203,213,225)),true);
@@ -178,11 +203,11 @@ internal sealed class SetupWindow : Window
         desc.Margin=new Thickness(0,0,0,12);body.Children.Add(desc);
     }
 
-    private static StackPanel Card(Panel parent,string title,string detail,double width=330)
+    private StackPanel Card(Panel parent,string title,string detail,double width=330)
     {
         var stack=new StackPanel {Margin=new Thickness(14)};
         var border=new Border {Background=Brushes.White,BorderBrush=Line,BorderThickness=new Thickness(1),
-            CornerRadius=new CornerRadius(8),Width=width,Child=stack,Margin=new Thickness(0,0,12,12),
+            CornerRadius=new CornerRadius(8),Width=FitWidth(width),Tag=width,Child=stack,Margin=new Thickness(0,0,12,12),
             HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top};
         stack.Children.Add(Copy(title,18,Ink,true));
         var desc=Copy(detail,13,Muted);desc.Margin=new Thickness(0,4,0,7);stack.Children.Add(desc);
@@ -192,7 +217,7 @@ internal sealed class SetupWindow : Window
     private static void Field(StackPanel panel,string name,Control control,double width=292)
     {
         var label=Copy(name,13,Ink,true);label.Margin=new Thickness(0,5,0,4);panel.Children.Add(label);
-        control.Width=width;control.Height=36;control.HorizontalAlignment=HorizontalAlignment.Left;
+        control.Width=double.NaN;control.MaxWidth=width;control.Height=36;control.HorizontalAlignment=HorizontalAlignment.Stretch;
         control.Margin=new Thickness(0,0,0,4);panel.Children.Add(control);
     }
 
@@ -201,6 +226,22 @@ internal sealed class SetupWindow : Window
         button.Background=Teal;button.Foreground=Brushes.White;button.HorizontalAlignment=HorizontalAlignment.Left;
         button.HorizontalContentAlignment=HorizontalAlignment.Center;button.MinWidth=190;
         panel.Children.Add(button);
+    }
+
+    private double FitWidth(double preferred)
+        => Math.Min(preferred,Math.Max(220,(body.ActualWidth>0?body.ActualWidth:680)-12));
+
+    private void FitPage()
+    {
+        body.HorizontalAlignment=signedIn?HorizontalAlignment.Stretch:HorizontalAlignment.Center;
+        body.MaxWidth=signedIn?double.PositiveInfinity:460;
+        foreach(var element in body.Children)
+        {
+            if(element is Border card && card.Tag is double width) card.Width=FitWidth(width);
+            if(element is WrapPanel row)
+                foreach(var child in row.Children)
+                    if(child is Border grouped && grouped.Tag is double preferred) grouped.Width=FitWidth(preferred);
+        }
     }
 
     private void LoginPage()
@@ -214,7 +255,7 @@ internal sealed class SetupWindow : Window
         if(fresh) {Field(card,"Developer display name",developerName,400);Primary(card,commission);}
         else Primary(card,login);
         commission.IsDefault=fresh;login.IsDefault=!fresh;save.IsDefault=false;saveModules.IsDefault=false;activateLicence.IsDefault=false;
-        card.Children.Add(status);body.Children.Add(Copy("Development environment  •  No live billing",13,Muted));
+        card.Children.Add(status);body.Children.Add(Copy("Development environment  •  No live billing",13,Muted));FitPage();
     }
 
     private void Commission()
@@ -255,9 +296,9 @@ internal sealed class SetupWindow : Window
         Field(account,"Owner username",owner);Field(account,"Owner display name",ownerName);
         Field(account,"Owner password (12+ characters)",ownerPassword);
         var confirmation=Card(body,"03   Confirm and save","Enter the developer password to save, open modules or view the licence.",672);
-        var actions=new StackPanel {Orientation=Orientation.Horizontal};confirmation.Children.Add(actions);
-        var credentials=new StackPanel();actions.Children.Add(credentials);Field(credentials,"Developer password",password);
-        save.VerticalAlignment=VerticalAlignment.Bottom;Primary(actions,save);confirmation.Children.Add(status);
+        var actions=new WrapPanel {Orientation=Orientation.Horizontal};confirmation.Children.Add(actions);
+        var credentials=new StackPanel {Width=292};actions.Children.Add(credentials);Field(credentials,"Developer password",password);
+        save.VerticalAlignment=VerticalAlignment.Bottom;Primary(actions,save);confirmation.Children.Add(status);FitPage();
     }
 
     private void Save()
@@ -277,6 +318,7 @@ internal sealed class SetupWindow : Window
     private void ListShops()
     {
         if(!signedIn) return;
+        if(!RequirePasswordInput()) return;
         try
         {
             var rows=DeveloperSetup.ListStagedBusinesses(path,developer,password.Password);
@@ -288,7 +330,7 @@ internal sealed class SetupWindow : Window
             left.Children.Add(switches);LoadModules();
             var right=Card(row,"02   Confirm changes","Both developer and business owner approval are required.");
             Field(right,"Owner username",owner);Field(right,"Owner password",ownerPassword);
-            Field(right,"Developer password",password);Primary(right,saveModules);right.Children.Add(status);
+            Field(right,"Developer password",password);Primary(right,saveModules);right.Children.Add(status);FitPage();
         }
         catch { status.Text="Business list unavailable. Confirm developer password."; }
         finally { password.Clear();ownerPassword.Clear(); }
@@ -321,7 +363,7 @@ internal sealed class SetupWindow : Window
     private void LicencePage()
     {
         if (!signedIn) return;
-        if (!ConfirmLicenceAccess()) return;
+        if (!RequirePasswordInput() || !ConfirmLicenceAccess()) return;
         Page("Software licence");save.IsDefault=false;saveModules.IsDefault=false;activateLicence.IsDefault=true;
         ownerPassword.Clear();licenceKey.Clear();
         var deviceCard=Card(body,"01   Device & validity","The licence is bound to this Windows device. No online activation.",640);
@@ -329,10 +371,17 @@ internal sealed class SetupWindow : Window
         var activationCard=Card(body,"02   Activate or renew","Paste the signed licence from the authorised issuer. Expiry cannot be edited.",640);
         Field(activationCard,"Signed licence key",licenceKey,600);licenceKey.Height=78;
         Field(activationCard,"Developer password",password);
-        var actions=new StackPanel {Orientation=Orientation.Horizontal};
+        var actions=new WrapPanel {Orientation=Orientation.Horizontal};
         Primary(actions,activateLicence);Primary(actions,refreshLicence);activationCard.Children.Add(actions);
         activationCard.Children.Add(status);
-        ShowLicence(licence.Check());
+        ShowLicence(licence.Check());FitPage();
+    }
+
+    private bool RequirePasswordInput()
+    {
+        if(password.Password.Length>0) return true;
+        status.Text="Enter the developer password on this page to continue.";
+        password.Focus();return false;
     }
 
     private bool ConfirmLicenceAccess()
@@ -369,6 +418,15 @@ internal sealed class SetupWindow : Window
 
     private void Capture(string name)
     {
+        CaptureAtCurrentSize(name);
+        if(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE"))) return;
+        double originalWidth=Width,originalHeight=Height;
+        try {Width=800;Height=600;UpdateLayout();FitPage();CaptureAtCurrentSize(name+"-compact");}
+        finally {Width=originalWidth;Height=originalHeight;UpdateLayout();FitPage();}
+    }
+
+    private void CaptureAtCurrentSize(string name)
+    {
         string? output=Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE");
         if(string.IsNullOrEmpty(output)) return;
         Directory.CreateDirectory(output);UpdateLayout();
@@ -401,6 +459,8 @@ internal sealed class SetupWindow : Window
             using var cmd=db.CreateCommand();
             cmd.CommandText="SELECT COUNT(*) FROM Businesses WHERE SetupComplete=0 AND InventoryEnabled=0;";
             if(Convert.ToInt64(cmd.ExecuteScalar())!=1) throw new Exception("Staged business missing");
+            Click(listShops);
+            if(!status.Text.Contains("Enter the developer password")) throw new Exception("Navigation prompt missing");
             password.Password=secret;Click(listShops);
             if(shops.SelectedItem is not StagedShop) throw new Exception("Business navigation failed");
             var discount=switches.Children.OfType<CheckBox>().Single(box=>box.Tag is ShopModules flag && flag==ShopModules.Discount);
