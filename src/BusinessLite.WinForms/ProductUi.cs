@@ -5,23 +5,28 @@ namespace BusinessLite.WinForms;
 
 internal sealed partial class SetupForm
 {
-    private readonly Button productsNav=new(){Text="Products"};
-    private readonly TextBox productSearch=new(){MaxLength=300};
-    private readonly Button productFind=new(){Text="Search"};
-    private readonly DataGridView productGrid=new(){ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,
-        AllowUserToResizeRows=false,MultiSelect=false,RowHeadersVisible=false,SelectionMode=DataGridViewSelectionMode.FullRowSelect,
-        AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,BackgroundColor=Color.White,BorderStyle=BorderStyle.FixedSingle,Height=230};
-    private readonly Button productAdd=new(){Text="New product"};
-    private readonly Button productEdit=new(){Text="Edit selling price"};
-    private readonly TextBox productName=new(){MaxLength=300};
-    private readonly ComboBox productUnit=new(){DropDownStyle=ComboBoxStyle.DropDownList};
-    private readonly TextBox productPrice=new(){MaxLength=16};
-    private readonly TextBox productSku=new(){MaxLength=128};
-    private readonly TextBox productBarcode=new(){MaxLength=128};
-    private readonly CheckBox productTrack=new(){Text="Track inventory",AutoSize=true};
-    private readonly Button productSave=new(){Text="Save product"};
-    private readonly Button productCancel=new(){Text="Cancel"};
-    private StagedProduct? editingProduct;
+    private readonly Button productsNav = new() { Text = "Products" };
+    private readonly ProductListView productList = new(Canvas, Ink);
+    private readonly ProductEditorView productEditor = new();
+
+    private TextBox productSearch => productList.productSearch;
+    private Button productFind => productList.productFind;
+    private DataGridView productGrid => productList.productGrid;
+    private Button productAdd => productList.productAdd;
+    private Button productEdit => productList.productEdit;
+    private TextBox productName => productEditor.productName;
+    private ComboBox productUnit => productEditor.productUnit;
+    private TextBox productPrice => productEditor.productPrice;
+    private TextBox productSku => productEditor.productSku;
+    private TextBox productBarcode => productEditor.productBarcode;
+    private CheckBox productTrack => productEditor.productTrack;
+    private Button productSave => productEditor.productSave;
+    private Button productCancel => productEditor.productCancel;
+    private StagedProduct? editingProduct
+    {
+        get => productEditor.EditingProduct;
+        set => productEditor.EditingProduct = value;
+    }
 
     // A short heading colour transition changes only paint, not layout or input.
     private readonly System.Windows.Forms.Timer headingTimer=new(){Interval=16};
@@ -48,33 +53,17 @@ internal sealed partial class SetupForm
         productFind.Click+=(_,_)=>pendingProductAction=SearchProductsAsync();
         productAdd.Click+=(_,_)=>ProductEditor(null);
         productEdit.Click+=(_,_)=>{
-            if(productGrid.SelectedRows.Count==1 && productGrid.SelectedRows[0].Tag is StagedProduct row) ProductEditor(row);
+            if (productList.SelectedProduct is StagedProduct row) ProductEditor(row);
             else status.Text="Select a product to edit its price.";
         };
         productSave.Click+=(_,_)=>pendingProductAction=SaveProductAsync();
         productCancel.Click+=(_,_)=>ProductsPage();
-        productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="Product",FillWeight=45,MinimumWidth=100});
-        productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="Unit",FillWeight=16,MinimumWidth=52});
-        productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="Selling price",FillWeight=25,MinimumWidth=95});
-        productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="SKU",FillWeight=24,MinimumWidth=72});
-        productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="Barcode",FillWeight=30,MinimumWidth=100});
-        productGrid.ColumnHeadersHeight=36;productGrid.RowTemplate.Height=34;
-        productGrid.CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal;
-        productGrid.GridColor=Color.FromArgb(233,237,244);
-        productGrid.DefaultCellStyle.Padding=new Padding(6,0,6,0);
-        productGrid.Columns[2].DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleRight;
-        productGrid.EnableHeadersVisualStyles=false;
-        productGrid.ColumnHeadersDefaultCellStyle.BackColor=Canvas;productGrid.ColumnHeadersDefaultCellStyle.ForeColor=Ink;
-        productGrid.AlternatingRowsDefaultCellStyle.BackColor=Canvas;
-        productGrid.DefaultCellStyle.SelectionBackColor=Color.FromArgb(224,236,255);
-        productGrid.DefaultCellStyle.SelectionForeColor=Ink;
-        productUnit.Items.AddRange(OwnerPreviewSession.StandardUnits.Cast<object>().ToArray());
     }
 
     private void ClearProductControls()
     {
-        productGrid.Rows.Clear();productSearch.Clear();productName.Clear();productPrice.Clear();productSku.Clear();productBarcode.Clear();
-        productUnit.SelectedIndex=-1;productTrack.Checked=false;editingProduct=null;
+        productList.Reset();
+        productEditor.Reset();
     }
 
     private bool HasProductScope()=>ownerMode && !signedIn && ownerSession is not null && preview is not null;
@@ -108,7 +97,7 @@ internal sealed partial class SetupForm
 
         if (!result.Succeeded)
         {
-            productGrid.Rows.Clear();
+            productList.ClearRows();
             status.Text = "Catalogue unavailable. Check setup and try again.";
             return;
         }
@@ -119,13 +108,7 @@ internal sealed partial class SetupForm
 
     private void BindProducts(IReadOnlyList<StagedProduct> rows)
     {
-        productGrid.Rows.Clear();
-        foreach (var row in rows)
-        {
-            int index = productGrid.Rows.Add(row.Name, row.BaseUnitCode,
-                PriceText(row.SellingPricePaise), row.Sku ?? "", row.Barcode ?? "");
-            productGrid.Rows[index].Tag = row;
-        }
+        productList.Bind(rows);
         status.Text = rows.Count + " product(s) shown.";
     }
 
@@ -166,19 +149,10 @@ internal sealed partial class SetupForm
         if (actionBusy || !HasProductScope() || productPrice.Parent is null) return;
         ClearFieldError();
 
-        var unit = productUnit.SelectedItem as StandardUnit;
-        var validation = ProductApplicationService.ValidateDraft(
-            editingProduct is null, productName.Text, unit, productBarcode.Text, productPrice.Text);
+        var validation = productEditor.ValidateDraft();
         if (!validation.IsValid)
         {
-            Control field = validation.Field switch
-            {
-                ProductField.Name => productName,
-                ProductField.Unit => productUnit,
-                ProductField.Barcode => productBarcode,
-                _ => productPrice
-            };
-            Invalid(field, validation.Message!);
+            Invalid(productEditor.FieldFor(validation.Field), validation.Message!);
             return;
         }
 
@@ -187,10 +161,7 @@ internal sealed partial class SetupForm
         var session = ownerSession!;
         var existing = editingProduct;
         var price = validation.PricePaise;
-        NewStagedProduct? input = existing is null
-            ? new(productName.Text, unit!.Code, price,
-                productTrack.Parent is not null && productTrack.Checked, productSku.Text, productBarcode.Text)
-            : null;
+        NewStagedProduct? input = productEditor.CreateInput(price);
 
         ProductOperationResult<long> result;
         BeginAction(productSave, "Saving…", true);
@@ -249,7 +220,7 @@ internal sealed partial class SetupForm
 
         if (!result.Succeeded)
         {
-            productGrid.Rows.Clear();
+            productList.ClearRows();
             status.Text = result.Message!;
             SetOutcomeButton(productFind, false);
             try { ShowOutcome(false, "Search failed", result.Message!); }
