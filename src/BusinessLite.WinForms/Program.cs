@@ -30,7 +30,7 @@ internal static class Program
     }
 }
 
-internal sealed class SetupForm : Form
+internal sealed partial class SetupForm : Form
 {
     private readonly string path;
     private readonly bool test;
@@ -129,9 +129,10 @@ internal sealed class SetupForm : Form
         ownerLogin.Click+=(_,_)=>OwnerSignIn();
         ownerSelect.Click+=(_,_)=>OpenOwnerBusiness();
         ownerSwitch.Click+=(_,_)=>ShowOwnerSelection();
+        WireProducts();
         var sessionTimer=new System.Windows.Forms.Timer { Interval=5000 };
         sessionTimer.Tick+=(_,_)=> { if(ownerSession?.IsExpired==true) { LoginPage();status.Text="Owner access timed out. Sign in again."; } };
-        FormClosed+=(_,_)=> { sessionTimer.Stop();sessionTimer.Dispose();ownerSession?.Dispose(); };
+        FormClosed+=(_,_)=> { sessionTimer.Stop();sessionTimer.Dispose();headingTimer.Stop();headingTimer.Dispose();ownerSession?.Dispose(); };
         sessionTimer.Start();
         LoginPage();
         Shown+=(_,_)=> { FitWorkArea();FitPage();username.Focus(); };
@@ -147,7 +148,7 @@ internal sealed class SetupForm : Form
 
     private Control[] Reusable() => [username,password,developerName,business,type,owner,ownerName,ownerPassword,
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,
-        newShop,licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,workspace,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses,ownerSwitch];
+        newShop,licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,workspace,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses,ownerSwitch,productsNav,productSearch,productFind,productGrid,productAdd,productEdit,productName,productUnit,productPrice,productSku,productTrack,productSave,productCancel];
 
     private static string ProfileLabel(ShopProfile value) => value switch
     {
@@ -188,6 +189,8 @@ internal sealed class SetupForm : Form
                 button.BackColor=Teal;button.ForeColor=Color.White;button.AutoSize=false;
                 button.Size=new Size(190,38);button.Margin=new Padding(0,6,8,6);
                 button.Cursor=Cursors.Hand;
+                button.FlatAppearance.MouseOverBackColor=Color.FromArgb(18,132,122);
+                button.FlatAppearance.MouseDownBackColor=Color.FromArgb(10,94,87);
             }
         }
         status.ForeColor=Ink; status.MaximumSize=new Size(660,0);
@@ -208,6 +211,7 @@ internal sealed class SetupForm : Form
     private void NavButton(Button button, bool selected)
     {
         button.BackColor=selected?Color.FromArgb(37,62,94):Navy;
+        button.FlatAppearance.MouseOverBackColor=Color.FromArgb(37,62,94);button.FlatAppearance.MouseDownBackColor=Color.FromArgb(44,74,105);
         button.ForeColor=Color.White;button.Width=Px(182);button.Margin=new Padding(0,3,0,3);
         button.TextAlign=ContentAlignment.MiddleLeft;button.Padding=new Padding(10,0,0,0);
         navigation.Controls.Add(button);
@@ -215,7 +219,7 @@ internal sealed class SetupForm : Form
 
     private FlowLayoutPanel Page(string title)
     {
-        ClearFieldError();
+        ClearFieldError();headingTimer.Stop();ClearProductControls();
         // Reparent the existing fields and event-bound controls; dispose only temporary layout.
         foreach(var control in Reusable()) control.Parent?.Controls.Remove(control);
         foreach(Control old in body.Controls.Cast<Control>().ToArray()) old.Dispose();
@@ -223,7 +227,7 @@ internal sealed class SetupForm : Form
         footer.Visible=false;
         contentHost.RowStyles[1].Height=0;
         foreach(Control old in navigation.Controls.Cast<Control>().ToArray()) old.Dispose();
-        shell.ColumnStyles[0].Width=Px(signedIn?222:310);
+        shell.ColumnStyles[0].Width=Px(signedIn||preview is not null?222:310);
         navigation.Controls.Add(new Label { Text="BusinessLite",ForeColor=Color.White,AutoSize=true,
             Font=new Font("Segoe UI",18,FontStyle.Bold),Margin=new Padding(4,0,0,2) });
         navigation.Controls.Add(new Label { Name="FrameworkLabel", Text="WinForms edition", AutoSize=true,
@@ -241,7 +245,7 @@ internal sealed class SetupForm : Form
         }
         else if(ownerMode)
         {
-            if(preview is not null) NavButton(ownerSwitch,false);
+            if(preview is not null) { NavButton(productsNav,title is "Products" or "New product" or "Edit selling price");NavButton(ownerSwitch,false); }
             NavButton(ownerBack,false);
         }
         else
@@ -256,8 +260,9 @@ internal sealed class SetupForm : Form
         body.Controls.Add(panel);
         panel.Controls.Add(new Label { Text=signedIn?"SETTINGS  /  "+title.ToUpperInvariant():"SECURE LOCAL ACCESS",
             AutoSize=true,UseMnemonic=false,ForeColor=Muted,Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(0,0,0,8) });
-        panel.Controls.Add(new Label { Text=title,UseMnemonic=false,AutoSize=true,ForeColor=Ink,
-            Font=new Font("Segoe UI",24,FontStyle.Bold),Margin=new Padding(0,0,0,6) });
+        var heading=new Label { Text=title,UseMnemonic=false,AutoSize=true,ForeColor=Ink,
+            Font=new Font("Segoe UI",24,FontStyle.Bold),Margin=new Padding(0,0,0,6) };
+        panel.Controls.Add(heading);AnimateHeading(heading);
         panel.Controls.Add(new Label { Text=signedIn?"Configure your installation and business settings.":ownerMode?"Owner access • development preview only":"Sign in with your installation-specific developer account.",
             AutoSize=true,ForeColor=Muted,MaximumSize=new Size(620,0),Margin=new Padding(0,0,0,12) });
         status.Text="";
@@ -289,6 +294,7 @@ internal sealed class SetupForm : Form
     private static void Primary(FlowLayoutPanel panel,Button button)
     {
         button.BackColor=Teal;button.ForeColor=Color.White;
+        button.FlatAppearance.MouseOverBackColor=Color.FromArgb(18,132,122);button.FlatAppearance.MouseDownBackColor=Color.FromArgb(10,94,87);
         button.TextAlign=ContentAlignment.MiddleCenter;button.Padding=Padding.Empty;
         panel.Controls.Add(button);
     }
@@ -327,8 +333,8 @@ internal sealed class SetupForm : Form
         try
         {
             page.SuspendLayout();
-            int loginInset=signedIn ? Px(20) : Math.Max(Px(20),(body.ClientSize.Width-Px(460))/2);
-            page.Padding=new Padding(loginInset,Px(signedIn?20:36),Px(20),Px(20));
+            int loginInset=signedIn||preview is not null ? Px(20) : Math.Max(Px(20),(body.ClientSize.Width-Px(460))/2);
+            page.Padding=new Padding(loginInset,Px(signedIn||preview is not null?20:36),Px(20),Px(20));
             int available=Math.Max(Px(180),body.ClientSize.Width-loginInset-Px(36));
             FitChildren(page,available);
             if(footer.Visible) FitFooter();
@@ -554,7 +560,7 @@ internal sealed class SetupForm : Form
             card.Controls.Add(new Label { Text="Billing disabled — setup and licence acceptance required.",AutoSize=true,ForeColor=Ink,MaximumSize=new Size(400,0) });
             panel.Controls.Add(card);
             var enabled=Card("Configured modules","Read-only configuration preview. No transactions available.",440);
-            enabled.Controls.Add(new Label {Text="Products • Units • POS (not yet available)",AutoSize=true,ForeColor=Muted,MaximumSize=new Size(400,0)});
+            enabled.Controls.Add(new Label {Text="Products • Standard units available for staging; POS not yet available",AutoSize=true,ForeColor=Muted,MaximumSize=new Size(400,0)});
             foreach(ShopModules flag in Enum.GetValues<ShopModules>())
                 if(flag!=ShopModules.None && selected.Modules.HasFlag(flag))
                     enabled.Controls.Add(new Label {Text=ModuleLabel(flag),AutoSize=true,ForeColor=Ink});
@@ -777,12 +783,14 @@ internal sealed class SetupForm : Form
         using var bitmap=new Bitmap(shell.ClientSize.Width,shell.ClientSize.Height);
         shell.DrawToBitmap(bitmap,new Rectangle(Point.Empty,shell.ClientSize));
         bitmap.Save(Path.Combine(output,name+".png"),System.Drawing.Imaging.ImageFormat.Png);
-        if(signedIn)
+        if(signedIn || name.StartsWith("09-") || name.StartsWith("10-") || name.StartsWith("11-"))
         {
             // Visible can be true for detached controls; explicitly verify each screen.
             Button[] required=name.StartsWith("03-") ? [save] :
                 name.StartsWith("04-") ? [saveModules] :
                 name.StartsWith("05-") ? [activateLicence,refreshLicence] :
+                name.StartsWith("09-") ? [productAdd,productEdit] :
+                name.StartsWith("10-") || name.StartsWith("11-") ? [productSave,productCancel] :
                 throw new InvalidOperationException("Unknown signed-in capture: "+name);
             var actual=footer.Controls.OfType<FlowLayoutPanel>().SelectMany(row=>row.Controls.OfType<Button>()).ToArray();
             if(!footer.Visible || status.Parent!=footer || actual.Length!=required.Length ||
@@ -895,11 +903,33 @@ internal sealed class SetupForm : Form
             if(preview is null || preview.BusinessName!="Snack Shop" || signedIn || password.Text.Length!=0 ||
                 navigation.Controls.Contains(newShop)) throw new Exception("Owner preview failed");
             CaptureScreen("08-owner-dashboard");
+            productsNav.PerformClick();
+            if(productGrid.Rows.Count!=0) throw new Exception("Unexpected initial products");
+            productAdd.PerformClick();
+            if(productTrack.Parent is not null) throw new Exception("Inventory OFF shows tracking");
+            productSave.PerformClick();
+            if(invalidField!=productName) throw new Exception("Product name validation missing");
+            productName.Text="Samosa";productPrice.Text="10";productSku.Text="SN-1";
+            CaptureScreen("10-product-create");
+            productSave.PerformClick();
+            if(productGrid.Rows.Count!=1) throw new Exception("Product create UI failed");
+            CaptureScreen("09-products");
+            productSearch.Text="missing";productFind.PerformClick();
+            if(productGrid.Rows.Count!=0) throw new Exception("Product search failed");
+            productSearch.Text="SN-1";productFind.PerformClick();
+            if(productGrid.Rows.Count!=1) throw new Exception("Product SKU search failed");
+            productGrid.Rows[0].Selected=true;productEdit.PerformClick();
+            productPrice.Text="12.50";CaptureScreen("11-product-price");
+            productSave.PerformClick();
+            if(productGrid.Rows.Count!=1 || productGrid.Rows[0].Tag is not StagedProduct changedProduct || changedProduct.SellingPricePaise!=1250)
+                throw new Exception("Product price UI failed");
             ownerSwitch.PerformClick();
             if(ownerBusinesses.Items.Count!=2 || password.Text.Length!=0) throw new Exception("Business switch list failed");
             ownerBusinesses.SelectedIndex=1;
             ownerSelect.PerformClick();
             if(preview?.BusinessName!="Tea Shop" || password.Text.Length!=0) throw new Exception("Passwordless authorized switch failed");
+            productsNav.PerformClick();
+            if(productGrid.Rows.Count!=0) throw new Exception("Other business catalogue leaked");
             var former=ownerSession;
             ownerBack.PerformClick();
             if(ownerMode || preview is not null || ownerSession is not null || ownerBusinesses.Items.Count!=0) throw new Exception("Owner logout failed");

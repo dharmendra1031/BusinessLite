@@ -30,7 +30,7 @@ internal static class Program
     }
 }
 
-internal sealed class SetupWindow : Window
+internal sealed partial class SetupWindow : Window
 {
     private readonly string path;
     private readonly StackPanel body=new() { Margin=new Thickness(20) };
@@ -82,7 +82,7 @@ internal sealed class SetupWindow : Window
 
     internal SetupWindow(string path,bool test)
     {
-        this.path=path;
+        this.path=path;uiTest=test;
         licence=new OfflineLicense(Path.Combine(Path.GetDirectoryName(path)!,"licence.state"));
         Title="BusinessLite | WPF | Developer setup (development only)";
         Width=1140;Height=760;MinWidth=640;MinHeight=460;WindowStartupLocation=WindowStartupLocation.CenterScreen;
@@ -115,6 +115,7 @@ internal sealed class SetupWindow : Window
         ownerLogin.Click+=(_,_)=>OwnerSignIn();
         ownerSelect.Click+=(_,_)=>OpenOwnerBusiness();
         ownerSwitch.Click+=(_,_)=>ShowOwnerSelection();
+        WireProducts();
         var sessionTimer=new System.Windows.Threading.DispatcherTimer { Interval=TimeSpan.FromSeconds(5) };
         sessionTimer.Tick+=(_,_)=> { if(ownerSession?.IsExpired==true) { LoginPage();status.Text="Owner access timed out. Sign in again."; } };
         Closed+=(_,_)=> { sessionTimer.Stop();ownerSession?.Dispose(); };
@@ -133,7 +134,7 @@ internal sealed class SetupWindow : Window
 
     private FrameworkElement[] Reusable()=>[username,password,developerName,business,type,owner,ownerName,ownerPassword,
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,newShop,
-        licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses,ownerSwitch];
+        licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses,ownerSwitch,productsNav,productSearch,productFind,productGrid,productAdd,productEdit,productName,productUnit,productPrice,productSku,productTrack,productSave,productCancel];
 
     private static string ProfileLabel(ShopProfile value) => value switch
     {
@@ -177,9 +178,10 @@ internal sealed class SetupWindow : Window
             if(item is PasswordBox pass) { pass.Padding=new Thickness(9,6,9,6);pass.BorderBrush=Line;pass.BorderThickness=new Thickness(1); }
             if(item is Button button)
             {
-                button.Background=Teal;button.Foreground=Brushes.White;button.BorderThickness=new Thickness(0);
+                button.Background=Teal.Clone();button.Foreground=Brushes.White;button.BorderThickness=new Thickness(0);
                 button.MinHeight=40;button.Padding=new Thickness(14,8,14,8);button.Margin=new Thickness(0,6,8,6);
                 button.Cursor=System.Windows.Input.Cursors.Hand;
+                button.MouseEnter+=(_,_)=>AnimateButton(button,true);button.MouseLeave+=(_,_)=>AnimateButton(button,false);
             }
         }
         status.Foreground=Ink;status.MaxWidth=650;status.Margin=new Thickness(0,12,0,0);
@@ -193,7 +195,7 @@ internal sealed class SetupWindow : Window
 
     private void NavButton(Button button,bool selected)
     {
-        button.Background=selected?new SolidColorBrush(Color.FromRgb(37,62,94)):Navy;
+        button.Background=selected?new SolidColorBrush(Color.FromRgb(37,62,94)):Navy.Clone();
         button.Foreground=Brushes.White;button.HorizontalAlignment=HorizontalAlignment.Stretch;
         button.HorizontalContentAlignment=HorizontalAlignment.Left;button.Margin=new Thickness(0,3,0,3);
         navigation.Children.Add(button);
@@ -202,12 +204,13 @@ internal sealed class SetupWindow : Window
     private void Page(string title)
     {
         ClearFieldError();
-        ownerLogin.IsDefault=false;ownerSelect.IsDefault=false;
+        ownerLogin.IsDefault=false;ownerSelect.IsDefault=false;productSave.IsDefault=false;productFind.IsDefault=false;
+        ClearProductControls();
         foreach(var item in Reusable()) if(item.Parent is Panel parent) parent.Children.Remove(item);
         body.Children.Clear();navigation.Children.Clear();footer.Children.Clear();footerFrame.Visibility=Visibility.Collapsed;status.Text="";
-        body.HorizontalAlignment=signedIn?HorizontalAlignment.Stretch:HorizontalAlignment.Center;
-        body.MaxWidth=signedIn?double.PositiveInfinity:460;
-        shell.ColumnDefinitions[0].Width=new GridLength(signedIn?222:310);
+        body.HorizontalAlignment=signedIn||preview is not null?HorizontalAlignment.Stretch:HorizontalAlignment.Center;
+        body.MaxWidth=signedIn||preview is not null?double.PositiveInfinity:460;
+        shell.ColumnDefinitions[0].Width=new GridLength(signedIn||preview is not null?222:310);
         navigation.Children.Add(Copy("BusinessLite",29,Brushes.White,true));
         var edition=Copy("WPF edition",14,new SolidColorBrush(Color.FromRgb(94,234,212)),true);
         edition.Name="FrameworkLabel";edition.Margin=new Thickness(0,2,0,8);navigation.Children.Add(edition);
@@ -222,7 +225,7 @@ internal sealed class SetupWindow : Window
         }
         else if(ownerMode)
         {
-            if(preview is not null) NavButton(ownerSwitch,false);
+            if(preview is not null) { NavButton(productsNav,title is "Products" or "New product" or "Edit selling price");NavButton(ownerSwitch,false); }
             NavButton(ownerBack,false);
         }
         else
@@ -232,7 +235,7 @@ internal sealed class SetupWindow : Window
             navigation.Children.Add(Copy("Private, offline Windows workspace",14,new SolidColorBrush(Color.FromRgb(203,213,225))));
         }
         body.Children.Add(Copy(signedIn?"SETTINGS  /  "+title.ToUpperInvariant():"SECURE LOCAL ACCESS",12,Muted,true));
-        var heading=Copy(title,32,Ink,true);heading.Margin=new Thickness(0,7,0,6);body.Children.Add(heading);
+        var heading=Copy(title,32,Ink,true);heading.Margin=new Thickness(0,7,0,6);body.Children.Add(heading);AnimateHeading(heading);
         var desc=Copy(signedIn?"Configure your installation and business settings.":ownerMode?"Owner access • development preview only":"Sign in with your installation-specific developer account.",14,Muted);
         desc.Margin=new Thickness(0,0,0,12);body.Children.Add(desc);
     }
@@ -259,7 +262,7 @@ internal sealed class SetupWindow : Window
 
     private static void Primary(Panel panel,Button button)
     {
-        button.Background=Teal;button.Foreground=Brushes.White;button.HorizontalAlignment=HorizontalAlignment.Left;
+        button.Background=Teal.Clone();button.Foreground=Brushes.White;button.HorizontalAlignment=HorizontalAlignment.Left;
         button.HorizontalContentAlignment=HorizontalAlignment.Center;button.MinWidth=190;
         panel.Children.Add(button);
     }
@@ -291,8 +294,8 @@ internal sealed class SetupWindow : Window
 
     private void FitPage()
     {
-        body.HorizontalAlignment=signedIn?HorizontalAlignment.Stretch:HorizontalAlignment.Center;
-        body.MaxWidth=signedIn?double.PositiveInfinity:460;
+        body.HorizontalAlignment=signedIn||preview is not null?HorizontalAlignment.Stretch:HorizontalAlignment.Center;
+        body.MaxWidth=signedIn||preview is not null?double.PositiveInfinity:460;
         foreach(var element in body.Children)
         {
             if(element is Border card && card.Tag is double width) card.Width=FitWidth(width);
@@ -460,7 +463,7 @@ internal sealed class SetupWindow : Window
             card.Children.Add(Copy("Business #"+selected.BusinessId+"  |  "+selected.Currency,13,Muted));
             card.Children.Add(Copy("Billing disabled — setup and licence acceptance required.",14,Ink,true));
             var enabled=Card(body,"Configured modules","Read-only configuration preview. No transactions available.",440);
-            enabled.Children.Add(Copy("Products • Units • POS (not yet available)",13,Muted));
+            enabled.Children.Add(Copy("Products • Standard units available for staging; POS not yet available",13,Muted));
             foreach(ShopModules flag in Enum.GetValues<ShopModules>())
                 if(flag!=ShopModules.None && selected.Modules.HasFlag(flag)) enabled.Children.Add(Copy(ModuleLabel(flag),14,Ink));
             FitPage();PrepareKeyboard(ownerBack);
@@ -656,9 +659,11 @@ internal sealed class SetupWindow : Window
         if(!Title.Contains("WPF") || !navigation.Children.OfType<TextBlock>().Any(label=>
             label.Name=="FrameworkLabel" && label.Text=="WPF edition" && label.IsVisible))
             throw new Exception("WPF identity label missing: "+name);
-        if(signedIn)
+        if(signedIn || name.StartsWith("09-") || name.StartsWith("10-") || name.StartsWith("11-"))
         {
-            var required=new[] {save,saveModules,activateLicence,refreshLicence}.Where(b=>b.IsVisible).ToArray();
+            Button[] required=name.StartsWith("09-") ? [productAdd,productEdit] :
+                name.StartsWith("10-") || name.StartsWith("11-") ? [productSave,productCancel] :
+                new[] {save,saveModules,activateLicence,refreshLicence}.Where(b=>b.IsVisible).ToArray();
             if(!footerFrame.IsVisible || required.Length==0 || status.Parent!=footer)
                 throw new Exception("Persistent action area missing: "+name);
             var viewport=new Rect(0,0,shell.ActualWidth,shell.ActualHeight);
@@ -750,11 +755,33 @@ internal sealed class SetupWindow : Window
             if(preview is null || preview.BusinessName!="Snack Shop" || signedIn || password.Password.Length!=0 ||
                 navigation.Children.Contains(newShop)) throw new Exception("Owner preview failed");
             Capture("08-owner-dashboard");
+            Click(productsNav);
+            if(productGrid.Items.Count!=0) throw new Exception("Unexpected initial products");
+            Click(productAdd);
+            if(productTrack.Parent is not null) throw new Exception("Inventory OFF shows tracking");
+            Click(productSave);
+            if(invalidField!=productName) throw new Exception("Product name validation missing");
+            productName.Text="Samosa";productPrice.Text="10";productSku.Text="SN-1";
+            Capture("10-product-create");
+            Click(productSave);
+            if(productGrid.Items.Count!=1) throw new Exception("Product create UI failed");
+            Capture("09-products");
+            productSearch.Text="missing";Click(productFind);
+            if(productGrid.Items.Count!=0) throw new Exception("Product search failed");
+            productSearch.Text="SN-1";Click(productFind);
+            if(productGrid.Items.Count!=1) throw new Exception("Product SKU search failed");
+            productGrid.SelectedIndex=0;Click(productEdit);
+            productPrice.Text="12.50";Capture("11-product-price");
+            Click(productSave);
+            if(productGrid.Items.Count!=1 || productGrid.Items[0] is not ProductDisplay changedProduct || changedProduct.Source.SellingPricePaise!=1250)
+                throw new Exception("Product price UI failed");
             Click(ownerSwitch);
             if(ownerBusinesses.Items.Count!=2 || password.Password.Length!=0) throw new Exception("Business switch list failed");
             ownerBusinesses.SelectedIndex=1;
             Click(ownerSelect);
             if(preview?.BusinessName!="Tea Shop" || password.Password.Length!=0) throw new Exception("Passwordless authorized switch failed");
+            Click(productsNav);
+            if(productGrid.Items.Count!=0) throw new Exception("Other business catalogue leaked");
             var former=ownerSession;
             Click(ownerBack);
             if(ownerMode || preview is not null || ownerSession is not null || ownerBusinesses.Items.Count!=0) throw new Exception("Owner logout failed");

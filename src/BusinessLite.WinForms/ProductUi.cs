@@ -1,0 +1,154 @@
+using BusinessLite.Core.Setup;
+using System.Globalization;
+
+namespace BusinessLite.WinForms;
+
+internal sealed partial class SetupForm
+{
+    private readonly Button productsNav=new(){Text="Products"};
+    private readonly TextBox productSearch=new(){MaxLength=300};
+    private readonly Button productFind=new(){Text="Search"};
+    private readonly DataGridView productGrid=new(){ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,
+        AllowUserToResizeRows=false,MultiSelect=false,RowHeadersVisible=false,SelectionMode=DataGridViewSelectionMode.FullRowSelect,
+        AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,BackgroundColor=Color.White,BorderStyle=BorderStyle.FixedSingle,Height=230};
+    private readonly Button productAdd=new(){Text="New product"};
+    private readonly Button productEdit=new(){Text="Edit selling price"};
+    private readonly TextBox productName=new(){MaxLength=300};
+    private readonly ComboBox productUnit=new(){DropDownStyle=ComboBoxStyle.DropDownList};
+    private readonly TextBox productPrice=new(){MaxLength=16};
+    private readonly TextBox productSku=new(){MaxLength=128};
+    private readonly CheckBox productTrack=new(){Text="Track inventory",AutoSize=true};
+    private readonly Button productSave=new(){Text="Save product"};
+    private readonly Button productCancel=new(){Text="Cancel"};
+    private StagedProduct? editingProduct;
+
+    // A short heading colour transition changes only paint, not layout or input.
+    private readonly System.Windows.Forms.Timer headingTimer=new(){Interval=16};
+    private Label? animatedHeading;
+    private long headingStart;
+    private void AnimateHeading(Label heading)
+    {
+        headingTimer.Stop();animatedHeading=null;
+        if(test || !Visible || !SystemInformation.IsMenuAnimationEnabled) return;
+        animatedHeading=heading;heading.ForeColor=Muted;
+        headingStart=System.Diagnostics.Stopwatch.GetTimestamp();headingTimer.Start();
+    }
+
+    private void WireProducts()
+    {
+        headingTimer.Tick+=(_,_)=>{
+            if(animatedHeading is null || animatedHeading.IsDisposed) {headingTimer.Stop();return;}
+            double progress=Math.Min(1,System.Diagnostics.Stopwatch.GetElapsedTime(headingStart).TotalMilliseconds/180);
+            animatedHeading.ForeColor=Color.FromArgb((int)(Muted.R+(Ink.R-Muted.R)*progress),
+                (int)(Muted.G+(Ink.G-Muted.G)*progress),(int)(Muted.B+(Ink.B-Muted.B)*progress));
+            if(progress>=1) {headingTimer.Stop();animatedHeading=null;}
+        };
+        productsNav.Click+=(_,_)=>ProductsPage();
+        productFind.Click+=(_,_)=>RefreshProducts();
+        productAdd.Click+=(_,_)=>ProductEditor(null);
+        productEdit.Click+=(_,_)=>{
+            if(productGrid.SelectedRows.Count==1 && productGrid.SelectedRows[0].Tag is StagedProduct row) ProductEditor(row);
+            else status.Text="Select a product to edit its price.";
+        };
+        productSave.Click+=(_,_)=>SaveProduct();
+        productCancel.Click+=(_,_)=>ProductsPage();
+        productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="Product",FillWeight=45,MinimumWidth=100});
+        productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="Unit",FillWeight=16,MinimumWidth=52});
+        productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="Selling price",FillWeight=25,MinimumWidth=95});
+        productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="SKU",FillWeight=24,MinimumWidth=72});
+        productGrid.ColumnHeadersHeight=34;productGrid.RowTemplate.Height=30;
+        productGrid.EnableHeadersVisualStyles=false;
+        productGrid.ColumnHeadersDefaultCellStyle.BackColor=Canvas;productGrid.ColumnHeadersDefaultCellStyle.ForeColor=Ink;
+        productGrid.AlternatingRowsDefaultCellStyle.BackColor=Canvas;
+        productGrid.DefaultCellStyle.SelectionBackColor=Color.FromArgb(217,242,236);
+        productGrid.DefaultCellStyle.SelectionForeColor=Ink;
+        productUnit.Items.AddRange(OwnerPreviewSession.StandardUnits.Cast<object>().ToArray());
+    }
+
+    private void ClearProductControls()
+    {
+        productGrid.Rows.Clear();productSearch.Clear();productName.Clear();productPrice.Clear();productSku.Clear();
+        productUnit.SelectedIndex=-1;productTrack.Checked=false;editingProduct=null;
+    }
+
+    private bool HasProductScope()=>ownerMode && !signedIn && ownerSession is not null && preview is not null;
+    private void ProductsPage()
+    {
+        if(!HasProductScope()) return;
+        var panel=Page("Products");
+        var card=Card(preview!.BusinessName,"Catalogue staging • No live billing • Up to 100 matching items",740);
+        Field(card,"Search by product name or SKU",productSearch,680);Primary(card,productFind);
+        productGrid.Tag=680;productGrid.AccessibleName="Products";card.Controls.Add(productGrid);panel.Controls.Add(card);
+        Actions(productAdd,productEdit);AcceptButton=productFind;PrepareKeyboard(productSearch);
+        RefreshProducts();
+    }
+
+    private void RefreshProducts()
+    {
+        if(!HasProductScope() || productGrid.Parent is null) return;
+        try
+        {
+            var rows=ownerSession!.SearchStagedProducts(preview!.BusinessId,preview.LocationId,productSearch.Text);
+            productGrid.Rows.Clear();
+            foreach(var row in rows)
+            {
+                int index=productGrid.Rows.Add(row.Name,row.BaseUnitCode,PriceText(row.SellingPricePaise),row.Sku??"");
+                productGrid.Rows[index].Tag=row;
+            }
+            status.Text=rows.Count+" product(s) shown.";
+        }
+        catch(UnauthorizedAccessException) {OwnerLoginPage();status.Text="Owner access denied or expired.";}
+        catch { productGrid.Rows.Clear();status.Text="Catalogue unavailable. Check setup and try again."; }
+    }
+
+    private static string PriceText(long? price)=>price.HasValue?(price.Value/100m).ToString("0.00",CultureInfo.InvariantCulture):"Not set";
+    private void ProductEditor(StagedProduct? row)
+    {
+        if(!HasProductScope()) return;
+        var panel=Page(row is null?"New product":"Edit selling price");
+        editingProduct=row;
+        var card=Card(preview!.BusinessName,row is null?"Name and base unit are required.":"Price per "+row.BaseUnitCode+" • "+row.Name,550);
+        if(row is null)
+        {
+            Field(card,"Product name *",productName,500);Field(card,"Base unit *",productUnit,500);
+            productUnit.SelectedIndex=0;
+            Field(card,"SKU (optional)",productSku,500);
+        }
+        Field(card,"Selling price ("+preview.Currency+", optional)",productPrice,500);
+        if(row is not null) productPrice.Text=row.SellingPricePaise.HasValue?PriceText(row.SellingPricePaise):"";
+        if(row is null && preview.Modules.HasFlag(ShopModules.Inventory))
+        {productTrack.Checked=true;card.Controls.Add(productTrack);}
+        panel.Controls.Add(card);Actions(productSave,productCancel);AcceptButton=productSave;PrepareKeyboard(row is null?productName:productPrice);
+    }
+
+    private void SaveProduct()
+    {
+        if(!HasProductScope() || productPrice.Parent is null) return;
+        ClearFieldError();
+        if(editingProduct is null && string.IsNullOrWhiteSpace(productName.Text)) {Invalid(productName,"Enter the product name.");return;}
+        if(editingProduct is null && productUnit.SelectedItem is not StandardUnit) {Invalid(productUnit,"Select a base unit.");return;}
+        long? paise=null;string value=productPrice.Text.Trim();
+        if(value.Length!=0)
+        {
+            if(!decimal.TryParse(value,NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out decimal amount) ||
+                amount<=0 || amount>1000000000m || decimal.Round(amount,2)!=amount)
+            {Invalid(productPrice,"Enter a positive price with at most two decimal places, or leave blank.");return;}
+            paise=(long)(amount*100);
+        }
+        try
+        {
+            var scope=preview!;
+            if(editingProduct is null)
+                ownerSession!.CreateStagedProduct(scope.BusinessId,scope.LocationId,scope.SettingsRevision,
+                    new(productName.Text,((StandardUnit)productUnit.SelectedItem!).Code,paise,
+                        productTrack.Parent is not null && productTrack.Checked,productSku.Text));
+            else ownerSession!.UpdateStagedPrice(scope.BusinessId,scope.LocationId,scope.SettingsRevision,
+                editingProduct.Id,editingProduct.Revision,paise);
+            ProductsPage();
+            if(productGrid.Parent is not null) status.Text="Product saved.";
+        }
+        catch(UnauthorizedAccessException) {OwnerLoginPage();status.Text="Owner access denied or expired.";}
+        catch(Microsoft.Data.Sqlite.SqliteException ex) when(ex.SqliteErrorCode==19) {status.Text="Product could not be saved. Check duplicate SKU or invalid data.";}
+        catch {status.Text="Product could not be saved. Reload business settings and try again.";}
+    }
+}
