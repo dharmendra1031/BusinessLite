@@ -7,6 +7,16 @@ public enum ShopProfile { BillingOnly, BillingCredit, BillingPurchase, BillingIn
 
 public static class DeveloperSetup
 {
+    public static string ProfileDescription(ShopProfile profile) => profile switch
+    {
+        ShopProfile.BillingOnly => "Products, Units, POS Billing, Sales Reports",
+        ShopProfile.BillingCredit => "Products, Units, POS Billing, Customer, Customer Credit, Sales Reports",
+        ShopProfile.BillingPurchase => "Products, Units, POS Billing, Purchase, Supplier, Sales Reports",
+        ShopProfile.BillingInventory => "Products, Units, POS Billing, Inventory, Sales Reports",
+        ShopProfile.FullRetail => "Products, Units, POS Billing, Purchase, Inventory, Supplier, Supplier Payables, Customer, Customer Credit, Sales Return, Purchase Return, Cash Register, Discount, Sales Reports",
+        _ => throw new ArgumentException("Unknown shop profile.")
+    };
+
     // Only for authorized local commissioning on a NEW file.
     // Installer/OS authorization integration is still required before production use.
     public static void Commission(string path, string username, string displayName, string password)

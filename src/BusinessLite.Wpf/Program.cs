@@ -1,0 +1,179 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using BusinessLite.Core.Setup;
+using BusinessLite.Core.Database;
+
+namespace BusinessLite.Wpf;
+
+internal static class Program
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        bool test = args.SequenceEqual(new[] {"--ui-test"});
+        if (!test && !args.SequenceEqual(new[] {"--development"})) return 2;
+        string folder = test
+            ? Path.Combine(Path.GetTempPath(), "BusinessLite-Wpf-" + Guid.NewGuid())
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BusinessLite-Development", "Wpf");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var app=new Application { ShutdownMode=ShutdownMode.OnMainWindowClose };
+            var window=new SetupWindow(Path.Combine(folder,"Development.db"),test);
+            app.Run(window);
+            return window.ExitCode;
+        }
+        finally { if(test) Directory.Delete(folder,true); }
+    }
+}
+
+internal sealed class SetupWindow : Window
+{
+    private readonly string path;
+    private readonly StackPanel body=new() { Margin=new Thickness(24) };
+    private readonly TextBlock status=new() { TextWrapping=TextWrapping.Wrap };
+    private readonly TextBox username=new() { MaxLength=128 };
+    private readonly PasswordBox password=new() { MaxLength=256 };
+    private readonly TextBox developerName=new() { MaxLength=200 };
+    private readonly TextBox business=new() { MaxLength=200 };
+    private readonly TextBox type=new() { MaxLength=100 };
+    private readonly TextBox owner=new() { MaxLength=128 };
+    private readonly TextBox ownerName=new() { MaxLength=200 };
+    private readonly PasswordBox ownerPassword=new() { MaxLength=256 };
+    private readonly ComboBox profile=new();
+    private readonly TextBlock modules=new() { TextWrapping=TextWrapping.Wrap };
+    private readonly Button commission=new() { Content="Initialize NEW test database" };
+    private readonly Button login=new() { Content="Developer login" };
+    private readonly Button save=new() { Content="Save staged business" };
+    private readonly Button logout=new() { Content="Logout" };
+    private bool signedIn;
+    private string developer="";
+    internal int ExitCode { get; private set; }
+
+    internal SetupWindow(string path,bool test)
+    {
+        this.path=path;
+        Title="BusinessLite | Developer setup (development only)";
+        Width=850; Height=740; MinWidth=660; MinHeight=520; FontFamily=new FontFamily("Segoe UI"); FontSize=14;
+        var root=new DockPanel { Background=Brushes.White };
+        var header=new TextBlock { Text="BusinessLite  /  Developer setup", FontSize=22, Padding=new Thickness(20,16,0,16),
+            Foreground=Brushes.White, Background=new SolidColorBrush(Color.FromRgb(19,39,68)) };
+        DockPanel.SetDock(header,Dock.Top); root.Children.Add(header);
+        root.Children.Add(new ScrollViewer { Content=body, VerticalScrollBarVisibility=ScrollBarVisibility.Auto });
+        Content=root;
+        profile.ItemsSource=Enum.GetValues<ShopProfile>(); profile.SelectedIndex=0;
+        profile.SelectionChanged+=(_,_)=>modules.Text=DeveloperSetup.ProfileDescription((ShopProfile)profile.SelectedItem);
+        commission.Click+=(_,_)=>Commission(); login.Click+=(_,_)=>Login();
+        save.Click+=(_,_)=>Save(); logout.Click+=(_,_)=>LoginPage();
+        LoginPage();
+        if(test) Loaded+=(_,_)=>Dispatcher.BeginInvoke(new Action(TestFlow));
+    }
+
+    private void Page(string title)
+    {
+        body.Children.Clear(); status.Text="";
+        body.Children.Add(new TextBlock { Text=title, FontSize=22, FontWeight=FontWeights.Bold });
+        body.Children.Add(new TextBlock { Text="Development only — no live billing or licence activation.", Margin=new Thickness(0,4,0,12) });
+    }
+
+    private void Field(string name,Control control)
+    {
+        body.Children.Add(new TextBlock { Text=name, Margin=new Thickness(0,8,0,2) });
+        control.Width=420; control.Height=30; control.HorizontalAlignment=HorizontalAlignment.Left; body.Children.Add(control);
+    }
+
+    private void ActionButton(Button button)
+    {
+        button.Margin=new Thickness(0,8,0,0); button.Padding=new Thickness(12,6,12,6);
+        button.HorizontalAlignment=HorizontalAlignment.Left; body.Children.Add(button);
+    }
+
+    private void LoginPage()
+    {
+        signedIn=false; developer=""; password.Clear(); ownerPassword.Clear();
+        Page("Developer login");
+        Field("Username",username); Field("Password",password);
+        if(!File.Exists(path)) { Field("Developer display name",developerName); ActionButton(commission); }
+        ActionButton(login); body.Children.Add(status);
+    }
+
+    private void Commission()
+    {
+        try
+        {
+            DeveloperSetup.Commission(path,username.Text,developerName.Text,password.Password);
+            LoginPage(); status.Text="New test database initialized. Sign in.";
+        }
+        catch { status.Text="Initialization failed. Existing data was not replaced."; }
+        finally { password.Clear(); }
+    }
+
+    private void Login()
+    {
+        try
+        {
+            if(!DeveloperSetup.VerifyDeveloper(path,username.Text,password.Password))
+            { status.Text="Login denied. Check credentials or temporary lockout."; return; }
+            developer=username.Text; signedIn=true; BusinessPage();
+        }
+        catch { status.Text="Login unavailable. Check database and input."; }
+        finally { password.Clear(); }
+    }
+
+    private void BusinessPage()
+    {
+        Page("Stage a new business");
+        business.Clear();type.Clear();owner.Clear();ownerName.Clear();ownerPassword.Clear();
+        Field("Business name",business);Field("Business type",type);Field("Profile",profile);
+        modules.Text=DeveloperSetup.ProfileDescription((ShopProfile)profile.SelectedItem);
+        body.Children.Add(modules);
+        Field("New owner username",owner);Field("Owner name",ownerName);
+        Field("Owner password (12+ characters)",ownerPassword);Field("Confirm developer password",password);
+        ActionButton(save);ActionButton(logout);body.Children.Add(status);
+    }
+
+    private void Save()
+    {
+        if(!signedIn) return;
+        try
+        {
+            long id=DeveloperSetup.StageBusiness(path,developer,password.Password,business.Text,type.Text,
+                (ShopProfile)profile.SelectedItem,owner.Text,ownerName.Text,ownerPassword.Password);
+            status.Text=$"Business {id} saved — setup incomplete; billing disabled.";
+        }
+        catch(UnauthorizedAccessException) { LoginPage();status.Text="Developer authentication failed."; }
+        catch { status.Text="Setup failed. No partial business was saved."; }
+        finally { password.Clear();ownerPassword.Clear(); }
+    }
+
+    private void TestFlow()
+    {
+        try
+        {
+            string secret="Test-"+Guid.NewGuid().ToString("N");
+            username.Text="developer";developerName.Text="Test Developer";password.Password=secret;
+            Click(commission);
+            password.Password="wrong";Click(login);
+            if(signedIn) throw new Exception("Wrong login accepted");
+            password.Password=secret;Click(login);
+            if(!signedIn) throw new Exception("Correct login denied");
+            business.Text="Snack Shop";type.Text="Counter";owner.Text="owner";ownerName.Text="Owner";
+            ownerPassword.Password=secret;profile.SelectedItem=ShopProfile.BillingOnly;password.Password=secret;
+            Click(save);
+            if(!status.Text.Contains("saved")) throw new Exception("Setup failed");
+            using var db=LocalDatabase.Open(path);
+            using var cmd=db.CreateCommand();
+            cmd.CommandText="SELECT COUNT(*) FROM Businesses WHERE SetupComplete=0 AND InventoryEnabled=0;";
+            if(Convert.ToInt64(cmd.ExecuteScalar())!=1) throw new Exception("Staged business missing");
+            Click(logout);
+            if(signedIn || password.Password.Length!=0) throw new Exception("Logout failed");
+            ExitCode=0;
+        }
+        catch { ExitCode=1; }
+        Close();
+    }
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+}

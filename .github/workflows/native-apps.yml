@@ -1,0 +1,30 @@
+name: Native application setup
+on:
+  push:
+    branches: [development]
+    paths: ['src/**', '.github/workflows/native-apps.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [WinForms, Wpf]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build native application
+        shell: pwsh
+        run: dotnet build src/BusinessLite.${{ matrix.host }}/BusinessLite.${{ matrix.host }}.csproj -c Release -p:PlatformTarget=x64
+      - name: Execute setup UI smoke
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path "src/BusinessLite.${{ matrix.host }}/bin/Release/net10.0-windows/BusinessLite.${{ matrix.host }}.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList '--ui-test' -PassThru
+          if (!$p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw "UI timeout" }
+          if ($p.ExitCode -ne 0) { throw "UI setup failed: $($p.ExitCode)" }
+          Write-Host "PASS native setup: initialize, denied login, valid login, staged business, database check, logout"
