@@ -73,7 +73,7 @@ internal sealed class SetupWindow : Window
         this.path=path;
         licence=new OfflineLicense(Path.Combine(Path.GetDirectoryName(path)!,"licence.state"));
         Title="BusinessLite | Developer setup (development only)";
-        Width=1140;Height=760;MinWidth=940;MinHeight=620;WindowStartupLocation=WindowStartupLocation.CenterScreen;
+        Width=1140;Height=760;MinWidth=760;MinHeight=520;WindowStartupLocation=WindowStartupLocation.CenterScreen;
         FontFamily=new FontFamily("Segoe UI");FontSize=14;
         shell.Background=Canvas;
         shell.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(222)});
@@ -84,7 +84,7 @@ internal sealed class SetupWindow : Window
         Grid.SetColumn(scroll,1);shell.Children.Add(scroll);Content=shell;
         ApplyStyle();
         profile.ItemsSource=Enum.GetValues<ShopProfile>(); profile.SelectedIndex=0;
-        profile.SelectionChanged+=(_,_)=>modules.Text=DeveloperSetup.ProfileDescription((ShopProfile)profile.SelectedItem);
+        profile.SelectionChanged+=(_,_)=> { if(profile.SelectedItem is ShopProfile selected) modules.Text=DeveloperSetup.ProfileDescription(selected); };
         commission.Click+=(_,_)=>Commission(); login.Click+=(_,_)=>Login();
         save.Click+=(_,_)=>Save(); logout.Click+=(_,_)=>LoginPage();
         listShops.Click+=(_,_)=>ListShops();newShop.Click+=(_,_)=>BusinessPage();
@@ -234,7 +234,7 @@ internal sealed class SetupWindow : Window
         Page("New business");login.IsDefault=false;commission.IsDefault=false;save.IsDefault=true;
         saveModules.IsDefault=false;activateLicence.IsDefault=false;
         business.Clear();type.Clear();owner.Clear();ownerName.Clear();ownerPassword.Clear();password.Clear();licenceKey.Clear();
-        var row=new StackPanel {Orientation=Orientation.Horizontal};body.Children.Add(row);
+        var row=new WrapPanel {Orientation=Orientation.Horizontal};body.Children.Add(row);
         var details=Card(row,"01   Business details","Choose a profile for the shop.");
         Field(details,"Business name",business);Field(details,"Business type",type);Field(details,"Business profile",profile);
         modules.Text=DeveloperSetup.ProfileDescription((ShopProfile)profile.SelectedItem);
@@ -244,7 +244,9 @@ internal sealed class SetupWindow : Window
         Field(account,"Owner username",owner);Field(account,"Owner display name",ownerName);
         Field(account,"Owner password (12+ characters)",ownerPassword);
         var confirmation=Card(body,"03   Confirm and save","Enter the developer password to save, open modules or view the licence.",672);
-        Field(confirmation,"Developer password",password);Primary(confirmation,save);confirmation.Children.Add(status);
+        var actions=new StackPanel {Orientation=Orientation.Horizontal};confirmation.Children.Add(actions);
+        var credentials=new StackPanel();actions.Children.Add(credentials);Field(credentials,"Developer password",password);
+        save.VerticalAlignment=VerticalAlignment.Bottom;Primary(actions,save);confirmation.Children.Add(status);
     }
 
     private void Save()
@@ -268,7 +270,7 @@ internal sealed class SetupWindow : Window
         {
             var rows=DeveloperSetup.ListStagedBusinesses(path,developer,password.Password);
             Page("Businesses & modules");save.IsDefault=false;activateLicence.IsDefault=false;saveModules.IsDefault=true;
-            var row=new StackPanel {Orientation=Orientation.Horizontal};body.Children.Add(row);
+            var row=new WrapPanel {Orientation=Orientation.Horizontal};body.Children.Add(row);
             var left=Card(row,"01   Select business","Only unused staged businesses are editable.");
             Field(left,"Business",shops);shops.ItemsSource=rows;shops.SelectedIndex=rows.Count>0?0:-1;
             left.Children.Add(Copy("Products, Units and POS are always enabled.",13,Muted));
