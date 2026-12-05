@@ -35,8 +35,8 @@ internal sealed class SetupForm : Form
     private readonly string path;
     private readonly bool test;
     private readonly Panel body = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.FromArgb(244,246,250) };
-    private readonly Panel contentHost=new() { Dock=DockStyle.Fill,Margin=Padding.Empty };
-    private readonly FlowLayoutPanel footer=new() { Dock=DockStyle.Bottom,AutoSize=false,Height=90,
+    private readonly TableLayoutPanel contentHost=new() { Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty };
+    private readonly FlowLayoutPanel footer=new() { Dock=DockStyle.Fill,AutoSize=false,Height=90,
         FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(18,6,18,8),Margin=Padding.Empty,BackColor=Color.White };
     private readonly FlowLayoutPanel navigation = new() { Dock=DockStyle.Fill, FlowDirection=FlowDirection.TopDown, WrapContents=false, Padding=new Padding(16,24,16,16), BackColor=Color.FromArgb(19,39,68) };
     private readonly TableLayoutPanel shell = new() { Dock=DockStyle.Fill, ColumnCount=2, RowCount=1, Margin=Padding.Empty };
@@ -87,8 +87,11 @@ internal sealed class SetupForm : Form
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,222));
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        contentHost.Controls.Add(body);contentHost.Controls.Add(footer);
-        footer.BringToFront();
+        contentHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        contentHost.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        contentHost.RowStyles.Add(new RowStyle(SizeType.Absolute,0));
+        body.Margin=Padding.Empty;
+        contentHost.Controls.Add(body,0,0);contentHost.Controls.Add(footer,0,1);
         footer.Visible=false;
         shell.Controls.Add(navigation,0,0);shell.Controls.Add(contentHost,1,0);Controls.Add(shell);
         ApplyStyle();
@@ -196,6 +199,7 @@ internal sealed class SetupForm : Form
         foreach(Control old in body.Controls.Cast<Control>().ToArray()) old.Dispose();
         foreach(Control old in footer.Controls.Cast<Control>().ToArray()) old.Dispose();
         footer.Visible=false;
+        contentHost.RowStyles[1].Height=0;
         foreach(Control old in navigation.Controls.Cast<Control>().ToArray()) old.Dispose();
         shell.ColumnStyles[0].Width=signedIn?222:310;
         navigation.Controls.Add(new Label { Text="BusinessLite",ForeColor=Color.White,AutoSize=true,
@@ -319,7 +323,7 @@ internal sealed class SetupForm : Form
             row.Height=rowHeight+lineHeight;
             status.MaximumSize=new Size(available,0);
             int statusHeight=string.IsNullOrEmpty(status.Text)?0:status.GetPreferredSize(new Size(available,0)).Height+status.Margin.Vertical;
-            footer.Height=footer.Padding.Vertical+row.Height+statusHeight+6;
+            contentHost.RowStyles[1].Height=footer.Padding.Vertical+row.Height+statusHeight+6;
         }
         finally { row.ResumeLayout(true); }
         footer.PerformLayout();
@@ -541,7 +545,7 @@ internal sealed class SetupForm : Form
         string? output=Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE");
         if(string.IsNullOrEmpty(output)) return;
         Directory.CreateDirectory(output);
-        File.AppendAllText(Path.Combine(output,"diagnostics.txt"),ex.GetType().Name+"\n"+ex.StackTrace+"\n");
+        File.AppendAllText(Path.Combine(output,"diagnostics.txt"),ex.GetType().Name+"\n"+ex.Message+"\n"+ex.StackTrace+"\n");
     }
 
     private void CaptureScreen(string name)
@@ -566,28 +570,50 @@ internal sealed class SetupForm : Form
         if(!Text.Contains("WinForms") || navigation.Controls["FrameworkLabel"] is not Label edition ||
             edition.Text!="WinForms edition" || !edition.Visible)
             throw new Exception("WinForms identity label missing: "+name);
-        // Save the actual rendered frame before geometry assertions, including failures.
-        using(var bitmap=new Bitmap(ClientSize.Width,ClientSize.Height))
-        {
-            DrawToBitmap(bitmap,new Rectangle(Point.Empty,ClientSize));
-            bitmap.Save(Path.Combine(output,name+".png"),System.Drawing.Imaging.ImageFormat.Png);
-        }
+        // Render the client shell rather than the form's non-client title bar.
+        shell.PerformLayout();contentHost.PerformLayout();footer.PerformLayout();shell.Refresh();
+        using var bitmap=new Bitmap(shell.ClientSize.Width,shell.ClientSize.Height);
+        shell.DrawToBitmap(bitmap,new Rectangle(Point.Empty,shell.ClientSize));
+        bitmap.Save(Path.Combine(output,name+".png"),System.Drawing.Imaging.ImageFormat.Png);
         if(signedIn)
         {
-            var required=new[] {save,saveModules,activateLicence,refreshLicence}.Where(b=>b.Visible).ToArray();
-            if(!footer.Visible || required.Length==0 || status.Parent!=footer)
-                throw new Exception("Persistent action area missing: "+name);
-            var viewport=RectangleToScreen(ClientRectangle);
+            // Visible can be true for detached controls; explicitly verify each screen.
+            Button[] required=name.StartsWith("03-") ? [save] :
+                name.StartsWith("04-") ? [saveModules] :
+                name.StartsWith("05-") ? [activateLicence,refreshLicence] :
+                throw new InvalidOperationException("Unknown signed-in capture: "+name);
+            var actual=footer.Controls.OfType<FlowLayoutPanel>().SelectMany(row=>row.Controls.OfType<Button>()).ToArray();
+            if(!footer.Visible || status.Parent!=footer || actual.Length!=required.Length ||
+                required.Any(button=>!actual.Contains(button) || !button.Visible))
+                throw new Exception("Wrong or missing persistent actions: "+name);
+            var viewport=shell.RectangleToScreen(shell.ClientRectangle);
+            var area=footer.RectangleToScreen(footer.ClientRectangle);
+            var bodyArea=body.RectangleToScreen(body.ClientRectangle);
+            File.AppendAllText(Path.Combine(output,"layout-bounds.txt"),$"{name}: viewport={viewport}; body={bodyArea}; footer={area}\n");
+            if(!viewport.Contains(area) || bodyArea.IntersectsWith(area))
+                throw new Exception("Footer overlaps form body or exceeds viewport: "+name);
             foreach(var button in required)
             {
-                var area=footer.RectangleToScreen(footer.ClientRectangle);
                 var bounds=button.RectangleToScreen(button.ClientRectangle);
-                File.AppendAllText(Path.Combine(output,"layout-bounds.txt"),$"{name}: {button.Text}; viewport={viewport}; footer={area}; action={bounds}\n");
+                File.AppendAllText(Path.Combine(output,"layout-bounds.txt"),$"{name}: {button.Text}; action={bounds}\n");
                 if(!area.Contains(bounds) || !viewport.Contains(bounds) || bounds.Width<=0 || bounds.Height<=0)
                     throw new Exception("Action outside visible footer: "+name+" "+button.Text);
+                var local=shell.RectangleToClient(bounds);
+                int pixels=0,matching=0;
+                for(int y=local.Top+4;y<local.Bottom-4;y+=3)
+                    for(int x=local.Left+4;x<local.Right-4;x+=3)
+                    {
+                        var pixel=bitmap.GetPixel(x,y);pixels++;
+                        if(Math.Abs(pixel.R-Teal.R)<=8 && Math.Abs(pixel.G-Teal.G)<=8 && Math.Abs(pixel.B-Teal.B)<=8)
+                            matching++;
+                    }
+                File.AppendAllText(Path.Combine(output,"layout-bounds.txt"),$"{name}: {button.Text}; rendered accent samples={matching}/{pixels}\n");
+                if(pixels==0 || matching*5<pixels)
+                    throw new Exception("Action geometry is valid but button did not render: "+name+" "+button.Text);
             }
         }
     }
+
 
     private void TestFlow()
     {
