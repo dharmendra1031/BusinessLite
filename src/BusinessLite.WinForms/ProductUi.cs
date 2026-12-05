@@ -1,5 +1,5 @@
 using BusinessLite.Core.Setup;
-using System.Globalization;
+using BusinessLite.Core.Products;
 
 namespace BusinessLite.WinForms;
 
@@ -78,7 +78,7 @@ internal sealed partial class SetupForm
     }
 
     private bool HasProductScope()=>ownerMode && !signedIn && ownerSession is not null && preview is not null;
-    private void ProductsPage()
+    private void ProductsPage(bool afterSave = false)
     {
         if(!HasProductScope()) return;
         var panel=Page("Products");
@@ -91,28 +91,45 @@ internal sealed partial class SetupForm
         card.Controls.Add(toolbar);
         productGrid.Tag=1160;productGrid.AccessibleName="Products";card.Controls.Add(productGrid);panel.Controls.Add(card);
         Actions(productAdd,productEdit);AcceptButton=productFind;PrepareKeyboard(productSearch);
-        RefreshProducts();
+        RefreshProducts(afterSave);
     }
 
-    private void RefreshProducts()
+    private void RefreshProducts(bool afterSave)
     {
-        if(!HasProductScope() || productGrid.Parent is null) return;
-        try
+        if (!HasProductScope() || productGrid.Parent is null) return;
+
+        var result = ProductApplicationService.Search(ownerSession!, preview!, productSearch.Text);
+        if (result.Error == ProductOperationError.AccessDenied)
         {
-            var rows=ownerSession!.SearchStagedProducts(preview!.BusinessId,preview.LocationId,productSearch.Text);
-            productGrid.Rows.Clear();
-            foreach(var row in rows)
-            {
-                int index=productGrid.Rows.Add(row.Name,row.BaseUnitCode,PriceText(row.SellingPricePaise),row.Sku??"",row.Barcode??"");
-                productGrid.Rows[index].Tag=row;
-            }
-            status.Text=rows.Count+" product(s) shown.";
+            OwnerLoginPage();
+            status.Text = result.Message!;
+            return;
         }
-        catch(UnauthorizedAccessException) {OwnerLoginPage();status.Text="Owner access denied or expired.";}
-        catch { productGrid.Rows.Clear();status.Text="Catalogue unavailable. Check setup and try again."; }
+
+        if (!result.Succeeded)
+        {
+            productGrid.Rows.Clear();
+            status.Text = "Catalogue unavailable. Check setup and try again.";
+            return;
+        }
+
+        BindProducts(result.Value);
+        if (afterSave) status.Text = "Product saved.";
     }
 
-    private static string PriceText(long? price)=>price.HasValue?(price.Value/100m).ToString("0.00",CultureInfo.InvariantCulture):"Not set";
+    private void BindProducts(IReadOnlyList<StagedProduct> rows)
+    {
+        productGrid.Rows.Clear();
+        foreach (var row in rows)
+        {
+            int index = productGrid.Rows.Add(row.Name, row.BaseUnitCode,
+                PriceText(row.SellingPricePaise), row.Sku ?? "", row.Barcode ?? "");
+            productGrid.Rows[index].Tag = row;
+        }
+        status.Text = rows.Count + " product(s) shown.";
+    }
+
+    private static string PriceText(long? price) => ProductApplicationService.FormatPrice(price);
     private void ProductEditor(StagedProduct? row)
     {
         if(!HasProductScope()) return;
@@ -146,84 +163,100 @@ internal sealed partial class SetupForm
 
     private async Task SaveProductAsync()
     {
-        if(actionBusy || !HasProductScope() || productPrice.Parent is null) return;
+        if (actionBusy || !HasProductScope() || productPrice.Parent is null) return;
         ClearFieldError();
-        if(editingProduct is null && string.IsNullOrWhiteSpace(productName.Text)) {Invalid(productName,"Enter the product name.");return;}
-        if(editingProduct is null && productUnit.SelectedItem is not StandardUnit) {Invalid(productUnit,"Select a base unit.");return;}
-        if(editingProduct is null)
+
+        var unit = productUnit.SelectedItem as StandardUnit;
+        var validation = ProductApplicationService.ValidateDraft(
+            editingProduct is null, productName.Text, unit, productBarcode.Text, productPrice.Text);
+        if (!validation.IsValid)
         {
-            try { OwnerPreviewSession.NormalizeBarcode(productBarcode.Text); }
-            catch(ArgumentException ex) {Invalid(productBarcode,ex.Message);return;}
-        }
-        long? paise=null;string value=productPrice.Text.Trim();
-        if(value.Length!=0)
-        {
-            if(!decimal.TryParse(value,NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out decimal amount) ||
-                amount<=0 || amount>1000000000m || decimal.Round(amount,2)!=amount)
-            {Invalid(productPrice,"Enter a positive price with at most two decimal places, or leave blank.");return;}
-            paise=(long)(amount*100);
-        }
-        // Capture immutable input on UI thread; worker never touches native controls.
-        var scope=preview!;
-        var session=ownerSession!;
-        var old=editingProduct;
-        NewStagedProduct? input=old is null?new(productName.Text,((StandardUnit)productUnit.SelectedItem!).Code,paise,
-            productTrack.Parent is not null && productTrack.Checked,productSku.Text,productBarcode.Text):null;
-        string? error=null;
-        bool denied=false;
-        BeginAction(productSave,"Saving…",true);
-        try
-        {
-            await Task.Run(()=>{
-                if(input is not null) session.CreateStagedProduct(scope.BusinessId,scope.LocationId,scope.SettingsRevision,input);
-                else session.UpdateStagedPrice(scope.BusinessId,scope.LocationId,scope.SettingsRevision,old!.Id,old.Revision,paise);
-            });
-        }
-        catch(UnauthorizedAccessException) {denied=true;error="Owner access denied or expired. Sign in again.";}
-        catch(Microsoft.Data.Sqlite.SqliteException ex) when(ex.SqliteErrorCode==19)
-        {error="Check the SKU or barcode for duplicates or invalid data. Your entries are retained.";}
-        catch(ArgumentException ex) {error=ex.Message;}
-        catch {error="Save could not be confirmed. Check the catalogue before retrying.";}
-        finally {EndAction(productSave);}
-        if(denied) {OwnerLoginPage();status.Text=error!;ShowOutcome(false,"Access denied",error!);return;}
-        if(error is not null)
-        {
-            status.Text=error;SetOutcomeButton(productSave,false);
-            try {ShowOutcome(false,"Product not saved",error);}
-            finally {ResetOutcomeButton(productSave);}
+            Control field = validation.Field switch
+            {
+                ProductField.Name => productName,
+                ProductField.Unit => productUnit,
+                ProductField.Barcode => productBarcode,
+                _ => productPrice
+            };
+            Invalid(field, validation.Message!);
             return;
         }
-        SetOutcomeButton(productSave,true);
-        status.Text="Product saved.";
-        try {ShowOutcome(true,"Product saved","Your product changes were committed successfully.");}
-        finally {ResetOutcomeButton(productSave);}
-        ProductsPage();
-        if(productGrid.Parent is not null && status.Text.EndsWith("product(s) shown.")) status.Text="Product saved.";
+
+        // Capture all control values before dispatching the operation.
+        var scope = preview!;
+        var session = ownerSession!;
+        var existing = editingProduct;
+        var price = validation.PricePaise;
+        NewStagedProduct? input = existing is null
+            ? new(productName.Text, unit!.Code, price,
+                productTrack.Parent is not null && productTrack.Checked, productSku.Text, productBarcode.Text)
+            : null;
+
+        ProductOperationResult<long> result;
+        BeginAction(productSave, "Saving…", true);
+        try
+        {
+            result = await Task.Run(() => ProductApplicationService.Save(session, scope, input, existing, price));
+        }
+        finally { EndAction(productSave); }
+
+        if (result.Error == ProductOperationError.AccessDenied)
+        {
+            OwnerLoginPage();
+            status.Text = result.Message!;
+            ShowOutcome(false, "Access denied", result.Message!);
+            return;
+        }
+
+        if (!result.Succeeded)
+        {
+            status.Text = result.Message!;
+            SetOutcomeButton(productSave, false);
+            try { ShowOutcome(false, "Product not saved", result.Message!); }
+            finally { ResetOutcomeButton(productSave); }
+            return;
+        }
+
+        SetOutcomeButton(productSave, true);
+        status.Text = "Product saved.";
+        try { ShowOutcome(true, "Product saved", "Your product changes were committed successfully."); }
+        finally { ResetOutcomeButton(productSave); }
+        ProductsPage(afterSave: true);
     }
 
     private async Task SearchProductsAsync()
     {
-        if(actionBusy || !HasProductScope() || productGrid.Parent is null) return;
-        var scope=preview!;var session=ownerSession!;string query=productSearch.Text;
-        IReadOnlyList<StagedProduct>? rows=null;string? error=null;bool denied=false;
-        BeginAction(productFind,"Loading…",false);
-        try {rows=await Task.Run(()=>session.SearchStagedProducts(scope.BusinessId,scope.LocationId,query));}
-        catch(UnauthorizedAccessException) {denied=true;error="Owner access denied or expired.";}
-        catch {error="Catalogue could not be loaded. Try again.";}
-        finally {EndAction(productFind);}
-        if(denied) {OwnerLoginPage();status.Text=error!;ShowOutcome(false,"Access denied",error!);return;}
-        if(error is not null)
+        if (actionBusy || !HasProductScope() || productGrid.Parent is null) return;
+        var scope = preview!;
+        var session = ownerSession!;
+        string query = productSearch.Text;
+
+        ProductOperationResult<IReadOnlyList<StagedProduct>> result;
+        BeginAction(productFind, "Loading…", false);
+        try
         {
-            productGrid.Rows.Clear();status.Text=error;SetOutcomeButton(productFind,false);
-            try {ShowOutcome(false,"Search failed",error);} finally {ResetOutcomeButton(productFind);}
+            result = await Task.Run(() => ProductApplicationService.Search(session, scope, query));
+        }
+        finally { EndAction(productFind); }
+
+        if (result.Error == ProductOperationError.AccessDenied)
+        {
+            OwnerLoginPage();
+            status.Text = result.Message!;
+            ShowOutcome(false, "Access denied", result.Message!);
             return;
         }
-        productGrid.Rows.Clear();
-        foreach(var row in rows!)
+
+        if (!result.Succeeded)
         {
-            int index=productGrid.Rows.Add(row.Name,row.BaseUnitCode,PriceText(row.SellingPricePaise),row.Sku??"",row.Barcode??"");
-            productGrid.Rows[index].Tag=row;
+            productGrid.Rows.Clear();
+            status.Text = result.Message!;
+            SetOutcomeButton(productFind, false);
+            try { ShowOutcome(false, "Search failed", result.Message!); }
+            finally { ResetOutcomeButton(productFind); }
+            return;
         }
-        status.Text=rows!.Count+" product(s) shown.";
+
+        BindProducts(result.Value);
     }
 }
