@@ -1,0 +1,36 @@
+name: Windows technology spike
+on:
+  push:
+    branches: [development]
+    paths: ['benchmarks/**', '.github/workflows/benchmark.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: [WinForms, Wpf]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build Release x64
+        shell: pwsh
+        run: dotnet build benchmarks/${{ matrix.framework }}/${{ matrix.framework }}.csproj -c Release -p:PlatformTarget=x64
+      - name: Execute synthetic SQLite smoke
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path "benchmarks/${{ matrix.framework }}/bin/Release/net10.0-windows/${{ matrix.framework }}.exe"
+          $out = Join-Path $PWD "smoke.json"
+          $p = Start-Process -FilePath $exe -ArgumentList @('--smoke', ('"' + $out + '"')) -Wait -PassThru
+          if (Test-Path $out) { Get-Content $out }
+          if ($p.ExitCode -ne 0 -or !(Test-Path $out)) { throw "Smoke failed: $($p.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-${{ matrix.framework }}
+          path: smoke.json
+          if-no-files-found: warn
