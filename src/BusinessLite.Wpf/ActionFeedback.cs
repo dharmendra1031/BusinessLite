@@ -20,7 +20,39 @@ internal sealed partial class SetupWindow
         button.Content=label;button.Background=processing?new SolidColorBrush(Color.FromRgb(37,99,235)):Muted;
         status.Text=processing?"Processing — please wait.":"Loading products…";
         Cursor=System.Windows.Input.Cursors.Wait;shell.IsEnabled=false;
+        if(uiTest)
+        {
+            try { CaptureBusy(button,label,processing); }
+            catch { EndAction(button);throw; }
+        }
     }
+    private void CaptureBusy(Button button,string label,bool processing)
+    {
+        if(!actionBusy || shell.IsEnabled || button.IsEnabled || !Equals(button.Content,label) ||
+            !status.Text.Contains(processing?"Processing":"Loading"))
+            throw new Exception("Busy action state was not applied.");
+        string? output=Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE");
+        if(string.IsNullOrEmpty(output)) return;
+        string file=Path.Combine(output,processing?"14-state-processing.png":"15-state-loading.png");
+        if(File.Exists(file)) return;
+        UpdateLayout();
+        var bounds=button.TransformToAncestor(shell).TransformBounds(new Rect(0,0,button.ActualWidth,button.ActualHeight));
+        if(!new Rect(0,0,shell.ActualWidth,shell.ActualHeight).Contains(bounds) || bounds.Width<=0 || bounds.Height<=0)
+            throw new Exception("Busy action button outside viewport.");
+        CaptureVisual(shell,file);
+    }
+
+    private static RenderTargetBitmap CaptureVisual(FrameworkElement root,string file)
+    {
+        root.UpdateLayout();
+        var dpi=VisualTreeHelper.GetDpi(root);
+        var bitmap=new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth*dpi.DpiScaleX),
+            (int)Math.Ceiling(root.ActualHeight*dpi.DpiScaleY),dpi.PixelsPerInchX,dpi.PixelsPerInchY,PixelFormats.Pbgra32);
+        bitmap.Render(root);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream=File.Create(file);encoder.Save(stream);
+        return bitmap;
+    }
+
     private void EndAction(Button button)
     {
         shell.IsEnabled=true;Cursor=null;
@@ -41,32 +73,54 @@ internal sealed partial class SetupWindow
         var dialog=new Window {Title=title,Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,
             Width=420,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,
             ShowInTaskbar=false,Background=Brushes.White,FontFamily=FontFamily,FontSize=14};
-        var panel=new StackPanel {Margin=new Thickness(24)};
+        // Capture the opaque, margin-free client root, not an offset child.
+        var panel=new StackPanel();
+        var root=new Border {Background=Brushes.White,Padding=new Thickness(24),Child=panel};
         panel.Children.Add(Copy(success?"✓":"!",32,accent,true));
         var heading=Copy(title,22,Ink,true);heading.Margin=new Thickness(0,5,0,8);panel.Children.Add(heading);
         var bodyText=Copy(message,14,Muted);bodyText.Margin=new Thickness(0,0,0,18);panel.Children.Add(bodyText);
         var ok=new Button {Content="OK",IsDefault=true,IsCancel=true,Background=accent,Foreground=Brushes.White,
             BorderThickness=new Thickness(0),MinHeight=38,Width=110,HorizontalAlignment=HorizontalAlignment.Right};
-        ok.Click+=(_,_)=>dialog.Close();panel.Children.Add(ok);dialog.Content=panel;
+        ok.Click+=(_,_)=>dialog.Close();panel.Children.Add(ok);dialog.Content=root;
         if(!uiTest && SystemParameters.MenuAnimation)
             panel.BeginAnimation(OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(0.8,1,TimeSpan.FromMilliseconds(180))
                 {FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop});
+        Exception? captureError=null;
         if(uiTest) dialog.Loaded+=(_,_)=>dialog.Dispatcher.BeginInvoke(new Action(()=>{
+            try
+            {
             string? output=Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE");
             if(!string.IsNullOrEmpty(output))
             {
                 var file=Path.Combine(output,success?"12-popup-success.png":"13-popup-failure.png");
                 if(!File.Exists(file))
                 {
-                    panel.UpdateLayout();var dpi=VisualTreeHelper.GetDpi(panel);
-                    var bitmap=new RenderTargetBitmap((int)Math.Ceiling(panel.ActualWidth*dpi.DpiScaleX),
-                        (int)Math.Ceiling(panel.ActualHeight*dpi.DpiScaleY),dpi.PixelsPerInchX,dpi.PixelsPerInchY,PixelFormats.Pbgra32);
-                    bitmap.Render(panel);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                    using var stream=File.Create(file);encoder.Save(stream);
+                    dialog.UpdateLayout();
+                    var bitmap=CaptureVisual(root,file);
+                    var bounds=ok.TransformToAncestor(root).TransformBounds(new Rect(0,0,ok.ActualWidth,ok.ActualHeight));
+                    if(!new Rect(0,0,root.ActualWidth,root.ActualHeight).Contains(bounds) || bounds.Width<=0 || bounds.Height<=0)
+                        throw new Exception("Outcome button clipped.");
+                    // Verify actual background and button paint, not only element bounds.
+                    int stride=checked(bitmap.PixelWidth*4);
+                    var pixels=new byte[checked(stride*bitmap.PixelHeight)];
+                    bitmap.CopyPixels(pixels,stride,0);
+                    int opaqueWhite=0,accentPixels=0,total=pixels.Length/4;
+                    var c=accent.Color;
+                    for(int index=0;index<pixels.Length;index+=4)
+                    {
+                        if(pixels[index+3]==255 && pixels[index]>=248 && pixels[index+1]>=248 && pixels[index+2]>=248) opaqueWhite++;
+                        if(pixels[index+3]==255 && Math.Abs(pixels[index]-c.B)<=8 &&
+                           Math.Abs(pixels[index+1]-c.G)<=8 && Math.Abs(pixels[index+2]-c.R)<=8) accentPixels++;
+                    }
+                    if(opaqueWhite<total/4 || accentPixels<total/200)
+                        throw new Exception("Outcome capture background or accent failed.");
                 }
             }
-            dialog.Close();
+            }
+            catch(Exception ex) {captureError=ex;}
+            finally {dialog.Close();}
         }));
         dialog.ShowDialog();
+        if(captureError is not null) throw new InvalidOperationException("Outcome capture failed.",captureError);
     }
 }

@@ -16,7 +16,30 @@ internal sealed partial class SetupForm
         button.Text=label;button.BackColor=processing?Color.FromArgb(37,99,235):Muted;
         status.Text=processing?"Processing — please wait.":"Loading products…";
         UseWaitCursor=true;shell.Enabled=false;
+        if(test)
+        {
+            try { CaptureBusy(button,label,processing); }
+            catch { EndAction(button);throw; }
+        }
     }
+    private void CaptureBusy(Button button,string label,bool processing)
+    {
+        if(!actionBusy || shell.Enabled || button.Enabled || button.Text!=label ||
+            !status.Text.Contains(processing?"Processing":"Loading"))
+            throw new Exception("Busy action state was not applied.");
+        string? output=Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE");
+        if(string.IsNullOrEmpty(output)) return;
+        string file=Path.Combine(output,processing?"14-state-processing.png":"15-state-loading.png");
+        if(File.Exists(file)) return;
+        shell.PerformLayout();contentHost.PerformLayout();footer.PerformLayout();
+        var bounds=button.RectangleToScreen(button.ClientRectangle);
+        if(!shell.RectangleToScreen(shell.ClientRectangle).Contains(bounds) || bounds.Width<=0 || bounds.Height<=0)
+            throw new Exception("Busy action button outside viewport.");
+        using var bitmap=new Bitmap(shell.ClientSize.Width,shell.ClientSize.Height);
+        shell.DrawToBitmap(bitmap,new Rectangle(Point.Empty,shell.ClientSize));
+        bitmap.Save(file,ImageFormat.Png);
+    }
+
     private void EndAction(Button button)
     {
         shell.Enabled=true;UseWaitCursor=false;
@@ -53,7 +76,10 @@ internal sealed partial class SetupForm
             FlatStyle=FlatStyle.Flat,Dock=DockStyle.Right,Width=110,Cursor=Cursors.Hand};
         ok.FlatAppearance.BorderSize=0;frame.Controls.Add(ok,0,3);
         dialog.Controls.Add(frame);dialog.AcceptButton=ok;dialog.CancelButton=ok;
+        Exception? captureError=null;
         if(test) dialog.Shown+=(_,_)=>dialog.BeginInvoke(new Action(()=>{
+            try
+            {
             string? output=Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE");
             if(!string.IsNullOrEmpty(output))
             {
@@ -62,10 +88,15 @@ internal sealed partial class SetupForm
                 {
                     frame.PerformLayout();using var bitmap=new Bitmap(frame.Width,frame.Height);
                     frame.DrawToBitmap(bitmap,new Rectangle(Point.Empty,frame.Size));bitmap.Save(file,ImageFormat.Png);
+                    if(!frame.ClientRectangle.Contains(frame.RectangleToClient(ok.RectangleToScreen(ok.ClientRectangle))))
+                        throw new Exception("Outcome button clipped.");
                 }
             }
-            dialog.Close();
+            }
+            catch(Exception ex) {captureError=ex;}
+            finally {dialog.Close();}
         }));
         dialog.ShowDialog(this);
+        if(captureError is not null) throw new InvalidOperationException("Outcome capture failed.",captureError);
     }
 }
