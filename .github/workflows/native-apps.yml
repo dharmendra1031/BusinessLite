@@ -30,7 +30,15 @@ jobs:
         shell: pwsh
         run: |
           $exe = Resolve-Path "src/BusinessLite.${{ matrix.host }}/bin/Release/net10.0-windows/BusinessLite.${{ matrix.host }}.exe"
+          $env:BUSINESSLITE_UI_CAPTURE = Join-Path $PWD "ui-captures"
           $p = Start-Process -FilePath $exe -ArgumentList '--ui-test' -PassThru
           if (!$p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw "UI timeout" }
           if ($p.ExitCode -ne 0) { throw "UI setup failed: $($p.ExitCode)" }
+          if ((Get-ChildItem $env:BUSINESSLITE_UI_CAPTURE -Filter *.png).Count -ne 5) { throw "Expected five screen captures" }
           Write-Host "PASS native setup: initialize, denied login, valid login, staged business, database check, licence reauthentication, unprovisioned activation denial, logout"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-review-${{ matrix.host }}
+          path: ui-captures/
+          if-no-files-found: warn

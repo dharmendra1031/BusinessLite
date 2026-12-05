@@ -34,6 +34,8 @@ internal sealed class SetupWindow : Window
 {
     private readonly string path;
     private readonly StackPanel body=new() { Margin=new Thickness(24) };
+    private readonly Grid shell=new();
+    private readonly StackPanel navigation=new() { Margin=new Thickness(16,24,16,16) };
     private readonly TextBlock status=new() { TextWrapping=TextWrapping.Wrap };
     private readonly TextBox username=new() { MaxLength=128 };
     private readonly PasswordBox password=new() { MaxLength=256 };
@@ -71,13 +73,16 @@ internal sealed class SetupWindow : Window
         this.path=path;
         licence=new OfflineLicense(Path.Combine(Path.GetDirectoryName(path)!,"licence.state"));
         Title="BusinessLite | Developer setup (development only)";
-        Width=850; Height=740; MinWidth=660; MinHeight=520; FontFamily=new FontFamily("Segoe UI"); FontSize=14;
-        var root=new DockPanel { Background=Brushes.White };
-        var header=new TextBlock { Text="BusinessLite  /  Developer setup", FontSize=22, Padding=new Thickness(20,16,0,16),
-            Foreground=Brushes.White, Background=new SolidColorBrush(Color.FromRgb(19,39,68)) };
-        DockPanel.SetDock(header,Dock.Top); root.Children.Add(header);
-        root.Children.Add(new ScrollViewer { Content=body, VerticalScrollBarVisibility=ScrollBarVisibility.Auto });
-        Content=root;
+        Width=1140;Height=760;MinWidth=940;MinHeight=620;WindowStartupLocation=WindowStartupLocation.CenterScreen;
+        FontFamily=new FontFamily("Segoe UI");FontSize=14;
+        shell.Background=Canvas;
+        shell.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(222)});
+        shell.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(1,GridUnitType.Star)});
+        var side=new Border {Background=Navy,Child=navigation};
+        shell.Children.Add(side);
+        var scroll=new ScrollViewer {Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};
+        Grid.SetColumn(scroll,1);shell.Children.Add(scroll);Content=shell;
+        ApplyStyle();
         profile.ItemsSource=Enum.GetValues<ShopProfile>(); profile.SelectedIndex=0;
         profile.SelectionChanged+=(_,_)=>modules.Text=DeveloperSetup.ProfileDescription((ShopProfile)profile.SelectedItem);
         commission.Click+=(_,_)=>Commission(); login.Click+=(_,_)=>Login();
@@ -93,32 +98,112 @@ internal sealed class SetupWindow : Window
         if(test) Loaded+=(_,_)=>Dispatcher.BeginInvoke(new Action(TestFlow));
     }
 
+    private static readonly Brush Navy=new SolidColorBrush(Color.FromRgb(19,39,68));
+    private static readonly Brush Ink=new SolidColorBrush(Color.FromRgb(23,36,55));
+    private static readonly Brush Muted=new SolidColorBrush(Color.FromRgb(71,85,105));
+    private static readonly Brush Teal=new SolidColorBrush(Color.FromRgb(13,118,110));
+    private static readonly Brush Canvas=new SolidColorBrush(Color.FromRgb(244,246,250));
+    private static readonly Brush Line=new SolidColorBrush(Color.FromRgb(203,213,225));
+
+    private FrameworkElement[] Reusable()=>[username,password,developerName,business,type,owner,ownerName,ownerPassword,
+        profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,newShop,
+        licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status];
+
+    private void ApplyStyle()
+    {
+        foreach(var item in Reusable())
+        {
+            if(item is Control control) control.Foreground=Ink;
+            if(item is TextBox text) { text.Padding=new Thickness(9,6,9,6);text.BorderBrush=Line;text.BorderThickness=new Thickness(1); }
+            if(item is PasswordBox pass) { pass.Padding=new Thickness(9,6,9,6);pass.BorderBrush=Line;pass.BorderThickness=new Thickness(1); }
+            if(item is Button button)
+            {
+                button.Background=Teal;button.Foreground=Brushes.White;button.BorderThickness=new Thickness(0);
+                button.MinHeight=40;button.Padding=new Thickness(14,8,14,8);button.Margin=new Thickness(0,6,8,6);
+                button.Cursor=System.Windows.Input.Cursors.Hand;
+            }
+        }
+        status.Foreground=Ink;status.MaxWidth=650;status.Margin=new Thickness(0,12,0,0);
+        modules.Foreground=Muted;modules.MaxWidth=294;licenceStatus.Foreground=Ink;
+        commission.Content="Create test installation";login.Content="Sign in";save.Content="Create business";
+        listShops.Content="Businesses & modules";logout.Content="Sign out";
+    }
+
+    private static TextBlock Copy(string text,double size=14,Brush? color=null,bool bold=false)
+        => new() {Text=text,FontSize=size,Foreground=color??Ink,FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,TextWrapping=TextWrapping.Wrap};
+
+    private void NavButton(Button button,bool selected)
+    {
+        button.Background=selected?new SolidColorBrush(Color.FromRgb(37,62,94)):Navy;
+        button.Foreground=Brushes.White;button.HorizontalAlignment=HorizontalAlignment.Stretch;
+        button.HorizontalContentAlignment=HorizontalAlignment.Left;button.Margin=new Thickness(0,3,0,3);
+        navigation.Children.Add(button);
+    }
+
     private void Page(string title)
     {
-        body.Children.Clear(); status.Text="";
-        body.Children.Add(new TextBlock { Text=title, FontSize=22, FontWeight=FontWeights.Bold });
-        body.Children.Add(new TextBlock { Text="Development only — no live billing or customer activation.", Margin=new Thickness(0,4,0,12) });
+        foreach(var item in Reusable()) if(item.Parent is Panel parent) parent.Children.Remove(item);
+        body.Children.Clear();navigation.Children.Clear();status.Text="";
+        shell.ColumnDefinitions[0].Width=new GridLength(signedIn?222:310);
+        navigation.Children.Add(Copy("BusinessLite",29,Brushes.White,true));
+        var subtitle=Copy(signedIn?"DEVELOPER WORKSPACE":"OFFLINE RETAIL SOFTWARE",12,new SolidColorBrush(Color.FromRgb(203,213,225)),true);
+        subtitle.Margin=new Thickness(0,5,0,24);navigation.Children.Add(subtitle);
+        if(signedIn)
+        {
+            NavButton(newShop,title=="New business");NavButton(listShops,title=="Businesses & modules");
+            NavButton(licencePage,title=="Software licence");NavButton(logout,false);
+            var local=Copy("LOCAL INSTALLATION\nDevelopment build",12,new SolidColorBrush(Color.FromRgb(203,213,225)));
+            local.Margin=new Thickness(0,26,0,0);navigation.Children.Add(local);
+        }
+        else
+        {
+            var intro=Copy("Your business.\nYour data.\nAlways local.",28,Brushes.White,true);
+            intro.Margin=new Thickness(0,32,0,18);navigation.Children.Add(intro);
+            navigation.Children.Add(Copy("Private, offline Windows workspace",14,new SolidColorBrush(Color.FromRgb(203,213,225))));
+        }
+        body.Children.Add(Copy(signedIn?"SETTINGS  /  "+title.ToUpperInvariant():"SECURE LOCAL ACCESS",12,Muted,true));
+        var heading=Copy(title,32,Ink,true);heading.Margin=new Thickness(0,7,0,6);body.Children.Add(heading);
+        var desc=Copy(signedIn?"Configure your installation and business settings.":"Sign in with your installation-specific developer account.",14,Muted);
+        desc.Margin=new Thickness(0,0,0,20);body.Children.Add(desc);
     }
 
-    private void Field(string name,Control control)
+    private static StackPanel Card(Panel parent,string title,string detail,double width=330)
     {
-        body.Children.Add(new TextBlock { Text=name, Margin=new Thickness(0,8,0,2) });
-        control.Width=420; control.Height=30; control.HorizontalAlignment=HorizontalAlignment.Left; body.Children.Add(control);
+        var stack=new StackPanel {Margin=new Thickness(18)};
+        var border=new Border {Background=Brushes.White,BorderBrush=Line,BorderThickness=new Thickness(1),
+            CornerRadius=new CornerRadius(8),Width=width,Child=stack,Margin=new Thickness(0,0,12,12),
+            HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top};
+        stack.Children.Add(Copy(title,18,Ink,true));
+        var desc=Copy(detail,13,Muted);desc.Margin=new Thickness(0,5,0,12);stack.Children.Add(desc);
+        parent.Children.Add(border);return stack;
     }
 
-    private void ActionButton(Button button)
+    private static void Field(StackPanel panel,string name,Control control,double width=292)
     {
-        button.Margin=new Thickness(0,8,0,0); button.Padding=new Thickness(12,6,12,6);
-        button.HorizontalAlignment=HorizontalAlignment.Left; body.Children.Add(button);
+        var label=Copy(name,13,Ink,true);label.Margin=new Thickness(0,8,0,5);panel.Children.Add(label);
+        control.Width=width;control.Height=36;control.HorizontalAlignment=HorizontalAlignment.Left;
+        control.Margin=new Thickness(0,0,0,7);panel.Children.Add(control);
+    }
+
+    private static void Primary(Panel panel,Button button)
+    {
+        button.Background=Teal;button.Foreground=Brushes.White;button.HorizontalAlignment=HorizontalAlignment.Left;
+        button.HorizontalContentAlignment=HorizontalAlignment.Center;button.MinWidth=190;
+        panel.Children.Add(button);
     }
 
     private void LoginPage()
     {
-        signedIn=false; developer=""; password.Clear(); ownerPassword.Clear(); licenceKey.Clear();
-        Page("Developer login");
-        Field("Username",username); Field("Password",password);
-        if(!File.Exists(path)) { Field("Developer display name",developerName); ActionButton(commission); }
-        ActionButton(login); body.Children.Add(status);
+        signedIn=false;developer="";password.Clear();ownerPassword.Clear();licenceKey.Clear();
+        bool fresh=!File.Exists(path);
+        Page(fresh?"Set up your installation":"Welcome back");
+        var card=Card(body,fresh?"First-time setup":"Developer sign in",
+            fresh?"Create a new local test database. Existing databases are never replaced.":"Enter your developer credentials to manage this installation.",440);
+        Field(card,"Username",username,400);Field(card,"Password",password,400);
+        if(fresh) {Field(card,"Developer display name",developerName,400);Primary(card,commission);}
+        else Primary(card,login);
+        commission.IsDefault=fresh;login.IsDefault=!fresh;save.IsDefault=false;saveModules.IsDefault=false;activateLicence.IsDefault=false;
+        card.Children.Add(status);body.Children.Add(Copy("Development environment  •  No live billing",13,Muted));
     }
 
     private void Commission()
@@ -146,15 +231,20 @@ internal sealed class SetupWindow : Window
 
     private void BusinessPage()
     {
-        Page("Stage a new business");
-        business.Clear();type.Clear();owner.Clear();ownerName.Clear();ownerPassword.Clear();
-        Field("Business name",business);Field("Business type",type);Field("Profile",profile);
+        Page("New business");login.IsDefault=false;commission.IsDefault=false;save.IsDefault=true;
+        saveModules.IsDefault=false;activateLicence.IsDefault=false;
+        business.Clear();type.Clear();owner.Clear();ownerName.Clear();ownerPassword.Clear();password.Clear();licenceKey.Clear();
+        var row=new StackPanel {Orientation=Orientation.Horizontal};body.Children.Add(row);
+        var details=Card(row,"01   Business details","Choose a profile for the shop.");
+        Field(details,"Business name",business);Field(details,"Business type",type);Field(details,"Business profile",profile);
         modules.Text=DeveloperSetup.ProfileDescription((ShopProfile)profile.SelectedItem);
-        body.Children.Add(modules);
-        existingOwner.IsChecked=false;body.Children.Add(existingOwner);
-        Field("Owner username",owner);Field("Owner name",ownerName);
-        Field("Owner password (12+ characters)",ownerPassword);Field("Confirm developer password",password);
-        ActionButton(save);ActionButton(listShops);ActionButton(licencePage);ActionButton(logout);body.Children.Add(status);
+        details.Children.Add(Copy("Enabled by this profile",13,Ink,true));details.Children.Add(modules);
+        var account=Card(row,"02   Owner account","Create an account or authorize an existing owner.");
+        existingOwner.IsChecked=false;account.Children.Add(existingOwner);
+        Field(account,"Owner username",owner);Field(account,"Owner display name",ownerName);
+        Field(account,"Owner password (12+ characters)",ownerPassword);
+        var confirmation=Card(body,"03   Confirm and save","Enter the developer password to save, open modules or view the licence.",672);
+        Field(confirmation,"Developer password",password);Primary(confirmation,save);confirmation.Children.Add(status);
     }
 
     private void Save()
@@ -177,13 +267,15 @@ internal sealed class SetupWindow : Window
         try
         {
             var rows=DeveloperSetup.ListStagedBusinesses(path,developer,password.Password);
-            Page("Existing staged businesses");
-            Field("Business",shops); shops.ItemsSource=rows;shops.SelectedIndex=rows.Count>0?0:-1;
-            body.Children.Add(new TextBlock { Text="Optional modules (Products, Units, POS always on)" });
-            body.Children.Add(switches);LoadModules();
-            Field("Owner username",owner);Field("Owner confirmation password",ownerPassword);
-            Field("Confirm developer password",password);
-            ActionButton(saveModules);ActionButton(newShop);ActionButton(licencePage);ActionButton(logout);body.Children.Add(status);
+            Page("Businesses & modules");save.IsDefault=false;activateLicence.IsDefault=false;saveModules.IsDefault=true;
+            var row=new StackPanel {Orientation=Orientation.Horizontal};body.Children.Add(row);
+            var left=Card(row,"01   Select business","Only unused staged businesses are editable.");
+            Field(left,"Business",shops);shops.ItemsSource=rows;shops.SelectedIndex=rows.Count>0?0:-1;
+            left.Children.Add(Copy("Products, Units and POS are always enabled.",13,Muted));
+            left.Children.Add(switches);LoadModules();
+            var right=Card(row,"02   Confirm changes","Both developer and business owner approval are required.");
+            Field(right,"Owner username",owner);Field(right,"Owner password",ownerPassword);
+            Field(right,"Developer password",password);Primary(right,saveModules);right.Children.Add(status);
         }
         catch { status.Text="Business list unavailable. Confirm developer password."; }
         finally { password.Clear();ownerPassword.Clear(); }
@@ -194,7 +286,7 @@ internal sealed class SetupWindow : Window
         switches.Children.Clear();
         if(shops.SelectedItem is not StagedShop shop) return;
         foreach(ShopModules flag in Enum.GetValues<ShopModules>())
-            if(flag!=ShopModules.None) switches.Children.Add(new CheckBox { Content=flag.ToString(),Tag=flag,IsChecked=shop.Modules.HasFlag(flag) });
+            if(flag!=ShopModules.None) switches.Children.Add(new CheckBox { Content=flag.ToString(),Tag=flag,IsChecked=shop.Modules.HasFlag(flag),Margin=new Thickness(0,4,0,4),Foreground=Ink });
     }
 
     private void SaveModules()
@@ -217,14 +309,16 @@ internal sealed class SetupWindow : Window
     {
         if (!signedIn) return;
         if (!ConfirmLicenceAccess()) return;
-        Page("Software licence");
+        Page("Software licence");save.IsDefault=false;saveModules.IsDefault=false;activateLicence.IsDefault=true;
         ownerPassword.Clear();licenceKey.Clear();
-        Field("Computer ID (read only)",computerId); computerId.Width=550;
-        Field("Signed licence key",licenceKey); licenceKey.Width=550;licenceKey.Height=110;
-        body.Children.Add(licenceStatus);
-        Field("Confirm developer password",password);
-        ActionButton(activateLicence);ActionButton(refreshLicence);
-        ActionButton(newShop);ActionButton(logout);body.Children.Add(status);
+        var deviceCard=Card(body,"01   Device & validity","The licence is bound to this Windows device. No online activation.",640);
+        Field(deviceCard,"Computer ID (read only)",computerId,600);deviceCard.Children.Add(licenceStatus);
+        var activationCard=Card(body,"02   Activate or renew","Paste the signed licence from the authorised issuer. Expiry cannot be edited.",640);
+        Field(activationCard,"Signed licence key",licenceKey,600);licenceKey.Height=110;
+        Field(activationCard,"Developer password",password);
+        var actions=new StackPanel {Orientation=Orientation.Horizontal};
+        Primary(actions,activateLicence);Primary(actions,refreshLicence);activationCard.Children.Add(actions);
+        activationCard.Children.Add(status);
         ShowLicence(licence.Check());
     }
 
@@ -260,17 +354,32 @@ internal sealed class SetupWindow : Window
         finally { licenceKey.Clear(); }
     }
 
+    private void Capture(string name)
+    {
+        string? output=Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE");
+        if(string.IsNullOrEmpty(output)) return;
+        Directory.CreateDirectory(output);UpdateLayout();
+        var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap(
+            (int)Math.Ceiling(shell.ActualWidth),(int)Math.Ceiling(shell.ActualHeight),96,96,PixelFormats.Pbgra32);
+        bitmap.Render(shell);
+        var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        using var file=File.Create(Path.Combine(output,name+".png"));encoder.Save(file);
+    }
+
     private void TestFlow()
     {
         try
         {
             string secret="Test-"+Guid.NewGuid().ToString("N");
             username.Text="developer";developerName.Text="Test Developer";password.Password=secret;
-            Click(commission);
+            password.Clear();Capture("01-initial-setup");password.Password=secret;
+            Click(commission);Capture("02-login");
             password.Password="wrong";Click(login);
             if(signedIn) throw new Exception("Wrong login accepted");
             password.Password=secret;Click(login);
             if(!signedIn) throw new Exception("Correct login denied");
+            Capture("03-business-setup");
             business.Text="Snack Shop";type.Text="Counter";owner.Text="owner";ownerName.Text="Owner";
             ownerPassword.Password=secret;profile.SelectedItem=ShopProfile.BillingOnly;password.Password=secret;
             Click(save);
@@ -279,7 +388,10 @@ internal sealed class SetupWindow : Window
             using var cmd=db.CreateCommand();
             cmd.CommandText="SELECT COUNT(*) FROM Businesses WHERE SetupComplete=0 AND InventoryEnabled=0;";
             if(Convert.ToInt64(cmd.ExecuteScalar())!=1) throw new Exception("Staged business missing");
-            password.Password=secret;Click(licencePage);
+            password.Password=secret;Click(listShops);
+            if(shops.SelectedItem is not StagedShop) throw new Exception("Business navigation failed");
+            Capture("04-modules");
+            password.Password=secret;Click(licencePage);Capture("05-licence");
             if(!licenceStatus.Text.Contains("StateMissing")) throw new Exception("Missing licence state not shown");
             licenceKey.Text="invalid";password.Password="wrong";Click(activateLicence);
             if(!status.Text.Contains("authentication failed") || licenceKey.Text.Length!=0)
@@ -293,7 +405,7 @@ internal sealed class SetupWindow : Window
             if(signedIn || password.Password.Length!=0) throw new Exception("Logout failed");
             ExitCode=0;
         }
-        catch { ExitCode=1; }
+        catch(Exception ex) { Console.Error.WriteLine(ex);ExitCode=1; }
         Close();
     }
 
