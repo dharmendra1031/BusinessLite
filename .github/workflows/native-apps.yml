@@ -14,6 +14,12 @@ jobs:
         host: [WinForms, Wpf]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: dharmendra1031/Dharmu.Security
+          ref: f5a4179c861c135e72d1a12e2807a2167be2e31b
+          path: .sdk/Dharmu.Security
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -27,4 +33,4 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList '--ui-test' -PassThru
           if (!$p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw "UI timeout" }
           if ($p.ExitCode -ne 0) { throw "UI setup failed: $($p.ExitCode)" }
-          Write-Host "PASS native setup: initialize, denied login, valid login, staged business, database check, logout"
+          Write-Host "PASS native setup: initialize, denied login, valid login, staged business, database check, licence reauthentication, unprovisioned activation denial, logout"

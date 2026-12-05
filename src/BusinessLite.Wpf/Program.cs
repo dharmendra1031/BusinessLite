@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using BusinessLite.Core.Setup;
+using BusinessLite.Licensing;
 using BusinessLite.Core.Database;
 
 namespace BusinessLite.Wpf;
@@ -54,6 +55,13 @@ internal sealed class SetupWindow : Window
     private readonly StackPanel switches=new();
     private readonly Button saveModules=new() { Content="Save modules" };
     private readonly Button newShop=new() { Content="New business" };
+    private readonly OfflineLicense licence;
+    private readonly Button licencePage=new() { Content="Software licence" };
+    private readonly TextBox computerId=new() { IsReadOnly=true };
+    private readonly TextBox licenceKey=new() { AcceptsReturn=true, TextWrapping=TextWrapping.Wrap, VerticalScrollBarVisibility=ScrollBarVisibility.Auto, MaxLength=65536 };
+    private readonly TextBlock licenceStatus=new() { TextWrapping=TextWrapping.Wrap };
+    private readonly Button activateLicence=new() { Content="Activate licence" };
+    private readonly Button refreshLicence=new() { Content="Refresh status" };
     private bool signedIn;
     private string developer="";
     internal int ExitCode { get; private set; }
@@ -61,6 +69,7 @@ internal sealed class SetupWindow : Window
     internal SetupWindow(string path,bool test)
     {
         this.path=path;
+        licence=new OfflineLicense(Path.Combine(Path.GetDirectoryName(path)!,"licence.state"));
         Title="BusinessLite | Developer setup (development only)";
         Width=850; Height=740; MinWidth=660; MinHeight=520; FontFamily=new FontFamily("Segoe UI"); FontSize=14;
         var root=new DockPanel { Background=Brushes.White };
@@ -77,6 +86,9 @@ internal sealed class SetupWindow : Window
         saveModules.Click+=(_,_)=>SaveModules();shops.SelectionChanged+=(_,_)=>LoadModules();
         existingOwner.Checked+=(_,_)=>ownerName.IsEnabled=false;
         existingOwner.Unchecked+=(_,_)=>ownerName.IsEnabled=true;
+        licencePage.Click+=(_,_)=>LicencePage();
+        activateLicence.Click+=(_,_)=>LicenceAction(true);
+        refreshLicence.Click+=(_,_)=>LicenceAction(false);
         LoginPage();
         if(test) Loaded+=(_,_)=>Dispatcher.BeginInvoke(new Action(TestFlow));
     }
@@ -85,7 +97,7 @@ internal sealed class SetupWindow : Window
     {
         body.Children.Clear(); status.Text="";
         body.Children.Add(new TextBlock { Text=title, FontSize=22, FontWeight=FontWeights.Bold });
-        body.Children.Add(new TextBlock { Text="Development only — no live billing or licence activation.", Margin=new Thickness(0,4,0,12) });
+        body.Children.Add(new TextBlock { Text="Development only — no live billing or customer activation.", Margin=new Thickness(0,4,0,12) });
     }
 
     private void Field(string name,Control control)
@@ -102,7 +114,7 @@ internal sealed class SetupWindow : Window
 
     private void LoginPage()
     {
-        signedIn=false; developer=""; password.Clear(); ownerPassword.Clear();
+        signedIn=false; developer=""; password.Clear(); ownerPassword.Clear(); licenceKey.Clear();
         Page("Developer login");
         Field("Username",username); Field("Password",password);
         if(!File.Exists(path)) { Field("Developer display name",developerName); ActionButton(commission); }
@@ -142,7 +154,7 @@ internal sealed class SetupWindow : Window
         existingOwner.IsChecked=false;body.Children.Add(existingOwner);
         Field("Owner username",owner);Field("Owner name",ownerName);
         Field("Owner password (12+ characters)",ownerPassword);Field("Confirm developer password",password);
-        ActionButton(save);ActionButton(listShops);ActionButton(logout);body.Children.Add(status);
+        ActionButton(save);ActionButton(listShops);ActionButton(licencePage);ActionButton(logout);body.Children.Add(status);
     }
 
     private void Save()
@@ -171,7 +183,7 @@ internal sealed class SetupWindow : Window
             body.Children.Add(switches);LoadModules();
             Field("Owner username",owner);Field("Owner confirmation password",ownerPassword);
             Field("Confirm developer password",password);
-            ActionButton(saveModules);ActionButton(newShop);ActionButton(logout);body.Children.Add(status);
+            ActionButton(saveModules);ActionButton(newShop);ActionButton(licencePage);ActionButton(logout);body.Children.Add(status);
         }
         catch { status.Text="Business list unavailable. Confirm developer password."; }
         finally { password.Clear();ownerPassword.Clear(); }
@@ -201,6 +213,53 @@ internal sealed class SetupWindow : Window
         finally { password.Clear();ownerPassword.Clear(); }
     }
 
+    private void LicencePage()
+    {
+        if (!signedIn) return;
+        if (!ConfirmLicenceAccess()) return;
+        Page("Software licence");
+        ownerPassword.Clear();licenceKey.Clear();
+        Field("Computer ID (read only)",computerId); computerId.Width=550;
+        Field("Signed licence key",licenceKey); licenceKey.Width=550;licenceKey.Height=110;
+        body.Children.Add(licenceStatus);
+        Field("Confirm developer password",password);
+        ActionButton(activateLicence);ActionButton(refreshLicence);
+        ActionButton(newShop);ActionButton(logout);body.Children.Add(status);
+        ShowLicence(licence.Check());
+    }
+
+    private bool ConfirmLicenceAccess()
+    {
+        try
+        {
+            if (signedIn && DeveloperSetup.VerifyDeveloper(path,developer,password.Password)) return true;
+            status.Text="Developer authentication failed.";
+        }
+        catch { status.Text="Developer authentication unavailable."; }
+        finally { password.Clear(); }
+        return false;
+    }
+
+    private void ShowLicence(LicenceStatus result)
+    {
+        try { computerId.Text=licence.ComputerId; }
+        catch { computerId.Text="Device not provisioned"; }
+        licenceStatus.Text="Status: "+result.Status+" | Expiry (UTC): "+
+            (result.ExpiresUtc?.ToString("yyyy-MM-dd HH:mm:ss") ?? "—");
+    }
+
+    private void LicenceAction(bool activate)
+    {
+        if (!ConfirmLicenceAccess()) { licenceKey.Clear(); return; }
+        try
+        {
+            var result=activate ? licence.Activate(licenceKey.Text.Trim()) : licence.Check();
+            ShowLicence(result);
+            status.Text=result.IsValid ? "Licence verified. Business setup is still required." : "Licence not valid; billing remains disabled.";
+        }
+        finally { licenceKey.Clear(); }
+    }
+
     private void TestFlow()
     {
         try
@@ -220,6 +279,16 @@ internal sealed class SetupWindow : Window
             using var cmd=db.CreateCommand();
             cmd.CommandText="SELECT COUNT(*) FROM Businesses WHERE SetupComplete=0 AND InventoryEnabled=0;";
             if(Convert.ToInt64(cmd.ExecuteScalar())!=1) throw new Exception("Staged business missing");
+            password.Password=secret;Click(licencePage);
+            if(!licenceStatus.Text.Contains("StateMissing")) throw new Exception("Missing licence state not shown");
+            licenceKey.Text="invalid";password.Password="wrong";Click(activateLicence);
+            if(!status.Text.Contains("authentication failed") || licenceKey.Text.Length!=0)
+                throw new Exception("Licence reauthentication failed");
+            licenceKey.Text="invalid";password.Password=secret;Click(activateLicence);
+            if(!licenceStatus.Text.Contains("StateMissing") || !status.Text.Contains("billing remains disabled") ||
+                licenceKey.Text.Length!=0 || password.Password.Length!=0 ||
+                File.Exists(Path.Combine(Path.GetDirectoryName(path)!,"licence.state")))
+                throw new Exception("Unprovisioned activation accepted");
             Click(logout);
             if(signedIn || password.Password.Length!=0) throw new Exception("Logout failed");
             ExitCode=0;
