@@ -76,7 +76,7 @@ internal sealed class SetupForm : Form
         this.path = path;
         this.test = test;
         licence = new OfflineLicense(Path.Combine(Path.GetDirectoryName(path)!, "licence.state"));
-        Text = "BusinessLite | Developer setup (development only)";
+        Text = "BusinessLite | WinForms | Developer setup (development only)";
         StartPosition=FormStartPosition.CenterScreen;
         ClientSize=new Size(1120,720); MinimumSize=new Size(760,520);
         AutoScaleMode=AutoScaleMode.Dpi;
@@ -191,6 +191,8 @@ internal sealed class SetupForm : Form
         shell.ColumnStyles[0].Width=signedIn?222:310;
         navigation.Controls.Add(new Label { Text="BusinessLite",ForeColor=Color.White,AutoSize=true,
             Font=new Font("Segoe UI",18,FontStyle.Bold),Margin=new Padding(4,0,0,2) });
+        navigation.Controls.Add(new Label { Name="FrameworkLabel", Text="WinForms edition", AutoSize=true,
+            Font=new Font("Segoe UI",10,FontStyle.Bold),ForeColor=Color.FromArgb(94,234,212),Margin=new Padding(4,2,0,8) });
         workspace.ForeColor=Color.FromArgb(203,213,225);workspace.Text=signedIn?"DEVELOPER WORKSPACE":"OFFLINE RETAIL SOFTWARE";
         navigation.Controls.Add(workspace);
         if(signedIn)
@@ -508,6 +510,9 @@ internal sealed class SetupForm : Form
         if(string.IsNullOrEmpty(output)) return;
         Directory.CreateDirectory(output);
         PerformLayout();Application.DoEvents();
+        if(!Text.Contains("WinForms") || navigation.Controls["FrameworkLabel"] is not Label edition ||
+            edition.Text!="WinForms edition" || !edition.Visible)
+            throw new Exception("WinForms identity label missing: "+name);
         using var bitmap=new Bitmap(ClientSize.Width,ClientSize.Height);
         DrawToBitmap(bitmap,new Rectangle(Point.Empty,ClientSize));
         bitmap.Save(Path.Combine(output,name+".png"),System.Drawing.Imaging.ImageFormat.Png);

@@ -1,0 +1,2 @@
+# Native framework identification
+User requested visible framework names to distinguish both applications during comparison. WinForms edition and WPF edition are shown below BusinessLite branding on every current setup/login/developer page, and in each native window title. Capture tests assert the correct visible label. This is UI-only: no changes to schema, data, security, licensing or dependencies. Both applications remain in development. Compact scrolling refinements and physical DPI acceptance are separate outstanding work. New CI pending.

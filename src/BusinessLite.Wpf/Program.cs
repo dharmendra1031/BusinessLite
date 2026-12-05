@@ -72,7 +72,7 @@ internal sealed class SetupWindow : Window
     {
         this.path=path;
         licence=new OfflineLicense(Path.Combine(Path.GetDirectoryName(path)!,"licence.state"));
-        Title="BusinessLite | Developer setup (development only)";
+        Title="BusinessLite | WPF | Developer setup (development only)";
         Width=1140;Height=760;MinWidth=760;MinHeight=520;WindowStartupLocation=WindowStartupLocation.CenterScreen;
         FontFamily=new FontFamily("Segoe UI");FontSize=14;
         shell.Background=Canvas;
@@ -182,6 +182,8 @@ internal sealed class SetupWindow : Window
         body.MaxWidth=signedIn?double.PositiveInfinity:460;
         shell.ColumnDefinitions[0].Width=new GridLength(signedIn?222:310);
         navigation.Children.Add(Copy("BusinessLite",29,Brushes.White,true));
+        var edition=Copy("WPF edition",14,new SolidColorBrush(Color.FromRgb(94,234,212)),true);
+        edition.Name="FrameworkLabel";edition.Margin=new Thickness(0,2,0,8);navigation.Children.Add(edition);
         var subtitle=Copy(signedIn?"DEVELOPER WORKSPACE":"OFFLINE RETAIL SOFTWARE",12,new SolidColorBrush(Color.FromRgb(203,213,225)),true);
         subtitle.Margin=new Thickness(0,5,0,24);navigation.Children.Add(subtitle);
         if(signedIn)
@@ -430,6 +432,9 @@ internal sealed class SetupWindow : Window
         string? output=Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE");
         if(string.IsNullOrEmpty(output)) return;
         Directory.CreateDirectory(output);UpdateLayout();
+        if(!Title.Contains("WPF") || !navigation.Children.OfType<TextBlock>().Any(label=>
+            label.Name=="FrameworkLabel" && label.Text=="WPF edition" && label.IsVisible))
+            throw new Exception("WPF identity label missing: "+name);
         var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap(
             (int)Math.Ceiling(shell.ActualWidth),(int)Math.Ceiling(shell.ActualHeight),96,96,PixelFormats.Pbgra32);
         bitmap.Render(shell);
