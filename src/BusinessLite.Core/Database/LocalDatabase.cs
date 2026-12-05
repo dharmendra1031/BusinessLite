@@ -4,13 +4,16 @@ namespace BusinessLite.Core.Database;
 
 public static class LocalDatabase
 {
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
     private const int ApplicationId = 0x424C4954; // BLIT
     private static readonly string[] Tables =
     [
         "InstallationSettings", "Users", "Businesses", "Locations", "BusinessUsers",
         "UserLocations", "AuditEvents", "Units", "Categories", "Products",
-        "BusinessProducts", "ProductUnits", "ProductCodes"
+        "BusinessProducts", "ProductUnits", "ProductCodes", "Parties", "Documents",
+        "DocumentLines", "DocumentLinks", "DocumentLineLinks", "Payments", "PaymentAllocations",
+        "StockBalances", "StockMovements", "CashRegisterSessions", "CashRegisterMovements",
+        "NumberSequences", "ReceiptProfiles"
     ];
 
     // Only the explicitly authorized first-run setup may call this.
@@ -33,11 +36,16 @@ public static class LocalDatabase
         command.Transaction = transaction;
         command.CommandText = reader.ReadToEnd();
         command.ExecuteNonQuery();
+        using var transactionResource = typeof(LocalDatabase).Assembly.GetManifestResourceStream("BusinessLite.SchemaV2.sql")
+            ?? throw new InvalidOperationException("Missing transaction schema resource.");
+        using var transactionReader = new StreamReader(transactionResource);
+        command.CommandText = transactionReader.ReadToEnd();
+        command.ExecuteNonQuery();
         command.CommandText = """
             INSERT INTO InstallationSettings(Id,InstallationId,CreatedUtc)
             VALUES(1,$id,$time);
             PRAGMA application_id=1112295764;
-            PRAGMA user_version=1;
+            PRAGMA user_version=2;
             """;
         command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString());
         command.Parameters.AddWithValue("$time", DateTimeOffset.UtcNow.ToString("O"));

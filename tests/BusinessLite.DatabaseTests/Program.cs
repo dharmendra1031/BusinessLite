@@ -10,11 +10,11 @@ try
     Check(!File.Exists(path), "Missing DB not created");
     LocalDatabase.Create(path);
     using var connection = LocalDatabase.Open(path);
-    Check(Convert.ToInt64(Scalar("PRAGMA user_version;")) == 1, "Schema version");
+    Check(Convert.ToInt64(Scalar("PRAGMA user_version;")) == 2, "Schema version");
     Check(Convert.ToInt64(Scalar("PRAGMA foreign_keys;")) == 1, "Foreign keys enabled");
     Check(Convert.ToInt64(Scalar("PRAGMA synchronous;")) == 2, "FULL durability");
     Check((string?)Scalar("PRAGMA journal_mode;") == "wal", "WAL");
-    Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%';")) == 13, "13 foundation tables");
+    Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%';")) == 26, "26 application tables");
     Check(Convert.ToInt64(Scalar("SELECT SetupComplete FROM InstallationSettings;")) == 0, "Setup not complete");
     var identity = Scalar("SELECT InstallationId FROM InstallationSettings;");
     Reject<IOException>("No overwrite", () => LocalDatabase.Create(path));
@@ -84,11 +84,56 @@ try
     Run("PRAGMA user_version=999;");
     Reject<InvalidOperationException>("Unknown newer schema rejected", () => { using var db = LocalDatabase.Open(path); });
     Run("PRAGMA user_version=1;");
+    Reject<InvalidOperationException>("Older schema requires controlled upgrade", () => { using var db = LocalDatabase.Open(path); });
+    Run("PRAGMA user_version=2;");
     var foreign = Path.Combine(folder, "foreign.db");
     using (var db = new SqliteConnection($"Data Source={foreign};Pooling=False"))
     { db.Open(); }
     Reject<InvalidOperationException>("Unrecognized database rejected", () => { using var db = LocalDatabase.Open(foreign); });
-    Console.WriteLine("ALL FOUNDATION TESTS PASS");
+
+    // Synthetic direct SQL fixtures verify DDL only, not production posting services.
+    Run("""
+        INSERT INTO Parties(Id,BusinessId,Name,Role) VALUES(1,1,'Customer A','Customer'),(2,2,'Customer B','Customer');
+        INSERT INTO ReceiptProfiles(Id,BusinessId,Version,MerchantName,Layout) VALUES(1,1,1,'Snacks','Thermal80'),(2,2,1,'Retail','Thermal80');
+        INSERT INTO Documents(Id,BusinessId,LocationId,Type,State,Series,Currency,BusinessDate,CreatedUtc,ActorUserId,SubtotalPaise,DiscountPaise,TotalPaise,ReceiptProfileId)
+        VALUES(1,1,1,'Sale','Draft','S','INR','2026-12-05','2026-12-05T00:00:00Z',1,1000,0,1000,1),
+              (2,2,2,'Sale','Draft','S','INR','2026-12-05','2026-12-05T00:00:00Z',1,1500,0,1500,2);
+        INSERT INTO DocumentLines(Id,BusinessId,DocumentId,LineNo,BusinessProductId,ProductUnitId,ProductNameSnapshot,UnitCodeSnapshot,QuantityTicks,BaseQuantityTicks,ConversionNumerator,ConversionDenominator,RatePaise,GrossPaise,DiscountPaise,NetPaise,StockApplicable)
+        VALUES(1,1,1,1,1,1,'Tea','PCS',1,1,1,1,1000,1000,0,1000,0),
+              (2,2,2,1,2,2,'Tea','PCS',1,1,1,1,1500,1500,0,1500,0);
+        INSERT INTO NumberSequences VALUES(1,'Sale','S',2),(2,'Sale','S',2);
+        UPDATE Documents SET State='Posted',Number=1,PostedUtc='2026-12-05T00:00:00Z',RequestKey='sale-1',RequestHash=printf('%064d',1);
+        INSERT INTO Payments(Id,BusinessId,LocationId,Direction,Method,Purpose,AmountPaise,Currency,CreatedUtc,ActorUserId,RequestKey,RequestHash,TenderPaise,ChangePaise)
+        VALUES(1,1,1,'IN','Cash','Sale',1000,'INR','2026-12-05T00:00:00Z',1,'pay-1',printf('%064d',1),2000,1000),
+              (2,2,2,'IN','UPI','Sale',1500,'INR','2026-12-05T00:00:00Z',1,'pay-1',printf('%064d',2),NULL,NULL);
+        INSERT INTO PaymentAllocations(BusinessId,PaymentId,DocumentId,Currency,AppliedPaise) VALUES(1,1,1,'INR',1000),(2,2,2,'INR',1500);
+        INSERT INTO CashRegisterSessions(Id,BusinessId,LocationId,RegisterCode,State,OpenedUtc,OpenedBy,OpeningPaise)
+        VALUES(1,1,1,'MAIN','Open','2026-12-05T00:00:00Z',1,0),(2,2,2,'MAIN','Open','2026-12-05T00:00:00Z',1,0);
+        INSERT INTO CashRegisterMovements(BusinessId,LocationId,SessionId,PaymentId,DeltaPaise,Kind,CreatedUtc,ActorUserId,RequestKey)
+        VALUES(1,1,1,1,1000,'Payment','2026-12-05T00:00:00Z',1,'drawer-1');
+        INSERT INTO StockBalances(BusinessId,LocationId,BusinessProductId,Epoch,BaseTicks,ValuePaise) VALUES(2,2,2,1,100,NULL);
+        """);
+    Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM Documents WHERE Number=1 AND State='Posted';"))==2, "Independent invoice numbers");
+    Check(Convert.ToInt64(Scalar("SELECT SUM(AppliedPaise) FROM PaymentAllocations WHERE BusinessId=1;"))==1000, "Payment fixture");
+    Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM StockMovements;"))==0, "Billing-only fixture has no movements");
+    Constraint("Cross-business document link", "INSERT INTO DocumentLinks(BusinessId,FromDocumentId,ToDocumentId,Kind) VALUES(1,1,2,'Exchange');");
+    Constraint("Cross-business line link", "INSERT INTO DocumentLineLinks(BusinessId,FromLineId,ToLineId,Kind,AppliedBaseTicks) VALUES(1,1,2,'ReturnAgainstInvoice',1);");
+    Constraint("Cross-business payment allocation", "INSERT INTO PaymentAllocations(BusinessId,PaymentId,DocumentId,Currency,AppliedPaise) VALUES(1,1,2,'INR',1);");
+    Constraint("Wrong currency allocation", "INSERT INTO PaymentAllocations(BusinessId,PaymentId,DocumentId,Currency,AppliedPaise) VALUES(1,1,1,'USD',1);");
+    Constraint("Negative stock", "UPDATE StockBalances SET BaseTicks=-1;");
+    Constraint("Cross-business stock balance", "INSERT INTO StockBalances(BusinessId,LocationId,BusinessProductId,Epoch,BaseTicks) VALUES(1,1,2,1,5);");
+    Constraint("Posted document cannot edit", "UPDATE Documents SET TotalPaise=900,DiscountPaise=100 WHERE Id=1;");
+    Constraint("Posted line cannot edit", "UPDATE DocumentLines SET NetPaise=900,DiscountPaise=100 WHERE Id=1;");
+    Constraint("Posted line cannot delete", "DELETE FROM DocumentLines WHERE Id=1;");
+    Constraint("Used receipt immutable", "UPDATE ReceiptProfiles SET MerchantName='Wrong' WHERE Id=1;");
+    Constraint("Payment immutable", "UPDATE Payments SET AmountPaise=2000 WHERE Id=1;");
+    Constraint("Allocation immutable", "DELETE FROM PaymentAllocations WHERE Id=1;");
+    Constraint("UPI cannot enter drawer", "INSERT INTO CashRegisterMovements(BusinessId,LocationId,SessionId,PaymentId,DeltaPaise,Kind,CreatedUtc,ActorUserId,RequestKey) VALUES(2,2,2,2,1500,'Payment','2026-12-05T00:00:00Z',1,'upi-drawer');");
+    Constraint("Duplicate open drawer", "INSERT INTO CashRegisterSessions(BusinessId,LocationId,RegisterCode,State,OpenedUtc,OpenedBy,OpeningPaise) VALUES(1,1,'MAIN','Open','2026-12-05T00:00:00Z',1,0);");
+    Constraint("Duplicate payment drawer movement", "INSERT INTO CashRegisterMovements(BusinessId,LocationId,SessionId,PaymentId,DeltaPaise,Kind,CreatedUtc,ActorUserId,RequestKey) VALUES(1,1,1,1,1000,'Payment','2026-12-05T00:00:00Z',1,'drawer-2');");
+    Check((string?)Scalar("PRAGMA integrity_check;")=="ok","Transaction schema integrity");
+    Check(Scalar("PRAGMA foreign_key_check;") is null,"Transaction schema foreign keys");
+    Console.WriteLine("ALL FOUNDATION AND TRANSACTION SCHEMA TESTS PASS");
 
     object? Scalar(string sql)
     {
