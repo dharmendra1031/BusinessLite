@@ -3,9 +3,9 @@ using System.Diagnostics;
 
 namespace BusinessLite.Core.Setup;
 
-// In-process, development-only read-only preview session. Never an operational
+// In-process, development-only preview and restricted catalogue staging session. Never an operational
 // authorization token. No stored password or persisted session.
-public sealed class OwnerPreviewSession : IDisposable
+public sealed partial class OwnerPreviewSession : IDisposable
 {
     private readonly string path;
     private readonly string installationId;

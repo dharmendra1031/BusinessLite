@@ -135,6 +135,7 @@ try
     Check(Scalar("PRAGMA foreign_key_check;") is null,"Transaction schema foreign keys");
     SetupTests.Run(folder);
     OwnerAccessTests.Run(folder);
+    StagedProductTests.Run(folder);
     Console.WriteLine("ALL FOUNDATION, TRANSACTION SCHEMA AND SETUP TESTS PASS");
 
     object? Scalar(string sql)
