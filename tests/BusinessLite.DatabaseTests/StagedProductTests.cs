@@ -59,9 +59,51 @@ internal static class StagedProductTests
         Check(Scalar("SELECT COUNT(*) FROM AuditEvents WHERE Action IN ('StageProduct','StageProductPrice');")==4,"Catalogue audit atomic");
         using var check=db.CreateCommand();check.CommandText="PRAGMA foreign_key_check;";
         Check(check.ExecuteScalar() is null,"Catalogue foreign keys");
+        BarcodeTests(folder);
         void Execute(string sql) { using var cmd=db.CreateCommand();cmd.CommandText=sql;cmd.ExecuteNonQuery(); }
         long Scalar(string sql) { using var cmd=db.CreateCommand();cmd.CommandText=sql;return Convert.ToInt64(cmd.ExecuteScalar()); }
     }
+    private static void BarcodeTests(string folder)
+    {
+        string path=Path.Combine(folder,"barcode.db");
+        const string dev="Synthetic-Developer-123",pw="Synthetic-Owner-456";
+        DeveloperSetup.Commission(path,"developer","Developer",dev);
+        long a=DeveloperSetup.StageBusiness(path,"developer",dev,"A","Retail",ShopProfile.BillingOnly,"owner","Owner",pw);
+        long b=DeveloperSetup.StageBusiness(path,"developer",dev,"B","Retail",ShopProfile.BillingOnly,"owner","",pw,true);
+        using var session=OwnerAccess.SignIn(path,"owner",pw);
+        var x=session.ListBusinesses().Single(s=>s.BusinessId==a);var y=session.ListBusinesses().Single(s=>s.BusinessId==b);
+        const string ean="4006381333931",canonical="04006381333931";
+        Check(OwnerPreviewSession.NormalizeBarcode(" "+ean+"\r\n")==canonical,"EAN13 normalization");
+        Check(OwnerPreviewSession.NormalizeBarcode("036000291452")=="00036000291452","UPC normalization");
+        Check(OwnerPreviewSession.NormalizeBarcode("96385074")=="00000096385074","EAN8 normalization");
+        Check(OwnerPreviewSession.NormalizeBarcode("00123")=="00123","Local leading zeros retained");
+        Reject<ArgumentException>(()=>OwnerPreviewSession.NormalizeBarcode("4006381333932"),"Invalid GTIN checksum");
+        Reject<ArgumentException>(()=>OwnerPreviewSession.NormalizeBarcode("A B"),"Embedded whitespace rejected");
+        long id=session.CreateStagedProduct(a,x.LocationId,x.SettingsRevision,new("Item","PCS",100,false,"ITEM",ean));
+        Check(session.SearchStagedProducts(a,x.LocationId,ean).Single().Id==id &&
+              session.SearchStagedProducts(a,x.LocationId,canonical).Single().Barcode==canonical,"Equivalent barcode exact search");
+        Reject<SqliteException>(()=>session.CreateStagedProduct(a,x.LocationId,x.SettingsRevision,new("Duplicate","BOX",100,false,null,canonical)),"Equivalent barcode duplicate rollback");
+        Reject<ArgumentException>(()=>session.CreateStagedProduct(a,x.LocationId,x.SettingsRevision,new("SKU collision","PCS",100,false,ean)),"SKU conflicts with barcode");
+        session.CreateStagedProduct(a,x.LocationId,x.SettingsRevision,new("SKU item","PCS",100,false,"036000291452"));
+        Reject<ArgumentException>(()=>session.CreateStagedProduct(a,x.LocationId,x.SettingsRevision,new("Code collision","PCS",100,false,null,"00036000291452")),"Barcode conflicts with equivalent SKU");
+        long local=session.CreateStagedProduct(a,x.LocationId,x.SettingsRevision,new("Local","PCS",null,false,null,"00123"));
+        Check(session.SearchStagedProducts(a,x.LocationId,"00123").Single().Id==local &&
+              session.SearchStagedProducts(a,x.LocationId,"123").Count==0,"Local barcode exact leading zeros");
+        long other=session.CreateStagedProduct(b,y.LocationId,y.SettingsRevision,new("Other","PCS",200,false,null,ean));
+        Check(session.SearchStagedProducts(b,y.LocationId,ean).Single().Id==other &&
+              session.SearchStagedProducts(a,x.LocationId,ean).Single().Id==id,"Barcode scoped across businesses");
+        using var db=LocalDatabase.Open(path);
+        using var cmd=db.CreateCommand();
+        cmd.CommandText="SELECT COUNT(*) FROM Products;";
+        Check(Convert.ToInt64(cmd.ExecuteScalar())==4,"Failed barcode save leaves no orphan product");
+        cmd.CommandText="SELECT COUNT(*) FROM ProductCodes WHERE ProductUnitId IS NOT NULL;";
+        Check(Convert.ToInt64(cmd.ExecuteScalar())==3,"Barcode attached to base unit");
+        cmd.CommandText="SELECT COUNT(*) FROM Products WHERE VerifiedGtin IS NOT NULL;";
+        Check(Convert.ToInt64(cmd.ExecuteScalar())==0,"Checksum is not verified global identity");
+        cmd.CommandText="PRAGMA foreign_key_check;";
+        Check(cmd.ExecuteScalar() is null,"Barcode foreign keys");
+    }
+
     private static void Check(bool ok,string name)
     {
         if(!ok) throw new Exception("FAIL "+name);

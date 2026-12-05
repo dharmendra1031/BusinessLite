@@ -135,7 +135,7 @@ internal sealed partial class SetupWindow : Window
 
     private FrameworkElement[] Reusable()=>[username,password,developerName,business,type,owner,ownerName,ownerPassword,
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,newShop,
-        licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses,ownerSwitch,productsNav,productSearch,productFind,productGrid,productAdd,productEdit,productName,productUnit,productPrice,productSku,productTrack,productSave,productCancel];
+        licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses,ownerSwitch,productsNav,productSearch,productFind,productGrid,productAdd,productEdit,productName,productUnit,productPrice,productSku,productBarcode,productTrack,productSave,productCancel];
 
     private static string ProfileLabel(ShopProfile value) => value switch
     {
@@ -762,7 +762,10 @@ internal sealed partial class SetupWindow : Window
             if(productTrack.Parent is not null) throw new Exception("Inventory OFF shows tracking");
             Click(productSave);await pendingProductAction;
             if(invalidField!=productName) throw new Exception("Product name validation missing");
-            productName.Text="Samosa";productPrice.Text="10";productSku.Text="SN-1";
+            productName.Text="Samosa";productPrice.Text="10";productSku.Text="SN-1";productBarcode.Text="4006381333932";
+            Click(productSave);await pendingProductAction;
+            if(invalidField!=productBarcode) throw new Exception("Invalid barcode not highlighted");
+            productBarcode.Text="4006381333931";
             Capture("10-product-create");
             Click(productSave);await pendingProductAction;
             if(productGrid.Items.Count!=1) throw new Exception("Product create UI failed");
@@ -778,6 +781,8 @@ internal sealed partial class SetupWindow : Window
             if(productGrid.Items.Count!=0) throw new Exception("Product search failed");
             productSearch.Text="SN-1";Click(productFind);await pendingProductAction;
             if(productGrid.Items.Count!=1) throw new Exception("Product SKU search failed");
+            productSearch.Text="04006381333931";Click(productFind);await pendingProductAction;
+            if(productGrid.Items.Count!=1) throw new Exception("Equivalent barcode UI search failed");
             productGrid.SelectedIndex=0;Click(productEdit);
             productPrice.Text="12.50";Capture("11-product-price");
             Click(productSave);await pendingProductAction;

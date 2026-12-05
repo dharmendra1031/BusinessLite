@@ -17,6 +17,7 @@ internal sealed partial class SetupForm
     private readonly ComboBox productUnit=new(){DropDownStyle=ComboBoxStyle.DropDownList};
     private readonly TextBox productPrice=new(){MaxLength=16};
     private readonly TextBox productSku=new(){MaxLength=128};
+    private readonly TextBox productBarcode=new(){MaxLength=128};
     private readonly CheckBox productTrack=new(){Text="Track inventory",AutoSize=true};
     private readonly Button productSave=new(){Text="Save product"};
     private readonly Button productCancel=new(){Text="Cancel"};
@@ -56,6 +57,7 @@ internal sealed partial class SetupForm
         productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="Unit",FillWeight=16,MinimumWidth=52});
         productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="Selling price",FillWeight=25,MinimumWidth=95});
         productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="SKU",FillWeight=24,MinimumWidth=72});
+        productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="Barcode",FillWeight=30,MinimumWidth=100});
         productGrid.ColumnHeadersHeight=34;productGrid.RowTemplate.Height=30;
         productGrid.EnableHeadersVisualStyles=false;
         productGrid.ColumnHeadersDefaultCellStyle.BackColor=Canvas;productGrid.ColumnHeadersDefaultCellStyle.ForeColor=Ink;
@@ -67,7 +69,7 @@ internal sealed partial class SetupForm
 
     private void ClearProductControls()
     {
-        productGrid.Rows.Clear();productSearch.Clear();productName.Clear();productPrice.Clear();productSku.Clear();
+        productGrid.Rows.Clear();productSearch.Clear();productName.Clear();productPrice.Clear();productSku.Clear();productBarcode.Clear();
         productUnit.SelectedIndex=-1;productTrack.Checked=false;editingProduct=null;
     }
 
@@ -77,7 +79,7 @@ internal sealed partial class SetupForm
         if(!HasProductScope()) return;
         var panel=Page("Products");
         var card=Card(preview!.BusinessName,"Catalogue staging • No live billing • Up to 100 matching items",740);
-        Field(card,"Search by product name or SKU",productSearch,680);Primary(card,productFind);
+        Field(card,"Search by name, SKU or barcode",productSearch,680);Primary(card,productFind);
         productGrid.Tag=680;productGrid.AccessibleName="Products";card.Controls.Add(productGrid);panel.Controls.Add(card);
         Actions(productAdd,productEdit);AcceptButton=productFind;PrepareKeyboard(productSearch);
         RefreshProducts();
@@ -92,7 +94,7 @@ internal sealed partial class SetupForm
             productGrid.Rows.Clear();
             foreach(var row in rows)
             {
-                int index=productGrid.Rows.Add(row.Name,row.BaseUnitCode,PriceText(row.SellingPricePaise),row.Sku??"");
+                int index=productGrid.Rows.Add(row.Name,row.BaseUnitCode,PriceText(row.SellingPricePaise),row.Sku??"",row.Barcode??"");
                 productGrid.Rows[index].Tag=row;
             }
             status.Text=rows.Count+" product(s) shown.";
@@ -113,6 +115,7 @@ internal sealed partial class SetupForm
             Field(card,"Product name *",productName,500);Field(card,"Base unit *",productUnit,500);
             productUnit.SelectedIndex=0;
             Field(card,"SKU (optional)",productSku,500);
+            Field(card,"Barcode (optional)",productBarcode,500);
         }
         Field(card,"Selling price ("+preview.Currency+", optional)",productPrice,500);
         if(row is not null) productPrice.Text=row.SellingPricePaise.HasValue?PriceText(row.SellingPricePaise):"";
@@ -127,6 +130,11 @@ internal sealed partial class SetupForm
         ClearFieldError();
         if(editingProduct is null && string.IsNullOrWhiteSpace(productName.Text)) {Invalid(productName,"Enter the product name.");return;}
         if(editingProduct is null && productUnit.SelectedItem is not StandardUnit) {Invalid(productUnit,"Select a base unit.");return;}
+        if(editingProduct is null)
+        {
+            try { OwnerPreviewSession.NormalizeBarcode(productBarcode.Text); }
+            catch(ArgumentException ex) {Invalid(productBarcode,ex.Message);return;}
+        }
         long? paise=null;string value=productPrice.Text.Trim();
         if(value.Length!=0)
         {
@@ -140,7 +148,7 @@ internal sealed partial class SetupForm
         var session=ownerSession!;
         var old=editingProduct;
         NewStagedProduct? input=old is null?new(productName.Text,((StandardUnit)productUnit.SelectedItem!).Code,paise,
-            productTrack.Parent is not null && productTrack.Checked,productSku.Text):null;
+            productTrack.Parent is not null && productTrack.Checked,productSku.Text,productBarcode.Text):null;
         string? error=null;
         bool denied=false;
         BeginAction(productSave,"Saving…",true);
@@ -153,7 +161,8 @@ internal sealed partial class SetupForm
         }
         catch(UnauthorizedAccessException) {denied=true;error="Owner access denied or expired. Sign in again.";}
         catch(Microsoft.Data.Sqlite.SqliteException ex) when(ex.SqliteErrorCode==19)
-        {error="Check the SKU for duplicates or invalid data. Your entries are retained.";}
+        {error="Check the SKU or barcode for duplicates or invalid data. Your entries are retained.";}
+        catch(ArgumentException ex) {error=ex.Message;}
         catch {error="Save could not be confirmed. Check the catalogue before retrying.";}
         finally {EndAction(productSave);}
         if(denied) {OwnerLoginPage();status.Text=error!;ShowOutcome(false,"Access denied",error!);return;}
@@ -192,7 +201,7 @@ internal sealed partial class SetupForm
         productGrid.Rows.Clear();
         foreach(var row in rows!)
         {
-            int index=productGrid.Rows.Add(row.Name,row.BaseUnitCode,PriceText(row.SellingPricePaise),row.Sku??"");
+            int index=productGrid.Rows.Add(row.Name,row.BaseUnitCode,PriceText(row.SellingPricePaise),row.Sku??"",row.Barcode??"");
             productGrid.Rows[index].Tag=row;
         }
         status.Text=rows!.Count+" product(s) shown.";

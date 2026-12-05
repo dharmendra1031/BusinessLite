@@ -149,7 +149,7 @@ internal sealed partial class SetupForm : Form
 
     private Control[] Reusable() => [username,password,developerName,business,type,owner,ownerName,ownerPassword,
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,
-        newShop,licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,workspace,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses,ownerSwitch,productsNav,productSearch,productFind,productGrid,productAdd,productEdit,productName,productUnit,productPrice,productSku,productTrack,productSave,productCancel];
+        newShop,licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,workspace,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses,ownerSwitch,productsNav,productSearch,productFind,productGrid,productAdd,productEdit,productName,productUnit,productPrice,productSku,productBarcode,productTrack,productSave,productCancel];
 
     private static string ProfileLabel(ShopProfile value) => value switch
     {
@@ -910,7 +910,10 @@ internal sealed partial class SetupForm : Form
             if(productTrack.Parent is not null) throw new Exception("Inventory OFF shows tracking");
             productSave.PerformClick();await pendingProductAction;
             if(invalidField!=productName) throw new Exception("Product name validation missing");
-            productName.Text="Samosa";productPrice.Text="10";productSku.Text="SN-1";
+            productName.Text="Samosa";productPrice.Text="10";productSku.Text="SN-1";productBarcode.Text="4006381333932";
+            productSave.PerformClick();await pendingProductAction;
+            if(invalidField!=productBarcode) throw new Exception("Invalid barcode not highlighted");
+            productBarcode.Text="4006381333931";
             CaptureScreen("10-product-create");
             productSave.PerformClick();await pendingProductAction;
             if(productGrid.Rows.Count!=1) throw new Exception("Product create UI failed");
@@ -926,6 +929,8 @@ internal sealed partial class SetupForm : Form
             if(productGrid.Rows.Count!=0) throw new Exception("Product search failed");
             productSearch.Text="SN-1";productFind.PerformClick();await pendingProductAction;
             if(productGrid.Rows.Count!=1) throw new Exception("Product SKU search failed");
+            productSearch.Text="04006381333931";productFind.PerformClick();await pendingProductAction;
+            if(productGrid.Rows.Count!=1) throw new Exception("Equivalent barcode UI search failed");
             productGrid.Rows[0].Selected=true;productEdit.PerformClick();
             productPrice.Text="12.50";CaptureScreen("11-product-price");
             productSave.PerformClick();await pendingProductAction;

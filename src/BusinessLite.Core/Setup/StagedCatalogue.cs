@@ -8,9 +8,9 @@ public sealed record StandardUnit(string Code,string Name,string Dimension,int T
     public override string ToString() => Code+" — "+Name;
 }
 public sealed record NewStagedProduct(string Name,string BaseUnitCode,long? SellingPricePaise,
-    bool TrackStock=false,string? Sku=null);
+    bool TrackStock=false,string? Sku=null,string? Barcode=null);
 public sealed record StagedProduct(long Id,string Name,string BaseUnitCode,long? SellingPricePaise,
-    bool TrackStock,string? Sku,long Revision);
+    bool TrackStock,string? Sku,long Revision,string? Barcode=null);
 
 public sealed partial class OwnerPreviewSession
 {
@@ -70,10 +70,12 @@ public sealed partial class OwnerPreviewSession
         ValidatePrice(input.SellingPricePaise);
         string? sku=string.IsNullOrWhiteSpace(input.Sku)?null:input.Sku.Trim().ToUpperInvariant();
         if(sku?.Length>128) throw new ArgumentException("SKU is too long.");
+        string? barcode=NormalizeBarcode(input.Barcode);
         return Catalogue(businessId,locationId,expectedSettingsRevision,true,(db,tx,scope)=>
         {
             if(input.TrackStock && !scope.Modules.HasFlag(ShopModules.Inventory))
                 throw new ArgumentException("Inventory is disabled for this business.");
+            CheckCodeAvailability(db,tx,businessId,sku,barcode);
             using var cmd=db.CreateCommand();cmd.Transaction=tx;
             cmd.CommandText="""
                 INSERT INTO Units(Code,Name,Dimension,TicksPerUnit)
@@ -107,6 +109,19 @@ public sealed partial class OwnerPreviewSession
                 """;
             cmd.Parameters.AddWithValue("$business",businessId);cmd.Parameters.AddWithValue("$listing",listingId);
             cmd.Parameters.AddWithValue("$unit",Convert.ToInt64(unitId));cmd.ExecuteNonQuery();
+            if(barcode is not null)
+            {
+                cmd.Parameters.Clear();
+                cmd.CommandText="""
+                    INSERT INTO ProductCodes(BusinessId,BusinessProductId,ProductUnitId,CodeKey)
+                    SELECT $business,$listing,Id,$code FROM ProductUnits
+                    WHERE BusinessId=$business AND BusinessProductId=$listing AND IsBase=1;
+                    """;
+                cmd.Parameters.AddWithValue("$business",businessId);
+                cmd.Parameters.AddWithValue("$listing",listingId);
+                cmd.Parameters.AddWithValue("$code",barcode);
+                if(cmd.ExecuteNonQuery()!=1) throw new InvalidOperationException("Base barcode could not be attached.");
+            }
             WriteCatalogueAudit(db,tx,scope,"StageProduct",listingId);
             return listingId;
         });
@@ -117,24 +132,30 @@ public sealed partial class OwnerPreviewSession
         if(limit is <1 or >200) throw new ArgumentOutOfRangeException(nameof(limit));
         string key=(search??"").Trim().ToUpperInvariant();
         if(key.Length>300) throw new ArgumentException("Search is too long.");
+        string? exactCode=TryCanonicalGtin(key)??key;
         string prefix=key.Replace("!","!!").Replace("%","!%").Replace("_","!_")+"%";
         return Catalogue<IReadOnlyList<StagedProduct>>(businessId,locationId,null,false,(db,tx,scope)=>
         {
             using var cmd=db.CreateCommand();cmd.Transaction=tx;
             cmd.CommandText="""
-                SELECT bp.Id,bp.DisplayName,u.Code,bp.SellingPricePaise,bp.TrackStock,bp.SkuKey,bp.Revision
+                SELECT bp.Id,bp.DisplayName,u.Code,bp.SellingPricePaise,bp.TrackStock,bp.SkuKey,bp.Revision,
+                    (SELECT pc.CodeKey FROM ProductCodes pc WHERE pc.BusinessId=bp.BusinessId AND pc.BusinessProductId=bp.Id ORDER BY pc.Id LIMIT 1)
                 FROM BusinessProducts bp JOIN Products p ON p.Id=bp.ProductId
                 JOIN Units u ON u.Id=p.BaseUnitId
                 WHERE bp.BusinessId=$b AND bp.Active=1 AND p.Active=1 AND u.Active=1
-                    AND ($key='' OR bp.SkuKey=$key OR bp.SearchKey LIKE $prefix ESCAPE '!')
-                ORDER BY bp.SearchKey,bp.Id LIMIT $limit;
+                    AND ($key='' OR bp.SkuKey=$key OR EXISTS(
+                        SELECT 1 FROM ProductCodes pc WHERE pc.BusinessId=bp.BusinessId AND pc.BusinessProductId=bp.Id AND pc.CodeKey=$code)
+                        OR bp.SearchKey LIKE $prefix ESCAPE '!')
+                ORDER BY CASE WHEN bp.SkuKey=$key OR EXISTS(
+                    SELECT 1 FROM ProductCodes pc WHERE pc.BusinessId=bp.BusinessId AND pc.BusinessProductId=bp.Id AND pc.CodeKey=$code)
+                    THEN 0 ELSE 1 END,bp.SearchKey,bp.Id LIMIT $limit;
                 """;
             cmd.Parameters.AddWithValue("$b",scope.BusinessId);cmd.Parameters.AddWithValue("$key",key);
-            cmd.Parameters.AddWithValue("$prefix",prefix);cmd.Parameters.AddWithValue("$limit",limit);
+            cmd.Parameters.AddWithValue("$code",exactCode);cmd.Parameters.AddWithValue("$prefix",prefix);cmd.Parameters.AddWithValue("$limit",limit);
             var result=new List<StagedProduct>();
             using var row=cmd.ExecuteReader();
             while(row.Read()) result.Add(new StagedProduct(row.GetInt64(0),row.GetString(1),row.GetString(2),
-                row.IsDBNull(3)?null:row.GetInt64(3),row.GetInt64(4)==1,row.IsDBNull(5)?null:row.GetString(5),row.GetInt64(6)));
+                row.IsDBNull(3)?null:row.GetInt64(3),row.GetInt64(4)==1,row.IsDBNull(5)?null:row.GetString(5),row.GetInt64(6),row.IsDBNull(7)?null:row.GetString(7)));
             return result.AsReadOnly();
         });
     }
