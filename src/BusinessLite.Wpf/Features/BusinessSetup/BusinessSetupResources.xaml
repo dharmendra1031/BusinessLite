@@ -1,14 +1,38 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <TextBox x:Key="BusinessName" x:Shared="False" MaxLength="200" Text="{Binding BusinessName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-    <TextBox x:Key="BusinessType" x:Shared="False" MaxLength="100" Text="{Binding BusinessType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-    <TextBox x:Key="OwnerUsername" x:Shared="False" MaxLength="128" Text="{Binding OwnerUsername, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-    <TextBox x:Key="OwnerName" x:Shared="False" MaxLength="200" Text="{Binding OwnerName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+    <TextBox
+        x:Key="BusinessName"
+        x:Shared="False"
+        MaxLength="200"
+        Text="{Binding BusinessName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+    <TextBox
+        x:Key="BusinessType"
+        x:Shared="False"
+        MaxLength="100"
+        Text="{Binding BusinessType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+    <TextBox
+        x:Key="OwnerUsername"
+        x:Shared="False"
+        MaxLength="128"
+        Text="{Binding OwnerUsername, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+    <TextBox
+        x:Key="OwnerName"
+        x:Shared="False"
+        MaxLength="200"
+        Text="{Binding OwnerName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
     <PasswordBox x:Key="OwnerPassword" x:Shared="False" MaxLength="256" />
-    <ComboBox x:Key="Profile" x:Shared="False" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+    <ComboBox
+        x:Key="Profile"
+        x:Shared="False"
+        ItemsSource="{Binding Profiles}"
+        SelectedItem="{Binding SelectedProfile, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
     <TextBlock x:Key="Modules" x:Shared="False" TextWrapping="Wrap" Text="{Binding ModuleDescription}" />
     <Button x:Key="Save" x:Shared="False" Content="Save staged business" />
-    <CheckBox x:Key="ExistingOwner" x:Shared="False" Content="Use existing owner" IsChecked="{Binding ExistingOwner, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+    <CheckBox
+        x:Key="ExistingOwner"
+        x:Shared="False"
+        Content="Use existing owner"
+        IsChecked="{Binding ExistingOwner, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
     <Button x:Key="ListShops" x:Shared="False" Content="Existing businesses / modules" />
     <ComboBox x:Key="Shops" x:Shared="False" />
     <StackPanel x:Key="Switches" x:Shared="False" />

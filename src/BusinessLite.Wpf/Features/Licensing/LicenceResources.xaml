@@ -2,7 +2,13 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Button x:Key="LicencePage" x:Shared="False" Content="Software licence" />
     <TextBox x:Key="ComputerId" x:Shared="False" IsReadOnly="True" />
-    <TextBox x:Key="LicenceKey" x:Shared="False" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxLength="65536" />
+    <TextBox
+        x:Key="LicenceKey"
+        x:Shared="False"
+        AcceptsReturn="True"
+        TextWrapping="Wrap"
+        VerticalScrollBarVisibility="Auto"
+        MaxLength="65536" />
     <TextBlock x:Key="LicenceStatus" x:Shared="False" TextWrapping="Wrap" />
     <Button x:Key="ActivateLicence" x:Shared="False" Content="Activate licence" />
     <Button x:Key="RefreshLicence" x:Shared="False" Content="Refresh status" />

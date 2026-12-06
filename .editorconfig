@@ -19,9 +19,13 @@ dotnet_style_qualification_for_field = false:suggestion
 dotnet_style_qualification_for_property = false:suggestion
 dotnet_style_qualification_for_method = false:suggestion
 
-[*.{csproj,xaml,yml,yaml}]
+[*.{csproj,yml,yaml}]
 indent_style = space
 indent_size = 2
+
+[*.xaml]
+indent_style = space
+indent_size = 4
 
 # Correctness rules for first-party application source. Compiler warnings remain errors in CI.
 [src/**/*.cs]
