@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="BusinessLite.DatabaseTests" />
+    <InternalsVisibleTo Include="BusinessLite.Wpf" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <EmbeddedResource Include="Database/SchemaV1.sql" LogicalName="BusinessLite.SchemaV1.sql" />
     <EmbeddedResource Include="Database/SchemaV2.sql" LogicalName="BusinessLite.SchemaV2.sql" />

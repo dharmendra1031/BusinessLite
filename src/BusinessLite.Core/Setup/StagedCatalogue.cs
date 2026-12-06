@@ -47,7 +47,12 @@ public sealed partial class OwnerPreviewSession
             }
             var scope = rows[0];
             if (scope.InstallationSetupComplete || scope.BusinessSetupComplete)
-                throw new InvalidOperationException("Staging is unavailable for completed setup.");
+            {
+                if (write)
+                    throw new InvalidOperationException("Staging changes are unavailable for completed setup.");
+                if (!scope.InstallationSetupComplete || !scope.BusinessSetupComplete || !licenceValid())
+                    throw new UnauthorizedAccessException("Completed business requires a valid licence.");
+            }
             if (expectedSettingsRevision.HasValue && scope.SettingsRevision != expectedSettingsRevision.Value)
                 throw new InvalidOperationException("Business settings changed; reload the workspace.");
             if (write && ProductRepository.HasPostedTransactions(db, tx, scope.BusinessId))

@@ -18,7 +18,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private readonly ProductFeature productFeature;
     private readonly bool uiTest;
     private readonly Button databaseStudio = new() { Content = "SQLite Management Studio" };
-    private readonly Button posPreview = new() { Content = "Start billing (preview)" };
+    private readonly Button posPreview = new() { Content = "Start billing" };
     private readonly Button partiesNav = new() { Content = "Party master" };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private SetupPage currentPage;

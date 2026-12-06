@@ -14,13 +14,15 @@ public sealed partial class OwnerPreviewSession : IDisposable
     private readonly long ownerId;
     private readonly long securityRevision;
     private readonly object gate = new();
+    private readonly Func<bool> licenceValid;
 
     private long lastAccess = Stopwatch.GetTimestamp();
     private bool closed;
 
-    internal OwnerPreviewSession(string path, OwnerBusinessPreview identity)
+    internal OwnerPreviewSession(string path, OwnerBusinessPreview identity, Func<bool>? licenceValid = null)
     {
         this.path = path;
+        this.licenceValid = licenceValid ?? (() => false);
         installationId = identity.InstallationId;
         ownerId = identity.OwnerId;
         securityRevision = identity.SecurityRevision;

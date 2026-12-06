@@ -15,6 +15,7 @@ internal sealed partial class PosPreviewWindow : Window
     private PosPreviewProduct? selected;
     private bool busy;
     private bool binding;
+    private bool Operational => scope.InstallationSetupComplete && scope.BusinessSetupComplete;
     internal bool AccessDenied { get; private set; }
 
     internal PosPreviewWindow(DevelopmentWorkspace workspace, OwnerBusinessPreview scope)
@@ -23,7 +24,19 @@ internal sealed partial class PosPreviewWindow : Window
         this.scope = scope;
         InitializeComponent();
         identity.Text = scope.BusinessName + "  /  " + scope.LocationName + "  •  " + scope.Currency;
-        Loaded += async (_, _) => { RefreshCart(); await SearchAsync(); search.Focus(); };
+        if (Operational)
+        {
+            Title = "BusinessLite — POS billing";
+            billingMode.Text = "Licensed checkout • Cash / UPI • Invoice saved atomically";
+            paymentButton.Content = "Save invoice (F8)";
+        }
+        Loaded += async (_, _) =>
+        {
+            RefreshCart();
+            if (Operational) await ResolveOnOpenAsync();
+            if (!AccessDenied) await SearchAsync();
+            search.Focus();
+        };
         cash.TextChanged += (_, _) => settlement.Text = "";
         upi.TextChanged += (_, _) => { upiConfirmed.IsChecked = false; settlement.Text = ""; };
         tender.TextChanged += (_, _) => settlement.Text = "";
@@ -33,7 +46,7 @@ internal sealed partial class PosPreviewWindow : Window
         {
             if (busy) { e.Cancel = true; return; }
             if (!AccessDenied && cart.Lines.Count > 0 && MessageBox.Show(this,
-                "Discard this unposted preview cart?", "Exit billing", MessageBoxButton.YesNo,
+                "Discard the current cart? A pending checkout, if any, remains recoverable.", "Exit billing", MessageBoxButton.YesNo,
                 MessageBoxImage.Question) != MessageBoxResult.Yes) e.Cancel = true;
         };
     }
@@ -142,7 +155,7 @@ internal sealed partial class PosPreviewWindow : Window
         upi.Text = "0.00";
         upiConfirmed.IsChecked = false;
         settlement.Text = "";
-        status.Text = "Preview only • " + cart.Lines.Count + " cart lines.";
+        status.Text = (Operational ? "Billing • " : "Preview only • ") + cart.Lines.Count + " cart lines.";
     }
 
     private static string Money(long amount) => (amount / 100m).ToString("0.00", CultureInfo.InvariantCulture);
@@ -156,6 +169,16 @@ internal sealed partial class PosPreviewWindow : Window
         cash.IsEnabled = upi.IsEnabled = tender.IsEnabled = upiConfirmed.IsEnabled = false;
         try
         {
+            if (Operational)
+            {
+                var pending = await workspace.ResolveSaleAsync(scope);
+                if (!Accepted(pending)) return;
+                if (pending.Value is { } prior)
+                {
+                    await ConfirmOutcomeAsync(prior);
+                    return;
+                }
+            }
             long max = QuantityConversion.MaximumLinePaise;
             long cashAmount = ParseScaled(cash.Text, 100, max);
             long upiAmount = ParseScaled(upi.Text, 100, max);
@@ -169,7 +192,19 @@ internal sealed partial class PosPreviewWindow : Window
                 settlement.Text = result.Message ?? "Checkout could not be verified.";
                 return;
             }
-            settlement.Text = "Verified preview • Change " + scope.Currency + " " + Money(quote.ChangePaise) + " • Not posted";
+            if (!Operational)
+            {
+                settlement.Text = "Verified preview • Change " + scope.Currency + " " + Money(quote.ChangePaise) + " • Not posted";
+                return;
+            }
+            if (MessageBox.Show(this, "Save invoice for " + scope.Currency + " " + Money(cart.TotalPaise) +
+                "? Change: " + Money(quote.ChangePaise), "Confirm payment", MessageBoxButton.YesNo,
+                MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            var posted = await workspace.PostSaleAsync(scope, cart.Lines, cart.TotalPaise, cashAmount,
+                upiAmount, received, confirmed);
+            if (Accepted(posted) && posted.Value is { } outcome)
+                await ConfirmOutcomeAsync(outcome);
+            else settlement.Text = posted.Message ?? "Checkout not confirmed. Press F8 to resolve.";
         }
         catch (ArgumentException ex) { settlement.Text = ex.Message; }
         finally
@@ -177,6 +212,33 @@ internal sealed partial class PosPreviewWindow : Window
             cash.IsEnabled = upi.IsEnabled = tender.IsEnabled = upiConfirmed.IsEnabled = true;
             busy = false;
             if (AccessDenied) Close();
+        }
+    }
+
+    private async Task ResolveOnOpenAsync()
+    {
+        if (!Ready) return;
+        busy = true;
+        try
+        {
+            var result = await workspace.ResolveSaleAsync(scope);
+            if (Accepted(result) && result.Value is { } pending)
+                await ConfirmOutcomeAsync(pending);
+        }
+        finally { busy = false; if (AccessDenied) Close(); }
+    }
+
+    private async Task ConfirmOutcomeAsync(PendingSale pending)
+    {
+        string text = pending.Receipt is { } receipt
+            ? $"Invoice {receipt.Series}-{receipt.Number} saved: {scope.Currency} {Money(receipt.TotalPaise)}."
+            : "No invoice was committed for the pending request. Review the cart before starting another sale.";
+        MessageBox.Show(this, text, "Checkout result", MessageBoxButton.OK, MessageBoxImage.Information);
+        var acknowledged = await workspace.AcknowledgeSaleAsync(scope, pending);
+        if (Accepted(acknowledged))
+        {
+            if (pending.Receipt is not null) { cart.Clear(); RefreshCart(); }
+            settlement.Text = text;
         }
     }
 

@@ -10,9 +10,14 @@ public sealed class DevelopmentWorkspace : IDisposable
 {
     private bool disposed;
 
-    public DevelopmentWorkspace(string databasePath)
+    private readonly Func<bool> licenceValid;
+
+    public DevelopmentWorkspace(string databasePath) : this(databasePath, () => false) { }
+
+    internal DevelopmentWorkspace(string databasePath, Func<bool> licenceValid)
     {
         DatabasePath = Path.GetFullPath(databasePath);
+        this.licenceValid = licenceValid;
     }
 
     public string DatabasePath { get; }
@@ -150,6 +155,61 @@ public sealed class DevelopmentWorkspace : IDisposable
         }
     }
 
+    internal Task<ProductOperationResult<PendingSale?>> ResolveSaleAsync(OwnerBusinessPreview expected)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope) || scope != expected)
+            return Task.FromResult(new ProductOperationResult<PendingSale?>(null, ProductOperationError.AccessDenied,
+                "Business selection changed."));
+        return Task.Run(() => CheckoutOperation<PendingSale?>(() => session.ResolvePendingSale(scope), null));
+    }
+
+    internal Task<ProductOperationResult<PendingSale?>> PostSaleAsync(OwnerBusinessPreview expected,
+        IReadOnlyList<PosPreviewLine> lines, long total, long cash, long upi, long tender, bool confirmed)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope) || scope != expected)
+            return Task.FromResult(new ProductOperationResult<PendingSale?>(null, ProductOperationError.AccessDenied,
+                "Business selection changed."));
+        var snapshot = lines.ToArray();
+        return Task.Run(() => CheckoutOperation<PendingSale?>(() =>
+            session.PostOperationalSale(scope, snapshot, total, cash, upi, tender, confirmed), null));
+    }
+
+    internal Task<ProductOperationResult<bool>> AcknowledgeSaleAsync(OwnerBusinessPreview expected, PendingSale pending)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope) || scope != expected)
+            return Task.FromResult(new ProductOperationResult<bool>(false, ProductOperationError.AccessDenied,
+                "Business selection changed."));
+        return Task.Run(() => CheckoutOperation(() =>
+        {
+            session.AcknowledgePendingSale(scope, pending);
+            return true;
+        }, false));
+    }
+
+    private static ProductOperationResult<T> CheckoutOperation<T>(Func<T> action, T fallback)
+    {
+        try { return new(action(), ProductOperationError.None, null); }
+        catch (UnauthorizedAccessException ex)
+        {
+            return new(fallback, ProductOperationError.AccessDenied, ex.Message);
+        }
+        catch (ArgumentException ex)
+        {
+            return new(fallback, ProductOperationError.InvalidInput, ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return new(fallback, ProductOperationError.Unavailable, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(
+                BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave, ex);
+            return new(fallback, ProductOperationError.Unavailable,
+                "Checkout outcome not confirmed. Resolve the pending checkout before another sale.");
+        }
+    }
+
     public Task<ProductOperationResult<PosSettlement?>> ValidatePosPreviewCheckoutAsync(
         IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender, bool upiConfirmed)
     {
@@ -245,7 +305,7 @@ public sealed class DevelopmentWorkspace : IDisposable
         ObjectDisposedException.ThrowIf(disposed, this);
         if (!OwnerMode || DeveloperSignedIn || OwnerSession is not null)
             throw new UnauthorizedAccessException("Owner sign-in is not available.");
-        OwnerSession = OwnerAccess.SignIn(DatabasePath, username, password);
+        OwnerSession = OwnerAccess.SignIn(DatabasePath, username, password, licenceValid);
     }
 
     public IReadOnlyList<OwnerBusinessPreview> ListOwnerBusinesses()

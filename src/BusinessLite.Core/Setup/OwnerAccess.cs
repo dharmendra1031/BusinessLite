@@ -49,10 +49,14 @@ public static class OwnerAccess
     }
 
     public static OwnerPreviewSession SignIn(string path, string username, string password)
+        => SignIn(path, username, password, () => false);
+
+    // Trusted native host only. Public preview entry point cannot enable live posting.
+    internal static OwnerPreviewSession SignIn(string path, string username, string password, Func<bool> licenceValid)
     {
         path = Path.GetFullPath(path);
         var rows = Read(path, username, password, null, null);
-        return new OwnerPreviewSession(path, rows[0]);
+        return new OwnerPreviewSession(path, rows[0], licenceValid);
     }
 
     internal static IReadOnlyList<OwnerBusinessPreview> ReadScopes(

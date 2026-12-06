@@ -27,8 +27,8 @@ internal static class Program
         try
         {
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-            using var workspace = new DevelopmentWorkspace(Path.Combine(folder, "Development.db"));
             var licence = new OfflineLicense(Path.Combine(folder, "licence.state"));
+            using var workspace = new DevelopmentWorkspace(Path.Combine(folder, "Development.db"), () => licence.Check().IsValid);
             var window = new SetupWindow(workspace, licence, test);
             app.Run(window);
             return window.ExitCode;

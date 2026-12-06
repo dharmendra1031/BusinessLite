@@ -52,7 +52,7 @@ internal static class StagedProductTests
         Execute($"UPDATE Businesses SET SetupComplete=1 WHERE Id={b};");
         Reject<InvalidOperationException>(() => session.CreateStagedProduct(b, y.LocationId, y.SettingsRevision, new("Live", "PCS", 100)), "Completed business staging denied");
         Execute("UPDATE InstallationSettings SET SetupComplete=1;");
-        Reject<InvalidOperationException>(() => session.SearchStagedProducts(a, x.LocationId), "Completed installation staging denied");
+        Reject<UnauthorizedAccessException>(() => session.SearchStagedProducts(a, x.LocationId), "Completed installation staging denied");
         Execute("UPDATE InstallationSettings SET SetupComplete=0;");
         Execute($"UPDATE BusinessUsers SET Active=0 WHERE BusinessId={a};");
         Reject<UnauthorizedAccessException>(() => session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision + 1, new("Revoked", "PCS", 100)), "Revoked owner cannot stage product");
@@ -68,6 +68,7 @@ internal static class StagedProductTests
         UnitBarcodeTests(folder);
         UnitPriceTests(folder);
         BillingOnlyPostingTests(folder);
+        LicensedCheckoutTests(folder);
         InventorySaleTests(folder);
         IndependentModuleTests(folder);
         IncomingStockTests(folder);
@@ -624,6 +625,79 @@ internal static class StagedProductTests
             new SaleStockBalance(1, 1, 1, 34, 0).AllocateCost(1) == 34, "Last unit consumes exact residual value");
         cmd.CommandText = "PRAGMA foreign_key_check;";
         Check(cmd.ExecuteScalar() is null, "Tracked sale foreign keys");
+    }
+
+    private static void LicensedCheckoutTests(string folder)
+    {
+        string path = Path.Combine(folder, "licensed-checkout.db");
+        const string dev = "Synthetic-Developer-123", pw = "Synthetic-Owner-456";
+        DeveloperSetup.Commission(path, "developer", "Developer", dev);
+        long a = DeveloperSetup.StageBusiness(path, "developer", dev, "Counter", "Retail",
+            ShopProfile.BillingOnly, "owner", "Owner", pw);
+        long b = DeveloperSetup.StageBusiness(path, "developer", dev, "Other", "Retail",
+            ShopProfile.BillingOnly, "other", "Other", pw);
+        bool valid = true; // Internal test double only; the WPF host uses real signed licence verification.
+        using var session = OwnerAccess.SignIn(path, "owner", pw, () => valid);
+        var staged = session.ListBusinesses().Single();
+        long item = session.CreateStagedProduct(a, staged.LocationId, staged.SettingsRevision, new("Tea", "CUP", 1000));
+        var product = session.ReadPosPreviewProduct(a, staged.LocationId, item);
+        var cart = new PosPreviewCart();
+        cart.Add(product.Select(product.Units.Single().Id), 2);
+        Reject<InvalidOperationException>(() => session.PostOperationalSale(staged, cart.Lines,
+            2000, 2000, 0, 2000, false), "Staging cannot post");
+        using var db = LocalDatabase.Open(path);
+        using var cmd = db.CreateCommand();
+        void Execute(string sql) { cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
+        long Count(string sql) { cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
+        Execute("UPDATE InstallationSettings SET SetupComplete=1; UPDATE Businesses SET SetupComplete=1;");
+        var scope = session.ListBusinesses().Single();
+        using var previewOnly = OwnerAccess.SignIn(path, "owner", pw);
+        Reject<UnauthorizedAccessException>(() => previewOnly.PostOperationalSale(scope, cart.Lines,
+            2000, 2000, 0, 2000, false), "Public preview has no posting authority");
+        valid = false;
+        Reject<UnauthorizedAccessException>(() => session.PostOperationalSale(scope, cart.Lines,
+            2000, 2000, 0, 2000, false), "Invalid licence prevents posting");
+        Check(Count("SELECT COUNT(*) FROM Documents;") == 0, "Denied checkout writes no invoice");
+        valid = true;
+        Check(session.SearchStagedProducts(a, scope.LocationId).Count == 1, "Licensed operational catalogue read");
+        Reject<InvalidOperationException>(() => session.CreateStagedProduct(a, scope.LocationId, scope.SettingsRevision,
+            new("Late staging", "PCS", 100)), "Staging writes not enabled for completed setup");
+        using var other = OwnerAccess.SignIn(path, "other", pw, () => true);
+        Reject<UnauthorizedAccessException>(() => other.ResolvePendingSale(scope), "Other owner cannot recover checkout");
+        Execute("""
+            CREATE TRIGGER TestCheckoutFailure BEFORE INSERT ON AuditEvents
+            WHEN NEW.Action='PostSale' BEGIN SELECT RAISE(ABORT,'Synthetic checkout failure'); END;
+            """);
+        Reject<SqliteException>(() => session.PostOperationalSale(scope, cart.Lines, 2000, 2000, 0, 2000, false),
+            "Late failure retains pending request");
+        var failed = session.ResolvePendingSale(scope) ?? throw new InvalidOperationException("Missing pending marker");
+        Check(failed.Receipt is null && Count("SELECT COUNT(*) FROM Documents;") == 0,
+            "Failed checkout resolves to no committed invoice");
+        Check(session.PostOperationalSale(scope, cart.Lines, 2000, 2000, 0, 2000, false) == failed,
+            "Unacknowledged outcome blocks new posting");
+        session.AcknowledgePendingSale(scope, failed);
+        Execute("DROP TRIGGER TestCheckoutFailure;");
+        var saved = session.PostOperationalSale(scope, cart.Lines, 2000, 2000, 0, 2000, false);
+        Check(saved.Receipt is { Number: 1, TotalPaise: 2000 }, "Actual invoice posted");
+        using var restarted = OwnerAccess.SignIn(path, "owner", pw, () => valid);
+        var refreshed = restarted.ListBusinesses().Single();
+        Check(restarted.ResolvePendingSale(refreshed) == saved, "Restart recovers committed invoice by durable key");
+        Check(restarted.PostOperationalSale(refreshed, cart.Lines, 2000, 2000, 0, 2000, false) == saved &&
+            Count("SELECT COUNT(*) FROM Documents;") == 1 && Count("SELECT COUNT(*) FROM Payments;") == 1,
+            "Pending success never produces duplicate invoice or payment");
+        restarted.AcknowledgePendingSale(refreshed, saved);
+        Check(restarted.ResolvePendingSale(refreshed) is null, "Acknowledged request cleared");
+        var second = restarted.PostOperationalSale(refreshed, cart.Lines, 2000, 0, 2000, 0, true);
+        Check(second.Receipt is { Number: 2 } && Count("SELECT COUNT(*) FROM Documents;") == 2,
+            "Next explicit sale posts independently");
+        valid = false;
+        Reject<UnauthorizedAccessException>(() => restarted.AcknowledgePendingSale(refreshed, second),
+            "Expired licence cannot silently clear pending outcome");
+        valid = true;
+        restarted.AcknowledgePendingSale(refreshed, second);
+        Execute($"UPDATE BusinessUsers SET Active=0 WHERE BusinessId={a};");
+        Reject<UnauthorizedAccessException>(() => restarted.ResolvePendingSale(refreshed), "Revoked owner cannot recover or post");
+        Check(b != a, "Independent business fixture");
     }
 
     private static void BillingOnlyPostingTests(string folder)

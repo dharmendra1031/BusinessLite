@@ -21,7 +21,7 @@
                 <Button DockPanel.Dock="Right" Content="Exit (Esc)" Click="ExitClick" />
                 <StackPanel>
                     <TextBlock x:Name="identity" Foreground="White" FontSize="20" FontWeight="SemiBold" />
-                    <TextBlock Text="Development preview • no invoice, payment or stock posting" Foreground="#D4E3F6" />
+                    <TextBlock x:Name="billingMode" Text="Development preview • no invoice, payment or stock posting" Foreground="#D4E3F6" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -85,7 +85,7 @@
                         <CheckBox x:Name="upiConfirmed" Content="UPI received and confirmed by operator" Margin="0,6,0,2" />
                         <WrapPanel>
                             <Button Content="Full cash" Click="FullCash" /><Button Content="Full UPI" Click="FullUpi" />
-                            <Button Content="Preview payment (F8)" Click="PaymentClick" Background="#19488F" Foreground="White" />
+                            <Button x:Name="paymentButton" Content="Preview payment (F8)" Click="PaymentClick" Background="#19488F" Foreground="White" />
                         </WrapPanel>
                         <TextBlock x:Name="settlement" TextWrapping="Wrap" Foreground="#19488F" FontWeight="SemiBold" />
                     </StackPanel>
