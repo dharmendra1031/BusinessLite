@@ -8,6 +8,8 @@ internal interface ISetupPageHost
 {
     StackPanel OpenPage(SetupPage page);
     void ShowActions(Button first, Button second, Button defaultButton, Control focus);
+    void ShowSingleAction(Button button, Control focus);
+    void CompleteInlinePage(Button? defaultButton, Control focus);
     void FocusField(Control control);
     void RefreshLayout();
     void ClearValidation();
