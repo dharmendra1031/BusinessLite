@@ -6,21 +6,10 @@ using BusinessLite.Core.Setup;
 
 namespace BusinessLite.Wpf;
 
-// The host owns window chrome, page lifetime, footer actions and validation focus.
-internal interface IProductPageHost
-{
-    StackPanel OpenPage(SetupPage page);
-    void ShowActions(Button first, Button second, Button defaultButton, Control focus);
-    void FocusField(Control control);
-    void ClearValidation();
-    void ShowValidation(Control control, string message);
-    void ReturnToOwnerLogin();
-}
-
 // The feature owns catalogue views, commands and the shared product workflow.
 internal sealed class ProductFeature
 {
-    private readonly IProductPageHost host;
+    private readonly ISetupPageHost host;
     private readonly DevelopmentWorkspace workspace;
     private readonly ActionFeedback feedback;
     private readonly TextBlock status;
@@ -31,7 +20,7 @@ internal sealed class ProductFeature
     internal ProductListView List { get; }
     internal ProductEditorView Editor { get; }
 
-    internal ProductFeature(IProductPageHost host, DevelopmentWorkspace workspace,
+    internal ProductFeature(ISetupPageHost host, DevelopmentWorkspace workspace,
         ActionFeedback feedback, TextBlock status, bool test)
     {
         this.host = host;

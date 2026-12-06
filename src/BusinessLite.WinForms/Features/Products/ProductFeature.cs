@@ -4,23 +4,10 @@ using BusinessLite.Core.Setup;
 
 namespace BusinessLite.WinForms;
 
-// The host owns window chrome, page lifetime, footer actions and validation focus.
-internal interface IProductPageHost
-{
-    FlowLayoutPanel OpenPage(SetupPage page);
-    int ContentWidth { get; }
-    int Dpi { get; }
-    void ShowActions(Button first, Button second, Button defaultButton, Control focus);
-    void FocusField(Control control);
-    void ClearValidation();
-    void ShowValidation(Control control, string message);
-    void ReturnToOwnerLogin();
-}
-
 // The feature owns catalogue views, commands and the shared product workflow.
 internal sealed class ProductFeature
 {
-    private readonly IProductPageHost host;
+    private readonly ISetupPageHost host;
     private readonly DevelopmentWorkspace workspace;
     private readonly ActionFeedback feedback;
     private readonly Label status;
@@ -32,7 +19,7 @@ internal sealed class ProductFeature
     internal ProductEditorView Editor { get; }
     internal Task PendingAction { get; private set; } = Task.CompletedTask;
 
-    internal ProductFeature(IProductPageHost host, DevelopmentWorkspace workspace,
+    internal ProductFeature(ISetupPageHost host, DevelopmentWorkspace workspace,
         ActionFeedback feedback, Label status, bool test)
     {
         this.host = host;

@@ -5,11 +5,11 @@ using BusinessLite.Licensing;
 
 namespace BusinessLite.WinForms;
 
-internal sealed partial class SetupForm : Form, IProductPageHost
+internal sealed partial class SetupForm : Form, ISetupPageHost
 {
     private readonly LoginView loginView = new();
     private readonly BusinessSetupView businessSetupView = new();
-    private readonly LicenceView licenceView = new();
+    private readonly LicenceFeature licenceFeature;
     private readonly DevelopmentWorkspace workspaceState;
     private readonly ActionFeedback feedback;
     private readonly ProductFeature productFeature;
@@ -56,13 +56,12 @@ internal sealed partial class SetupForm : Form, IProductPageHost
     private CheckedListBox switches => businessSetupView.Switches;
     private Button saveModules => businessSetupView.SaveModules;
     private Button newShop => businessSetupView.NewShop;
-    private readonly OfflineLicense licence;
-    private Button licencePage => licenceView.LicencePage;
-    private TextBox computerId => licenceView.ComputerId;
-    private TextBox licenceKey => licenceView.LicenceKey;
-    private Label licenceStatus => licenceView.LicenceStatus;
-    private Button activateLicence => licenceView.ActivateLicence;
-    private Button refreshLicence => licenceView.RefreshLicence;
+    private Button licencePage => licenceFeature.View.LicencePage;
+    private TextBox computerId => licenceFeature.View.ComputerId;
+    private TextBox licenceKey => licenceFeature.View.LicenceKey;
+    private Label licenceStatus => licenceFeature.View.LicenceStatus;
+    private Button activateLicence => licenceFeature.View.ActivateLicence;
+    private Button refreshLicence => licenceFeature.View.RefreshLicence;
     private Button ownerEntry => loginView.OwnerEntry;
     private Button ownerLogin => loginView.OwnerLogin;
     private readonly Button ownerSelect = new() { Text = "Open business preview" };
@@ -80,7 +79,6 @@ internal sealed partial class SetupForm : Form, IProductPageHost
     internal SetupForm(DevelopmentWorkspace workspaceState, OfflineLicense licence, bool test)
     {
         this.workspaceState = workspaceState;
-        this.licence = licence;
         this.test = test;
         Text = "BusinessLite | WinForms | Developer setup (development only)";
         StartPosition = FormStartPosition.CenterScreen;
@@ -99,6 +97,7 @@ internal sealed partial class SetupForm : Form, IProductPageHost
         footer.Visible = false;
         shell.Controls.Add(navigation, 0, 0); shell.Controls.Add(contentHost, 1, 0); feedback = new ActionFeedback(this, shell, status, contentHost, footer, test);
         productFeature = new ProductFeature(this, workspaceState, feedback, status, test);
+        licenceFeature = new LicenceFeature(this, workspaceState, licence, password, ownerPassword, status);
         ApplyStyle();
         profile.FormattingEnabled = true;
         profile.Format += (_, e) => { if (e.ListItem is ShopProfile selected) e.Value = SetupNavigation.ProfileLabel(selected); };
@@ -114,9 +113,6 @@ internal sealed partial class SetupForm : Form, IProductPageHost
         saveModules.Click += (_, _) => SaveBusinessModules();
         shops.SelectedIndexChanged += (_, _) => LoadModules();
         existingOwner.CheckedChanged += (_, _) => ownerName.Enabled = !existingOwner.Checked;
-        licencePage.Click += (_, _) => ShowLicencePage();
-        activateLicence.Click += (_, _) => LicenceAction(true);
-        refreshLicence.Click += (_, _) => LicenceAction(false);
         body.SizeChanged += (_, _) => FitPage();
         status.TextChanged += (_, _) => { if (footer.Visible && status.Parent == footer) FitPage(); };
         ownerEntry.Click += (_, _) => OwnerLoginPage();
@@ -271,21 +267,22 @@ internal sealed partial class SetupForm : Form, IProductPageHost
         signedIn || preview is not null, DeviceDpi, ref fitting);
 
     private Control? invalidField;
-    FlowLayoutPanel IProductPageHost.OpenPage(SetupPage page) => Page(page);
-    int IProductPageHost.ContentWidth => body.ClientSize.Width;
-    int IProductPageHost.Dpi => DeviceDpi;
+    FlowLayoutPanel ISetupPageHost.OpenPage(SetupPage page) => Page(page);
+    int ISetupPageHost.ContentWidth => body.ClientSize.Width;
+    int ISetupPageHost.Dpi => DeviceDpi;
 
-    void IProductPageHost.ShowActions(Button first, Button second, Button defaultButton, Control focus)
+    void ISetupPageHost.ShowActions(Button first, Button second, Button defaultButton, Control focus)
     {
         Actions(first, second);
         AcceptButton = defaultButton;
         PrepareKeyboard(focus);
     }
 
-    void IProductPageHost.FocusField(Control control) => PrepareKeyboard(control);
-    void IProductPageHost.ClearValidation() => ClearFieldError();
-    void IProductPageHost.ShowValidation(Control control, string message) => Invalid(control, message);
-    void IProductPageHost.ReturnToOwnerLogin() => OwnerLoginPage();
+    void ISetupPageHost.FocusField(Control control) => PrepareKeyboard(control);
+    void ISetupPageHost.RefreshLayout() => FitPage();
+    void ISetupPageHost.ClearValidation() => ClearFieldError();
+    void ISetupPageHost.ShowValidation(Control control, string message) => Invalid(control, message);
+    void ISetupPageHost.ReturnToOwnerLogin() => OwnerLoginPage();
 
     private void ClearFieldError()
     {
@@ -539,54 +536,9 @@ internal sealed partial class SetupForm : Form, IProductPageHost
         finally { password.Clear(); ownerPassword.Clear(); }
     }
 
-    private void ShowLicencePage()
-    {
-        if (!signedIn) return;
-        if (!RequirePasswordInput() || !ConfirmLicenceAccess()) return;
-        var panel = Page(SetupPage.Licence); AcceptButton = activateLicence;
-        ownerPassword.Clear(); licenceKey.Clear();
-        var deviceCard = Card("01   Device & validity", "The licence is bound to this Windows device. No online activation.", 640);
-        Field(deviceCard, "Computer ID (read only)", computerId, 600);
-        deviceCard.Controls.Add(licenceStatus); panel.Controls.Add(deviceCard);
-        var activationCard = Card("02   Activate or renew", "Paste the signed licence from the authorised issuer. Expiry cannot be edited.", 640);
-        Field(activationCard, "Signed licence key", licenceKey, 580); licenceKey.Height = 78;
-        Field(activationCard, "Developer password", password, 294);
-        panel.Controls.Add(activationCard); Actions(activateLicence, refreshLicence);
-        ShowLicence(licence.Check()); FitPage(); PrepareKeyboard(licenceKey);
-    }
-
     private bool RequirePasswordInput()
     {
         if (password.Text.Length > 0) return true;
         return Invalid(password, "Enter the developer password on this page to continue.");
-    }
-
-    private bool ConfirmLicenceAccess()
-    {
-        try
-        {
-            if (workspaceState.ConfirmDeveloper(password.Text)) return true;
-            status.Text = "Developer authentication failed.";
-        }
-        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.LicenceVerification, ex); status.Text = "Developer authentication unavailable."; }
-        finally { password.Clear(); }
-        return false;
-    }
-
-    private void ShowLicence(LicenceStatus result) => licenceView.Show(licence, result);
-
-    private void LicenceAction(bool activate)
-    {
-        ClearFieldError();
-        if (password.Text.Length == 0) { Invalid(password, "Enter the developer password."); return; }
-        if (activate && string.IsNullOrWhiteSpace(licenceKey.Text)) { Invalid(licenceKey, "Paste the signed licence key."); return; }
-        if (!ConfirmLicenceAccess()) { licenceKey.Clear(); return; }
-        try
-        {
-            var result = activate ? licence.Activate(licenceKey.Text.Trim()) : licence.Check();
-            ShowLicence(result);
-            status.Text = result.IsValid ? "Licence verified. Business setup is still required." : "Licence not valid; billing remains disabled.";
-        }
-        finally { licenceKey.Clear(); }
     }
 }
