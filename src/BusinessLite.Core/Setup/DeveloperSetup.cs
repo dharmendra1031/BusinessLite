@@ -4,7 +4,7 @@ using BusinessLite.Core.Security;
 
 namespace BusinessLite.Core.Setup;
 
-public enum ShopProfile { BillingOnly, BillingCredit, BillingPurchase, BillingInventory, FullRetail }
+public enum ShopProfile { BillingOnly, BillingCredit, BillingPurchase, BillingInventory, FullRetail, PurchaseOnly, InventoryOnly, ProductOnly, CustomerOnly, SupplierOnly, CashOnly }
 
 public static partial class DeveloperSetup
 {
@@ -15,6 +15,12 @@ public static partial class DeveloperSetup
         ShopProfile.BillingPurchase => "Products, Units, POS Billing, Purchase, Supplier, Sales Reports",
         ShopProfile.BillingInventory => "Products, Units, POS Billing, Inventory, Sales Reports",
         ShopProfile.FullRetail => "Products, Units, POS Billing, Purchase, Inventory, Supplier, Supplier Payables, Customer, Customer Credit, Sales Return, Purchase Return, Cash Register, Discount, Sales Reports",
+        ShopProfile.PurchaseOnly => "Products, Units, Purchase, Supplier; billing off",
+        ShopProfile.InventoryOnly => "Products, Units, Inventory; billing off",
+        ShopProfile.ProductOnly => "Products and Units only; billing off",
+        ShopProfile.CustomerOnly => "Customer master; billing off",
+        ShopProfile.SupplierOnly => "Supplier master; billing off",
+        ShopProfile.CashOnly => "Cash register configuration; billing off",
         _ => throw new ArgumentException("Unknown shop profile.")
     };
 

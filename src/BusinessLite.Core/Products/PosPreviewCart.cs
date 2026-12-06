@@ -57,6 +57,8 @@ internal static partial class ProductRepository
         OwnerBusinessPreview scope, IReadOnlyList<PosPreviewLine> lines, long expectedTotal,
         long cash, long upi, long tender, bool upiConfirmed)
     {
+        if (!scope.Modules.HasFlag(ShopModules.Billing))
+            throw new InvalidOperationException("Billing is disabled for this business.");
         if (lines.Count is < 1 or > 200) throw new ArgumentException("Select 1–200 cart lines.");
         var products = new Dictionary<long, PosPreviewProduct>();
         var seen = new HashSet<(long Product, long Unit)>();

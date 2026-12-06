@@ -40,7 +40,8 @@ internal static class SidebarView
                     Child = Copy(preview.BusinessName + "\n" + preview.LocationName, 14, Brushes.White, true)
                 };
                 navigation.Children.Add(identity);
-                NavButton(navigation, posPreview, false);
+                if (preview.Modules.HasFlag(ShopModules.Billing))
+                    NavButton(navigation, posPreview, false);
                 var masters = Copy("MASTERS", 11, ThemePalette.Get("Line"), true);
                 masters.Margin = new Thickness(8, 6, 0, 5); navigation.Children.Add(masters);
                 NavButton(navigation, productsNav, SetupNavigation.IsProductPage(page));

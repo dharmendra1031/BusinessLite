@@ -44,8 +44,8 @@ internal static class SetupTests
         var shops = DeveloperSetup.ListStagedBusinesses(path, "developer", developerPassword);
         Check(shops.Count == 3, "Staged business list");
         var snack = shops.Single(x => x.Id == first);
-        Check(snack.Modules == ShopModules.SalesReports, "Read persisted module flags");
-        var updated = ShopModules.SalesReports | ShopModules.Customer | ShopModules.CustomerCredit;
+        Check(snack.Modules == (ShopModules.SalesReports | ShopModules.Billing), "Read persisted module flags");
+        var updated = ShopModules.Billing | ShopModules.SalesReports | ShopModules.Customer | ShopModules.CustomerCredit;
         using var workspace = new DevelopmentWorkspace(path);
         Check(workspace.SignInDeveloper("developer", developerPassword), "Workspace authenticates before module save");
         var refreshed = workspace.SaveModulesAndRefresh(developerPassword, snack, updated, "owner1", ownerPassword);
@@ -53,7 +53,7 @@ internal static class SetupTests
         Check(refreshed.Count == 3 && DeveloperSetup.ListStagedBusinesses(path, "developer", developerPassword)
             .Single(x => x.Id == first) == newSnack, "Atomic module refresh matches persisted revision");
         Check(newSnack.Modules == updated && newSnack.Revision == snack.Revision + 1, "Custom switches persisted");
-        Check(DeveloperSetup.ListStagedBusinesses(path, "developer", developerPassword).Single(x => x.Id == third).Modules == ShopModules.SalesReports, "Other shop unchanged");
+        Check(DeveloperSetup.ListStagedBusinesses(path, "developer", developerPassword).Single(x => x.Id == third).Modules == (ShopModules.SalesReports | ShopModules.Billing), "Other shop unchanged");
         try { DeveloperSetup.SaveStagedModules(path, "developer", developerPassword, first, snack.Revision, updated, "owner1", ownerPassword); throw new Exception("Stale save"); }
         catch (InvalidOperationException) { Check(true, "Stale module revision denied"); }
         try { DeveloperSetup.SaveStagedModules(path, "developer", developerPassword, first, newSnack.Revision, ShopModules.CustomerCredit, "owner1", ownerPassword); throw new Exception("Invalid dependency"); }
@@ -74,7 +74,7 @@ internal static class SetupTests
 
         try
         {
-            workspace.SaveModulesAndRefresh(developerPassword, newSnack, ShopModules.SalesReports,
+            workspace.SaveModulesAndRefresh(developerPassword, newSnack, ShopModules.Billing | ShopModules.SalesReports,
                 "owner1", ownerPassword);
             throw new InvalidOperationException("Module update survived audit failure.");
         }

@@ -20,7 +20,7 @@ internal static class OwnerAccessTests
         var third = OwnerAccess.ListBusinesses(path, "owner2", pw).Single();
         Check(third.BusinessId == c && third.OwnerId != first.OwnerId, "Other owner isolated");
         Check(first.OwnerId == second.OwnerId && first.LocationId != second.LocationId, "Shared owner, independent locations");
-        Check(first.Modules == ShopModules.SalesReports && second.Modules.HasFlag(ShopModules.Inventory), "Owner scope module flags");
+        Check(first.Modules == (ShopModules.SalesReports | ShopModules.Billing) && second.Modules.HasFlag(ShopModules.Inventory), "Owner scope module flags");
         var staged = DeveloperSetup.ListStagedBusinesses(path, "developer", dev);
         foreach (var scope in list.Append(third))
             Check(scope.Modules == staged.Single(shop => shop.Id == scope.BusinessId).Modules,

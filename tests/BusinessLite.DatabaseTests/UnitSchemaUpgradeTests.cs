@@ -51,7 +51,8 @@ internal static class UnitSchemaUpgradeTests
         LocalDatabase.CreateUnitSchemaUpgradeCopy(sourcePath, copyPath);
 
         using var copy = LocalDatabase.Open(copyPath);
-        Check(Scalar(copy, "PRAGMA user_version;") == 4, "Upgraded copy version");
+        Check(Scalar(copy, "PRAGMA user_version;") == 5, "Upgraded copy version");
+        Check(Scalar(copy, "SELECT BillingEnabled FROM Businesses WHERE Id=1;") == 1, "Legacy billing stays enabled");
         Check(Scalar(copy, "SELECT COUNT(*) FROM ProductUnits WHERE Id IN (10,20);") == 2, "Original unit IDs preserved");
         Check(Scalar(copy, "SELECT COUNT(*) FROM ProductCodes WHERE ProductUnitId=20;") == 1, "Original barcode reference preserved");
         Execute(copy, """

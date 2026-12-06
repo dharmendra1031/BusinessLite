@@ -68,6 +68,7 @@ internal static class StagedProductTests
         UnitPriceTests(folder);
         BillingOnlyPostingTests(folder);
         InventorySaleTests(folder);
+        IndependentModuleTests(folder);
         ProductApplicationTests(folder);
         void Execute(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
         long Scalar(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
@@ -282,6 +283,44 @@ internal static class StagedProductTests
         session.Dispose();
         Check(ProductApplicationService.Search(session, scope, "").Error == ProductOperationError.AccessDenied,
             "Shared search rejects closed session");
+    }
+
+    private static void IndependentModuleTests(string folder)
+    {
+        string path = Path.Combine(folder, "independent-modules.db");
+        const string dev = "Synthetic-Developer-123", pw = "Synthetic-Owner-456";
+        DeveloperSetup.Commission(path, "developer", "Developer", dev);
+        long purchase = DeveloperSetup.StageBusiness(path, "developer", dev, "Purchase", "Retail",
+            ShopProfile.PurchaseOnly, "owner", "Owner", pw);
+        long inventory = DeveloperSetup.StageBusiness(path, "developer", dev, "Stock", "Retail",
+            ShopProfile.InventoryOnly, "owner", "", pw, true);
+        long billing = DeveloperSetup.StageBusiness(path, "developer", dev, "Billing", "Retail",
+            ShopProfile.BillingOnly, "owner", "", pw, true);
+        using var session = OwnerAccess.SignIn(path, "owner", pw);
+        var scopes = session.ListBusinesses();
+        var p = scopes.Single(x => x.BusinessId == purchase);
+        var i = scopes.Single(x => x.BusinessId == inventory);
+        var b = scopes.Single(x => x.BusinessId == billing);
+        Check(p.Modules == (ShopModules.Purchase | ShopModules.Supplier) &&
+            i.Modules == ShopModules.Inventory && b.Modules.HasFlag(ShopModules.Billing),
+            "Independent purchase, inventory and billing presets");
+        long item = session.CreateStagedProduct(purchase, p.LocationId, p.SettingsRevision,
+            new("Rice", "KG", 6000, Barcode: "RICE"));
+        Check(session.SearchStagedProducts(purchase, p.LocationId).Count == 1,
+            "Purchase-only catalogue remains available");
+        Reject<InvalidOperationException>(() => session.ReadPosPreviewProduct(purchase, p.LocationId, item),
+            "Purchase-only business cannot open POS product preview");
+        Reject<InvalidOperationException>(() => session.ScanPosPreview(purchase, p.LocationId, "RICE"),
+            "Purchase-only business cannot scan into POS");
+        Reject<ArgumentException>(() => DeveloperSetup.SaveStagedModules(path, "developer", dev,
+            purchase, p.SettingsRevision, ShopModules.Purchase | ShopModules.SalesReturn, "owner", pw),
+            "Sales return requires billing");
+        DeveloperSetup.SaveStagedModules(path, "developer", dev, billing, b.SettingsRevision,
+            ShopModules.Inventory, "owner", pw);
+        Check(!session.ListBusinesses().Single(x => x.BusinessId == billing).Modules.HasFlag(ShopModules.Billing),
+            "Billing can be disabled in unused staged business");
+        Check(session.ListBusinesses().Single(x => x.BusinessId == purchase).Modules == p.Modules,
+            "Other business configuration unchanged");
     }
 
     private static void InventorySaleTests(string folder)

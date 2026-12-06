@@ -19,7 +19,8 @@ internal static class ShopModuleColumns
         (ShopModules.PurchaseReturn, "PurchaseReturnEnabled"),
         (ShopModules.CashRegister, "CashRegisterEnabled"),
         (ShopModules.Discount, "DiscountEnabled"),
-        (ShopModules.SalesReports, "SalesReportsEnabled")
+        (ShopModules.SalesReports, "SalesReportsEnabled"),
+        (ShopModules.Billing, "BillingEnabled")
     ];
 
     internal static string SelectColumns(string prefix = "") =>

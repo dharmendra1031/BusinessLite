@@ -74,6 +74,8 @@ internal static class SaleWriter
             return replay;
         }
 
+        if (!scope.Modules.HasFlag(ShopModules.Billing))
+            throw new InvalidOperationException("Billing is disabled for this business.");
         if (scope.SettingsRevision != identity.SettingsRevision)
             throw new InvalidOperationException("Business settings changed; reload.");
         if (scope.Modules.HasFlag(ShopModules.CashRegister))

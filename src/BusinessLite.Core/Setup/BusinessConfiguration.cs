@@ -16,7 +16,8 @@ public enum ShopModules
     PurchaseReturn = 128,
     CashRegister = 256,
     Discount = 512,
-    SalesReports = 1024
+    SalesReports = 1024,
+    Billing = 2048
 }
 
 public sealed record StagedShop(long Id, string Name, long Revision, ShopModules Modules)
@@ -62,8 +63,10 @@ public static partial class DeveloperSetup
         const ShopModules allowed = ShopModules.Purchase | ShopModules.Inventory | ShopModules.Supplier |
             ShopModules.SupplierPayables | ShopModules.Customer | ShopModules.CustomerCredit |
             ShopModules.SalesReturn | ShopModules.PurchaseReturn | ShopModules.CashRegister |
-            ShopModules.Discount | ShopModules.SalesReports;
+            ShopModules.Discount | ShopModules.SalesReports | ShopModules.Billing;
         if ((flags & ~allowed) != 0 ||
+            (!flags.HasFlag(ShopModules.Billing) &&
+                (flags & (ShopModules.SalesReturn | ShopModules.Discount | ShopModules.SalesReports)) != 0) ||
             (flags.HasFlag(ShopModules.CustomerCredit) && !flags.HasFlag(ShopModules.Customer)) ||
             (flags.HasFlag(ShopModules.SupplierPayables) && (!flags.HasFlag(ShopModules.Supplier) || !flags.HasFlag(ShopModules.Purchase))) ||
             (flags.HasFlag(ShopModules.PurchaseReturn) && !flags.HasFlag(ShopModules.Purchase)))

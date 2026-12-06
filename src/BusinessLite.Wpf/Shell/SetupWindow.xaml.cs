@@ -55,7 +55,8 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         };
         posPreview.Click += (_, _) =>
         {
-            if (!workspaceState.HasProductScope || feedback.IsBusy || preview is not { } selected) return;
+            if (!workspaceState.HasProductScope || feedback.IsBusy || preview is not { } selected ||
+                !selected.Modules.HasFlag(ShopModules.Billing)) return;
             var window = new PosPreviewWindow(workspaceState, selected) { Owner = this };
             window.ShowDialog();
             if (window.AccessDenied) authentication.OwnerLoginPage();

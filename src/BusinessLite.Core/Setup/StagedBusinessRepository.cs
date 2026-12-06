@@ -30,21 +30,30 @@ internal static class StagedBusinessRepository
             INSERT INTO Businesses(Name,BusinessType,Currency,TimeZoneId,
                 PurchaseEnabled,InventoryEnabled,SupplierEnabled,SupplierPayablesEnabled,
                 CustomerEnabled,CustomerCreditEnabled,SalesReturnEnabled,PurchaseReturnEnabled,
-                CashRegisterEnabled,DiscountEnabled,SalesReportsEnabled)
+                CashRegisterEnabled,DiscountEnabled,SalesReportsEnabled,BillingEnabled)
             VALUES($name,$type,'INR','India Standard Time',
-                $purchase,$inventory,$purchase,$full,$customer,$customer,$full,$full,$full,$full,1)
+                $purchase,$inventory,$supplier,$full,$customer,$credit,$full,$full,$cash,$full,$billing,$billing)
             RETURNING Id;
             """;
         bool full = profile == ShopProfile.FullRetail;
-        bool purchase = full || profile == ShopProfile.BillingPurchase;
-        bool inventory = full || profile == ShopProfile.BillingInventory;
-        bool customer = full || profile == ShopProfile.BillingCredit;
+        bool billing = full || profile is ShopProfile.BillingOnly or ShopProfile.BillingCredit
+            or ShopProfile.BillingPurchase or ShopProfile.BillingInventory;
+        bool purchase = full || profile is ShopProfile.BillingPurchase or ShopProfile.PurchaseOnly;
+        bool inventory = full || profile is ShopProfile.BillingInventory or ShopProfile.InventoryOnly;
+        bool credit = full || profile == ShopProfile.BillingCredit;
+        bool customer = credit || profile == ShopProfile.CustomerOnly;
+        bool supplier = purchase || profile == ShopProfile.SupplierOnly;
+        bool cash = full || profile == ShopProfile.CashOnly;
         command.Parameters.AddWithValue("$name", name);
         command.Parameters.AddWithValue("$type", type);
         command.Parameters.AddWithValue("$purchase", purchase ? 1 : 0);
         command.Parameters.AddWithValue("$inventory", inventory ? 1 : 0);
         command.Parameters.AddWithValue("$customer", customer ? 1 : 0);
         command.Parameters.AddWithValue("$full", full ? 1 : 0);
+        command.Parameters.AddWithValue("$billing", billing ? 1 : 0);
+        command.Parameters.AddWithValue("$credit", credit ? 1 : 0);
+        command.Parameters.AddWithValue("$supplier", supplier ? 1 : 0);
+        command.Parameters.AddWithValue("$cash", cash ? 1 : 0);
         long business = Convert.ToInt64(command.ExecuteScalar());
         command.Parameters.Clear();
         command.CommandText = """

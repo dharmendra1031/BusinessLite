@@ -4,7 +4,7 @@ namespace BusinessLite.Core.Database;
 
 public static class LocalDatabase
 {
-    public const int SchemaVersion = 4;
+    public const int SchemaVersion = 5;
     private const int ApplicationId = 0x424C4954; // BLIT
     private static readonly string[] Tables =
     [
@@ -47,11 +47,12 @@ public static class LocalDatabase
         command.CommandText = transactionReader.ReadToEnd();
         command.ExecuteNonQuery();
         ApplyUnitSchema(connection, transaction);
+        ApplyModuleSchema(connection, transaction);
         command.CommandText = """
             INSERT INTO InstallationSettings(Id,InstallationId,CreatedUtc)
             VALUES(1,$id,$time);
             PRAGMA application_id=1112295764;
-            PRAGMA user_version=4;
+            PRAGMA user_version=5;
             """;
         command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString());
         command.Parameters.AddWithValue("$time", DateTimeOffset.UtcNow.ToString("O"));
@@ -78,12 +79,18 @@ public static class LocalDatabase
     // Explicit offline administrative copy only. Never upgrade or overwrite the source.
     // The caller must stop application use and choose a new destination path.
     public static void CreateUnitSchemaUpgradeCopy(string sourcePath, string destinationPath)
+        => CreateSchemaUpgradeCopy(sourcePath, destinationPath);
+
+    public static void CreateSchemaUpgradeCopy(string sourcePath, string destinationPath)
     {
         sourcePath = Path.GetFullPath(sourcePath);
         destinationPath = Path.GetFullPath(destinationPath);
 
         using var source = Connect(sourcePath);
-        Validate(source, 3);
+        int version = Convert.ToInt32(Scalar(source, "PRAGMA user_version;"));
+        if (version is not (3 or 4))
+            throw new InvalidOperationException("Only schema V3 or V4 can be upgraded.");
+        Validate(source, version);
         Execute(source, "PRAGMA query_only=ON;");
 
         // CreateNew refuses an existing destination, including the original database.
@@ -91,7 +98,7 @@ public static class LocalDatabase
         using var destination = Connect(destinationPath);
         source.BackupDatabase(destination);
         Execute(destination, "PRAGMA journal_mode=WAL;");
-        Validate(destination, 3);
+        Validate(destination, version);
 
         // SQLite parent-table rebuild with dependent foreign keys. Disable only on
         // this private copy connection and check every foreign key before commit.
@@ -99,7 +106,9 @@ public static class LocalDatabase
         try
         {
             using var transaction = destination.BeginTransaction(deferred: false);
-            ApplyUnitSchema(destination, transaction);
+            if (version == 3)
+                ApplyUnitSchema(destination, transaction);
+            ApplyModuleSchema(destination, transaction);
             using var command = destination.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = "PRAGMA foreign_key_check;";
@@ -108,7 +117,7 @@ public static class LocalDatabase
                 if (rows.Read())
                     throw new InvalidOperationException("Unit schema upgrade violates foreign keys.");
             }
-            command.CommandText = "PRAGMA user_version=4;";
+            command.CommandText = "PRAGMA user_version=5;";
             command.ExecuteNonQuery();
             transaction.Commit();
         }
@@ -121,6 +130,17 @@ public static class LocalDatabase
         if (!string.Equals(Convert.ToString(Scalar(destination, "PRAGMA integrity_check;")),
                 "ok", StringComparison.Ordinal))
             throw new InvalidOperationException("Upgraded copy failed integrity verification.");
+    }
+
+    private static void ApplyModuleSchema(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using var resource = typeof(LocalDatabase).Assembly.GetManifestResourceStream("BusinessLite.SchemaV5.sql")
+            ?? throw new InvalidOperationException("Missing module schema resource.");
+        using var reader = new StreamReader(resource);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = reader.ReadToEnd();
+        command.ExecuteNonQuery();
     }
 
     private static void ApplyUnitSchema(SqliteConnection connection, SqliteTransaction transaction)

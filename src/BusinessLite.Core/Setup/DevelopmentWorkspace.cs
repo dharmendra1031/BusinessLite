@@ -128,7 +128,7 @@ public sealed class DevelopmentWorkspace : IDisposable
             return Task.FromResult(new ProductOperationResult<StagedBarcodeMatch?>(null,
                 ProductOperationError.AccessDenied, "Owner access denied or expired."));
         return Task.Run(() => UnitEditorOperation(() =>
-            session.ResolveStagedBarcode(scope.BusinessId, scope.LocationId, barcode), (StagedBarcodeMatch?)null));
+            session.ScanPosPreview(scope.BusinessId, scope.LocationId, barcode), (StagedBarcodeMatch?)null));
     }
 
     private static ProductOperationResult<T> UnitEditorOperation<T>(Func<T> action, T fallback)

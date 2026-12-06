@@ -75,11 +75,18 @@ public static class SetupNavigation
         ShopProfile.BillingPurchase => "Billing + Purchase",
         ShopProfile.BillingInventory => "Billing + Inventory",
         ShopProfile.FullRetail => "Full retail",
+        ShopProfile.PurchaseOnly => "Purchase only",
+        ShopProfile.InventoryOnly => "Inventory only",
+        ShopProfile.ProductOnly => "Product master only",
+        ShopProfile.CustomerOnly => "Customer master only",
+        ShopProfile.SupplierOnly => "Supplier master only",
+        ShopProfile.CashOnly => "Cash only",
         _ => value.ToString()
     };
 
     public static string ModuleLabel(ShopModules value) => value switch
     {
+        ShopModules.Billing => "POS billing",
         ShopModules.SupplierPayables => "Supplier outstanding",
         ShopModules.CustomerCredit => "Customer credit / Udhar",
         ShopModules.SalesReturn => "Sales return",

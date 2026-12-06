@@ -175,8 +175,27 @@ public sealed partial class OwnerPreviewSession
     }
 
     public PosPreviewProduct ReadPosPreviewProduct(long businessId, long locationId, long listingId)
-        => ExecuteCatalogueTransaction(businessId, locationId, null, false,
-            (db, tx, scope) => ProductRepository.ReadPosPreview(db, tx, scope, listingId));
+        => ExecuteCatalogueTransaction(businessId, locationId, null, false, (db, tx, scope) =>
+        {
+            RequireBilling(scope);
+            return ProductRepository.ReadPosPreview(db, tx, scope, listingId);
+        });
+
+    public StagedBarcodeMatch? ScanPosPreview(long businessId, long locationId, string barcode)
+    {
+        string code = BarcodeNormalizer.Normalize(barcode) ?? throw new ArgumentException("Enter a barcode.");
+        return ExecuteCatalogueTransaction<StagedBarcodeMatch?>(businessId, locationId, null, false, (db, tx, scope) =>
+        {
+            RequireBilling(scope);
+            return ProductRepository.ResolveBarcode(db, tx, scope, code);
+        });
+    }
+
+    private static void RequireBilling(OwnerBusinessPreview scope)
+    {
+        if (!scope.Modules.HasFlag(ShopModules.Billing))
+            throw new InvalidOperationException("Billing is disabled for this business.");
+    }
 
     public long UpdateStagedUnitPrice(long businessId, long locationId, long expectedSettingsRevision,
         long listingId, long expectedProductRevision, long productUnitId, long? sellingPricePaise)
