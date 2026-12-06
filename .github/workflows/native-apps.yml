@@ -60,7 +60,11 @@ jobs:
           $env:BUSINESSLITE_UI_CAPTURE = Join-Path $PWD "ui-captures"
           $p = Start-Process -FilePath $exe -ArgumentList '--ui-test' -PassThru
           if (!$p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw "UI timeout" }
-          if ($p.ExitCode -ne 0) { throw "UI setup failed: $($p.ExitCode)" }
+          if ($p.ExitCode -ne 0) {
+            $diagnostics = Join-Path $env:BUSINESSLITE_UI_CAPTURE "diagnostics.txt"
+            if (Test-Path $diagnostics) { Get-Content $diagnostics }
+            throw "UI setup failed: $($p.ExitCode)"
+          }
           if ((Get-ChildItem $env:BUSINESSLITE_UI_CAPTURE -Filter *.png).Count -ne 37) { throw "Expected thirty-three page captures, two outcome dialogs and two busy states" }
           Get-Content (Join-Path $env:BUSINESSLITE_UI_CAPTURE "display-metrics.txt")
           Write-Host "PASS native setup: initialize, denied login, valid login, staged business, database check, module switch persistence, blank navigation prompt, normal, compact and narrow captures with measured DPI, visible persistent actions, required field validation, native focus traversal, default action checks, resize data retention, compact save, licence reauthentication, unprovisioned activation denial, logout, owner login, scoped read-only business preview, session switch and logout invalidation, scoped product register, create, search, price edit, product footer visibility, async actions, captured loading and processing states, success and duplicate-failure dialogs"

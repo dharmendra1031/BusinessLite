@@ -328,6 +328,14 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private static void OrderTabs(DependencyObject element, ref int index)
     {
         // Logical order follows the authored layout, not template visuals.
+        // A UserControl is a container, not an individual input field.
+        if (element is UserControl userControl)
+        {
+            if (userControl.Content is DependencyObject content)
+                OrderTabs(content, ref index);
+            return;
+        }
+
         if (element is Control control)
         {
             control.TabIndex = index++;

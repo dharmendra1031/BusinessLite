@@ -71,6 +71,11 @@ internal sealed class ProductFeature
         var panel = host.OpenPage(SetupPage.Products);
         List.Render(panel);
         host.ShowActions(List.productAdd, List.productEdit, List.productFind, List.productSearch);
+        // Lay out the complete UserControl before showing the initial busy overlay.
+        panel.UpdateLayout();
+        host.RefreshLayout();
+        panel.UpdateLayout();
+        List.productSearch.BringIntoView();
         await workflow.RefreshAsync(List.SearchQuery, afterSave);
         if (List.Parent is not null)
             host.FocusField(List.productSearch);

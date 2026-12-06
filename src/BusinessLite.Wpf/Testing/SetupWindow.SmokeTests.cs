@@ -242,7 +242,8 @@ internal sealed partial class SetupWindow
             if (!string.IsNullOrEmpty(output))
             {
                 Directory.CreateDirectory(output);
-                File.AppendAllText(Path.Combine(output, "diagnostics.txt"), ex.GetType().Name + "\n" + ex.Message + "\n" + ex.StackTrace + "\n");
+                // Synthetic fixture only: retain the inner exception chain for CI investigation.
+                File.AppendAllText(Path.Combine(output, "diagnostics.txt"), ex + Environment.NewLine);
             }
             ExitCode = 1;
         }
