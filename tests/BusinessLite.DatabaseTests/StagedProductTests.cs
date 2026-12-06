@@ -62,6 +62,7 @@ internal static class StagedProductTests
         Check(check.ExecuteScalar() is null, "Catalogue foreign keys");
         QuantityConversionTests.Run();
         AlternateUnitTests(folder);
+        DynamicUnitTests(folder);
         BarcodeTests(folder);
         ProductApplicationTests(folder);
         void Execute(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
@@ -186,6 +187,54 @@ internal static class StagedProductTests
                 AND NOT EXISTS(SELECT 1 FROM StockBalances);
             """;
         Check(Convert.ToInt64(command.ExecuteScalar()) == 1, "Unit edits are atomic catalogue-only changes");
+    }
+
+    private static void DynamicUnitTests(string folder)
+    {
+        string path = Path.Combine(folder, "dynamic-units.db");
+        const string dev = "Synthetic-Developer-123", pw = "Synthetic-Owner-456";
+        DeveloperSetup.Commission(path, "developer", "Developer", dev);
+        long a = DeveloperSetup.StageBusiness(path, "developer", dev, "Hardware", "Retail",
+            ShopProfile.BillingOnly, "owner", "Owner", pw);
+        long b = DeveloperSetup.StageBusiness(path, "developer", dev, "Other", "Retail",
+            ShopProfile.FullRetail, "owner", "", pw, true);
+        using var session = OwnerAccess.SignIn(path, "owner", pw);
+        var x = session.ListBusinesses().Single(row => row.BusinessId == a);
+        var y = session.ListBusinesses().Single(row => row.BusinessId == b);
+        Check(session.ReadStagedAvailableUnits(a, x.LocationId).All(u => u.Code != "ROLL"),
+            "Unregistered package unavailable");
+        Reject<ArgumentException>(() => DeveloperSetup.RegisterStagedPackageUnit(path,
+            "developer", dev, "kg", "Fake kilogram"), "Standard unit code reserved");
+        Reject<ArgumentException>(() => DeveloperSetup.RegisterStagedPackageUnit(path,
+            "developer", dev, "BAD CODE", "Invalid"), "Invalid custom code rejected");
+        Reject<UnauthorizedAccessException>(() => DeveloperSetup.RegisterStagedPackageUnit(path,
+            "owner", pw, "ROLL", "Roll"), "Owner cannot change shared master");
+        long roll = DeveloperSetup.RegisterStagedPackageUnit(path, "developer", dev, " roll ", "Roll");
+        Check(roll > 0 && session.ReadStagedAvailableUnits(a, x.LocationId).Any(u =>
+            u is { Code: "ROLL", Dimension: "Package", TicksPerUnit: 1 }),
+            "Registered package available without rebuilding application");
+        Reject<SqliteException>(() => DeveloperSetup.RegisterStagedPackageUnit(path,
+            "developer", dev, "ROLL", "Different name"), "Duplicate custom code rejected");
+        long wire = session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision,
+            new("Wire", "MTR", 2000, AlternateUnits: [new("ROLL", 90)]));
+        long cable = session.CreateStagedProduct(b, y.LocationId, y.SettingsRevision,
+            new("Cable", "MTR", 3000, true));
+        Check(session.ChangeStagedProductUnits(b, y.LocationId, y.SettingsRevision,
+            cable, 0, [new("ROLL", 100)]) == 1, "Registered package usable on existing product");
+        Check(session.ReadStagedProductUnits(a, x.LocationId, wire).Any(u =>
+            u is { UnitCode: "ROLL", Numerator: 90 }) &&
+            session.ReadStagedProductUnits(b, y.LocationId, cable).Any(u =>
+            u is { UnitCode: "ROLL", Numerator: 100 }), "Custom packaging factors remain product-specific");
+        Reject<ArgumentException>(() => session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision,
+            new("Invalid", "ROLL", 100)), "Custom package cannot be a base unit");
+        using var db = LocalDatabase.Open(path);
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM AuditEvents WHERE Action='StagePackageUnit';";
+        Check(Convert.ToInt64(cmd.ExecuteScalar()) == 1, "Custom master audit atomic");
+        cmd.CommandText = "UPDATE InstallationSettings SET SetupComplete=1;";
+        cmd.ExecuteNonQuery();
+        Reject<InvalidOperationException>(() => DeveloperSetup.RegisterStagedPackageUnit(path,
+            "developer", dev, "CRATE", "Crate"), "Completed installation cannot stage shared unit");
     }
 
     private static void ProductApplicationTests(string folder)

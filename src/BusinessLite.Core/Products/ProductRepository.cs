@@ -96,7 +96,7 @@ internal static class ProductRepository
         var baseUnit = OwnerPreviewSession.StandardUnits.SingleOrDefault(u => u.Code == active[0].UnitCode
             && u.TicksPerUnit == active[0].TicksPerUnit)
             ?? throw new InvalidOperationException("Unsupported base unit definition.");
-        var validated = ProductUnitConversion.Validate(baseUnit, additions);
+        var validated = ProductUnitConversion.Validate(baseUnit, additions, StagedUnitMaster.ReadAvailable(db, tx));
         if (retireUnitId.HasValue && !active.Any(u => u.Id == retireUnitId.Value && !u.IsBase))
             throw new ArgumentException("Select an active alternate unit of this product.");
 

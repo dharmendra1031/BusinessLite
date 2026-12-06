@@ -66,3 +66,7 @@ The same 26 tables remain. ProductUnits replaces single-unit-per-listing uniquen
 ## Existing staged product unit editing — 2026-12-06
 
 ChangeStagedProductUnits adds standard alternate packaging, retires an active alternate, or atomically replaces it with a new identity. The existing owner scope, setup-only boundary, immediate transaction, optimistic listing revision and audit apply. Equivalent active conversions and retirement of base or barcode-bound units are rejected. No schema change. Existing conversion rows are preserved. Tests cover replacement, stale revisions, scope, barcode protection and rollback. Dynamic custom units, unit editing UI, alternate prices and operational authorization remain pending.
+
+## Dynamic packaging master — 2026-12-06
+
+Developer-authenticated registration adds custom whole-package units (e.g. ROLL, CRATE, BUNDLE) to the existing shared Units table. Codes are normalized, standard codes reserved, duplicates rejected, and registration audited. Owners can read available definitions and configure exact product-specific conversion on new or existing staged products. Shared registration is blocked after any setup completion or transaction. Custom packages cannot be base units; custom metric/count definitions and business-private names are out of scope. No schema change or new tables. UI integration and live authorization remain pending.

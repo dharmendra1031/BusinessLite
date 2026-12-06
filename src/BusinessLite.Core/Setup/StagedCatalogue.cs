@@ -71,11 +71,12 @@ public sealed partial class OwnerPreviewSession
         string? sku = string.IsNullOrWhiteSpace(input.Sku) ? null : input.Sku.Trim().ToUpperInvariant();
         if (sku?.Length > 128) throw new ArgumentException("SKU is too long.");
         string? barcode = BarcodeNormalizer.Normalize(input.Barcode);
-        var alternateUnits = ProductUnitConversion.Validate(unit, input.AlternateUnits);
+        var drafts = input.AlternateUnits?.ToArray();
         return ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, true, (db, tx, scope) =>
         {
             if (input.TrackStock && !scope.Modules.HasFlag(ShopModules.Inventory))
                 throw new ArgumentException("Inventory is disabled for this business.");
+            var alternateUnits = ProductUnitConversion.Validate(unit, drafts, StagedUnitMaster.ReadAvailable(db, tx));
             return ProductRepository.Create(db, tx, scope, input, unit, name, sku, barcode, alternateUnits);
         });
     }
@@ -92,6 +93,10 @@ public sealed partial class OwnerPreviewSession
             return ProductRepository.Search(db, tx, scope, key, exactCode, prefix, limit);
         });
     }
+
+    public IReadOnlyList<StandardUnit> ReadStagedAvailableUnits(long businessId, long locationId)
+        => ExecuteCatalogueTransaction(businessId, locationId, null, false,
+            (db, tx, scope) => StagedUnitMaster.ReadAvailable(db, tx));
 
     public IReadOnlyList<StagedProductUnit> ReadStagedProductUnits(long businessId, long locationId, long listingId)
     {

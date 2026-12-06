@@ -12,12 +12,13 @@ internal sealed record ValidatedAlternateUnit(StandardUnit Unit, long Numerator,
 internal static class ProductUnitConversion
 {
     internal static IReadOnlyList<ValidatedAlternateUnit> Validate(
-        StandardUnit baseUnit, IReadOnlyList<AlternateUnitDraft>? drafts)
+        StandardUnit baseUnit, IReadOnlyList<AlternateUnitDraft>? drafts,
+        IReadOnlyList<StandardUnit>? availableUnits = null)
     {
         if (drafts is null || drafts.Count == 0)
             return Array.Empty<ValidatedAlternateUnit>();
 
-        var units = OwnerPreviewSession.StandardUnits;
+        var units = availableUnits ?? OwnerPreviewSession.StandardUnits;
         // Bound an individual request without limiting a product to one pack per unit code.
         if (drafts.Count > 100)
             throw new ArgumentException("Configure at most 100 alternate units in one request.");
@@ -29,7 +30,7 @@ internal static class ProductUnitConversion
             ArgumentNullException.ThrowIfNull(draft);
             string code = (draft.UnitCode ?? "").Trim().ToUpperInvariant();
             var unit = units.SingleOrDefault(candidate => candidate.Code == code)
-                ?? throw new ArgumentException("Select a standard alternate unit.");
+                ?? throw new ArgumentException("Select an available alternate unit.");
 
             if (unit.Code == baseUnit.Code)
                 throw new ArgumentException("The base unit cannot also be an alternate unit.");
