@@ -1,3 +1,4 @@
+using BusinessLite.Core.Database;
 using Microsoft.Data.Sqlite;
 
 namespace BusinessLite.Core.Setup;
@@ -65,21 +66,6 @@ internal static class StagedBusinessRepository
         return business;
     }
 
-    private static readonly (ShopModules Flag, string Column)[] ModuleFields =
-    [
-        (ShopModules.Purchase, "PurchaseEnabled"),
-        (ShopModules.Inventory, "InventoryEnabled"),
-        (ShopModules.Supplier, "SupplierEnabled"),
-        (ShopModules.SupplierPayables, "SupplierPayablesEnabled"),
-        (ShopModules.Customer, "CustomerEnabled"),
-        (ShopModules.CustomerCredit, "CustomerCreditEnabled"),
-        (ShopModules.SalesReturn, "SalesReturnEnabled"),
-        (ShopModules.PurchaseReturn, "PurchaseReturnEnabled"),
-        (ShopModules.CashRegister, "CashRegisterEnabled"),
-        (ShopModules.Discount, "DiscountEnabled"),
-        (ShopModules.SalesReports, "SalesReportsEnabled")
-    ];
-
     internal static bool IsOwner(SqliteConnection db, SqliteTransaction tx, long owner, long? business)
     {
         using var command = db.CreateCommand();
@@ -100,19 +86,14 @@ internal static class StagedBusinessRepository
         using var command = db.CreateCommand();
         command.Transaction = tx;
         command.CommandText = "SELECT Id,Name,SettingsRevision," +
-            string.Join(",", ModuleFields.Select(field => field.Column)) +
+            ShopModuleColumns.SelectColumns() +
             " FROM Businesses WHERE SetupComplete=0 AND Active=1 ORDER BY Name,Id;";
 
         var shops = new List<StagedShop>();
         using var row = command.ExecuteReader();
         while (row.Read())
         {
-            ShopModules modules = ShopModules.None;
-            for (int index = 0; index < ModuleFields.Length; index++)
-            {
-                if (row.GetInt64(index + 3) == 1)
-                    modules |= ModuleFields[index].Flag;
-            }
+            ShopModules modules = ShopModuleColumns.Read(row, 3);
 
             shops.Add(new StagedShop(row.GetInt64(0), row.GetString(1), row.GetInt64(2), modules));
         }
@@ -126,15 +107,14 @@ internal static class StagedBusinessRepository
         using var command = db.CreateCommand();
         command.Transaction = tx;
         command.CommandText = "UPDATE Businesses SET " +
-            string.Join(",", ModuleFields.Select((field, index) => field.Column + "=$m" + index)) +
+            ShopModuleColumns.UpdateAssignments +
             ",SettingsRevision=SettingsRevision+1 WHERE Id=$id AND SettingsRevision=$revision AND SetupComplete=0 AND Active=1" +
             " AND NOT EXISTS(SELECT 1 FROM Documents WHERE BusinessId=$id)" +
             " AND NOT EXISTS(SELECT 1 FROM Payments WHERE BusinessId=$id)" +
             " AND NOT EXISTS(SELECT 1 FROM StockBalances WHERE BusinessId=$id)" +
             " AND NOT EXISTS(SELECT 1 FROM CashRegisterSessions WHERE BusinessId=$id);";
 
-        for (int index = 0; index < ModuleFields.Length; index++)
-            command.Parameters.AddWithValue("$m" + index, flags.HasFlag(ModuleFields[index].Flag) ? 1 : 0);
+        ShopModuleColumns.BindUpdate(command, flags);
 
         command.Parameters.AddWithValue("$id", businessId);
         command.Parameters.AddWithValue("$revision", expectedRevision);

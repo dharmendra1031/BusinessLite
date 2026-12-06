@@ -21,6 +21,10 @@ internal static class OwnerAccessTests
         Check(third.BusinessId==c && third.OwnerId!=first.OwnerId,"Other owner isolated");
         Check(first.OwnerId==second.OwnerId && first.LocationId!=second.LocationId,"Shared owner, independent locations");
         Check(first.Modules==ShopModules.SalesReports && second.Modules.HasFlag(ShopModules.Inventory),"Owner scope module flags");
+        var staged = DeveloperSetup.ListStagedBusinesses(path, "developer", dev);
+        foreach (var scope in list.Append(third))
+            Check(scope.Modules == staged.Single(shop => shop.Id == scope.BusinessId).Modules,
+                "Owner and developer module flags agree for " + scope.BusinessName);
         Check(!first.InstallationSetupComplete && !first.BusinessSetupComplete,"Staged preview is not operational readiness");
         Check(OwnerAccess.SelectBusiness(path,"owner1",pw,b,second.LocationId)==second,"Exact scope re-read");
         Denied(()=>OwnerAccess.SelectBusiness(path,"owner1",pw,c,third.LocationId),"Forged foreign business denied");
@@ -74,6 +78,17 @@ internal static class OwnerAccessTests
             Denied(() => workspace.SelectOwnerBusiness(c, third.LocationId), "Workspace denies foreign business");
             Check(workspace.SelectedBusiness is null, "Denied scope is not retained");
         }
+        using (var workspace = new DevelopmentWorkspace(path))
+        {
+            workspace.BeginOwnerLogin();
+            workspace.SignInOwner("owner1", pw);
+            workspace.SelectOwnerBusiness(a, first.LocationId);
+            workspace.OwnerSession!.Dispose();
+            Denied(() => workspace.ListOwnerBusinesses(), "Expired workspace cannot list businesses");
+            Check(workspace.SelectedBusiness is null && !workspace.HasProductScope,
+                "Failed business selection refresh clears previous scope");
+        }
+
         using var session=OwnerAccess.SignIn(path,"owner1",pw);
         Check(session.ListBusinesses().Count==2,"Preview session lists both permitted shops");
         Check(session.SelectBusiness(a,first.LocationId).BusinessId==a &&

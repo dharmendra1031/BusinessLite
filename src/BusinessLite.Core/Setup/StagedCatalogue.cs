@@ -28,26 +28,32 @@ public sealed partial class OwnerPreviewSession
 
     // The current database and session identity are rechecked INSIDE the same
     // transaction. This entry point is only for incomplete installations/shops.
-    private T Catalogue<T>(long businessId,long locationId,long? expectedSettingsRevision,bool write,
+    private T ExecuteCatalogueTransaction<T>(long businessId,long locationId,long? expectedSettingsRevision,bool write,
         Func<SqliteConnection,SqliteTransaction,OwnerBusinessPreview,T> action)
     {
-        if(businessId<=0 || locationId<=0) throw new ArgumentOutOfRangeException(nameof(businessId));
-        lock(gate)
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(businessId);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(locationId);
+        lock (gate)
         {
-            if(IsExpired) { closed=true;throw new UnauthorizedAccessException("Owner preview expired."); }
-            using var db=LocalDatabase.Open(path);
-            using var tx=db.BeginTransaction(deferred:!write);
-            var rows=OwnerScopeRepository.ReadScopes(db,tx,ownerId,businessId,locationId,installationId,securityRevision);
-            if(rows.Count!=1) { closed=true;throw new UnauthorizedAccessException("Catalogue access denied."); }
-            var scope=rows[0];
-            if(scope.InstallationSetupComplete || scope.BusinessSetupComplete)
+            RequireActiveSession();
+            using var db = LocalDatabase.Open(path);
+            using var tx = db.BeginTransaction(deferred: !write);
+            var rows = OwnerScopeRepository.ReadScopes(db, tx, ownerId, businessId, locationId, installationId, securityRevision);
+            if (rows.Count != 1)
+            {
+                closed = true;
+                throw new UnauthorizedAccessException("Catalogue access denied.");
+            }
+            var scope = rows[0];
+            if (scope.InstallationSetupComplete || scope.BusinessSetupComplete)
                 throw new InvalidOperationException("Staging is unavailable for completed setup.");
-            if(expectedSettingsRevision.HasValue && scope.SettingsRevision!=expectedSettingsRevision.Value)
+            if (expectedSettingsRevision.HasValue && scope.SettingsRevision!=expectedSettingsRevision.Value)
                 throw new InvalidOperationException("Business settings changed; reload the workspace.");
             if (write && ProductRepository.HasPostedTransactions(db, tx, scope.BusinessId))
                 throw new InvalidOperationException("Staging is unavailable after transactions exist.");
-            T result=action(db,tx,scope);
-            tx.Commit();lastAccess=System.Diagnostics.Stopwatch.GetTimestamp();
+            T result = action(db, tx, scope);
+            tx.Commit();
+            lastAccess = System.Diagnostics.Stopwatch.GetTimestamp();
             return result;
         }
     }
@@ -56,17 +62,17 @@ public sealed partial class OwnerPreviewSession
     {
         ArgumentNullException.ThrowIfNull(input);
         string name=(input.Name??"").Trim();
-        if(name.Length is <1 or >300) throw new ArgumentException("Enter a product name (1–300 characters).");
+        if (name.Length is <1 or >300) throw new ArgumentException("Enter a product name (1–300 characters).");
         string unitCode=(input.BaseUnitCode??"").Trim().ToUpperInvariant();
         var unit=StandardUnits.SingleOrDefault(u=>u.Code==unitCode)
             ?? throw new ArgumentException("Select a standard base unit.");
         ValidatePrice(input.SellingPricePaise);
         string? sku=string.IsNullOrWhiteSpace(input.Sku)?null:input.Sku.Trim().ToUpperInvariant();
-        if(sku?.Length>128) throw new ArgumentException("SKU is too long.");
+        if (sku?.Length>128) throw new ArgumentException("SKU is too long.");
         string? barcode=BarcodeNormalizer.Normalize(input.Barcode);
-        return Catalogue(businessId,locationId,expectedSettingsRevision,true,(db,tx,scope)=>
+        return ExecuteCatalogueTransaction(businessId,locationId,expectedSettingsRevision,true,(db,tx,scope)=>
         {
-            if(input.TrackStock && !scope.Modules.HasFlag(ShopModules.Inventory))
+            if (input.TrackStock && !scope.Modules.HasFlag(ShopModules.Inventory))
                 throw new ArgumentException("Inventory is disabled for this business.");
             return ProductRepository.Create(db, tx, scope, input, unit, name, sku, barcode);
         });
@@ -74,12 +80,12 @@ public sealed partial class OwnerPreviewSession
 
     public IReadOnlyList<StagedProduct> SearchStagedProducts(long businessId,long locationId,string search="",int limit=100)
     {
-        if(limit is <1 or >200) throw new ArgumentOutOfRangeException(nameof(limit));
+        if (limit is <1 or >200) throw new ArgumentOutOfRangeException(nameof(limit));
         string key=(search??"").Trim().ToUpperInvariant();
-        if(key.Length>300) throw new ArgumentException("Search is too long.");
+        if (key.Length>300) throw new ArgumentException("Search is too long.");
         string exactCode=BarcodeNormalizer.TryCanonicalGtin(key)??key;
         string prefix=key.Replace("!","!!").Replace("%","!%").Replace("_","!_")+"%";
-        return Catalogue<IReadOnlyList<StagedProduct>>(businessId,locationId,null,false,(db,tx,scope)=>
+        return ExecuteCatalogueTransaction<IReadOnlyList<StagedProduct>>(businessId,locationId,null,false,(db,tx,scope)=>
         {
             return ProductRepository.Search(db, tx, scope, key, exactCode, prefix, limit);
         });
@@ -89,7 +95,7 @@ public sealed partial class OwnerPreviewSession
         long listingId,long expectedProductRevision,long? sellingPricePaise)
     {
         ValidatePrice(sellingPricePaise);
-        return Catalogue(businessId,locationId,expectedSettingsRevision,true,(db,tx,scope)=>
+        return ExecuteCatalogueTransaction(businessId,locationId,expectedSettingsRevision,true,(db,tx,scope)=>
         {
             return ProductRepository.UpdatePrice(db, tx, scope, listingId, expectedProductRevision, sellingPricePaise);
         });
@@ -97,7 +103,7 @@ public sealed partial class OwnerPreviewSession
 
     private static void ValidatePrice(long? price)
     {
-        if(price.HasValue && (price.Value<1 || price.Value>100000000000))
+        if (price.HasValue && (price.Value<1 || price.Value>100000000000))
             throw new ArgumentOutOfRangeException(nameof(price),"Use a positive selling price in paise or leave it blank.");
     }
 

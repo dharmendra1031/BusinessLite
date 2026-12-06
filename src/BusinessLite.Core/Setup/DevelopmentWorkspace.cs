@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using BusinessLite.Core.Products;
 
 namespace BusinessLite.Core.Setup;
@@ -32,7 +33,7 @@ public sealed class DevelopmentWorkspace : IDisposable
             return new(Array.Empty<StagedProduct>(), ProductOperationError.AccessDenied,
                 "Owner access denied or expired.");
 
-        return ProductApplicationService.Search(session!, scope!, query);
+        return ProductApplicationService.Search(session, scope, query);
     }
 
     public Task<ProductOperationResult<IReadOnlyList<StagedProduct>>> SearchProductsAsync(string query)
@@ -42,7 +43,7 @@ public sealed class DevelopmentWorkspace : IDisposable
                 Array.Empty<StagedProduct>(), ProductOperationError.AccessDenied,
                 "Owner access denied or expired."));
 
-        return Task.Run(() => ProductApplicationService.Search(session!, scope!, query));
+        return Task.Run(() => ProductApplicationService.Search(session, scope, query));
     }
 
     public Task<ProductOperationResult<long>> SaveProductAsync(
@@ -52,10 +53,12 @@ public sealed class DevelopmentWorkspace : IDisposable
             return Task.FromResult(new ProductOperationResult<long>(
                 0, ProductOperationError.AccessDenied, "Owner access denied or expired. Sign in again."));
 
-        return Task.Run(() => ProductApplicationService.Save(session!, scope!, input, existing, pricePaise));
+        return Task.Run(() => ProductApplicationService.Save(session, scope, input, existing, pricePaise));
     }
 
-    private bool TryCaptureProductScope(out OwnerPreviewSession? session, out OwnerBusinessPreview? scope)
+    private bool TryCaptureProductScope(
+        [NotNullWhen(true)] out OwnerPreviewSession? session,
+        [NotNullWhen(true)] out OwnerBusinessPreview? scope)
     {
         session = OwnerSession;
         scope = SelectedBusiness;
@@ -97,9 +100,8 @@ public sealed class DevelopmentWorkspace : IDisposable
 
     public IReadOnlyList<OwnerBusinessPreview> ListOwnerBusinesses()
     {
-        var rows = RequireOwnerSession().ListBusinesses();
         SelectedBusiness = null;
-        return rows;
+        return RequireOwnerSession().ListBusinesses();
     }
 
     public OwnerBusinessPreview SelectOwnerBusiness(long businessId, long locationId)
