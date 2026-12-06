@@ -2,7 +2,7 @@ name: Database foundation
 on:
   push:
     branches: [development]
-    paths: ['src/**', 'tests/**', '.github/workflows/database.yml']
+    paths: ['src/**', 'tests/**', '.editorconfig', '.github/workflows/database.yml']
 permissions:
   contents: read
 jobs:
@@ -17,5 +17,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Build database tests and Core with warnings as errors
+        run: dotnet build tests/BusinessLite.DatabaseTests -c Release -warnaserror
       - name: Run actual SQLite integration tests
-        run: dotnet run --project tests/BusinessLite.DatabaseTests -c Release
+        run: dotnet run --project tests/BusinessLite.DatabaseTests -c Release --no-build

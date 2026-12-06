@@ -1,14 +1,22 @@
 using BusinessLite.Core.Database;
-using Microsoft.Data.Sqlite;
 
 namespace BusinessLite.Core.Setup;
 
 [Flags]
 public enum ShopModules
 {
-    None=0, Purchase=1, Inventory=2, Supplier=4, SupplierPayables=8,
-    Customer=16, CustomerCredit=32, SalesReturn=64, PurchaseReturn=128,
-    CashRegister=256, Discount=512, SalesReports=1024
+    None = 0,
+    Purchase = 1,
+    Inventory = 2,
+    Supplier = 4,
+    SupplierPayables = 8,
+    Customer = 16,
+    CustomerCredit = 32,
+    SalesReturn = 64,
+    PurchaseReturn = 128,
+    CashRegister = 256,
+    Discount = 512,
+    SalesReports = 1024
 }
 
 public sealed record StagedShop(long Id, string Name, long Revision, ShopModules Modules)
@@ -20,10 +28,14 @@ public static partial class DeveloperSetup
 {
     public static List<StagedShop> ListStagedBusinesses(string path, string developerUsername, string developerPassword)
     {
-        using var db=LocalDatabase.Open(path);
-        using var tx=db.BeginTransaction(deferred:false);
-        long? developer=Authenticate(db,tx,UsernameKey(developerUsername),developerPassword);
-        if (!developer.HasValue) { tx.Commit(); throw new UnauthorizedAccessException("Developer authentication failed."); }
+        using var db = LocalDatabase.Open(path);
+        using var tx = db.BeginTransaction(deferred: false);
+        long? developer = Authenticate(db, tx, UsernameKey(developerUsername), developerPassword);
+        if (!developer.HasValue)
+        {
+            tx.Commit();
+            throw new UnauthorizedAccessException("Developer authentication failed.");
+        }
         var shops = StagedBusinessRepository.List(db, tx);
         tx.Commit();
         return shops;
@@ -47,19 +59,29 @@ public static partial class DeveloperSetup
         string developerPassword, long businessId, long expectedRevision, ShopModules flags,
         string ownerUsername, string ownerPassword, bool refresh)
     {
-        const ShopModules allowed=(ShopModules)2047;
-        if ((flags & ~allowed)!=0 ||
+        const ShopModules allowed = ShopModules.Purchase | ShopModules.Inventory | ShopModules.Supplier |
+            ShopModules.SupplierPayables | ShopModules.Customer | ShopModules.CustomerCredit |
+            ShopModules.SalesReturn | ShopModules.PurchaseReturn | ShopModules.CashRegister |
+            ShopModules.Discount | ShopModules.SalesReports;
+        if ((flags & ~allowed) != 0 ||
             (flags.HasFlag(ShopModules.CustomerCredit) && !flags.HasFlag(ShopModules.Customer)) ||
             (flags.HasFlag(ShopModules.SupplierPayables) && (!flags.HasFlag(ShopModules.Supplier) || !flags.HasFlag(ShopModules.Purchase))) ||
             (flags.HasFlag(ShopModules.PurchaseReturn) && !flags.HasFlag(ShopModules.Purchase)))
             throw new ArgumentException("Invalid module dependencies.");
-        using var db=LocalDatabase.Open(path);
-        using var tx=db.BeginTransaction(deferred:false);
-        long? developer=Authenticate(db,tx,UsernameKey(developerUsername),developerPassword);
-        if (!developer.HasValue) { tx.Commit(); throw new UnauthorizedAccessException("Developer authentication failed."); }
-        long? owner=Authenticate(db,tx,UsernameKey(ownerUsername),ownerPassword,"Normal");
-        if (!owner.HasValue || !StagedBusinessRepository.IsOwner(db,tx,owner.Value,businessId))
-        { tx.Commit(); throw new UnauthorizedAccessException("Business owner authorization failed."); }
+        using var db = LocalDatabase.Open(path);
+        using var tx = db.BeginTransaction(deferred: false);
+        long? developer = Authenticate(db, tx, UsernameKey(developerUsername), developerPassword);
+        if (!developer.HasValue)
+        {
+            tx.Commit();
+            throw new UnauthorizedAccessException("Developer authentication failed.");
+        }
+        long? owner = Authenticate(db, tx, UsernameKey(ownerUsername), ownerPassword, "Normal");
+        if (!owner.HasValue || !StagedBusinessRepository.IsOwner(db, tx, owner.Value, businessId))
+        {
+            tx.Commit();
+            throw new UnauthorizedAccessException("Business owner authorization failed.");
+        }
         StagedBusinessRepository.UpdateModules(db, tx, developer.Value, owner.Value, businessId, expectedRevision, flags);
         // Build the refreshed snapshot before commit: a read failure rolls back the write.
         List<StagedShop> shops = refresh ? StagedBusinessRepository.List(db, tx) : [];

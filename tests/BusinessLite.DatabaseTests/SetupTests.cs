@@ -60,6 +60,37 @@ internal static class SetupTests
         catch(ArgumentException) { Check(true,"Module dependency denied"); }
         try { DeveloperSetup.SaveStagedModules(path,"developer",developerPassword,first,newSnack.Revision,updated,"owner2",ownerPassword); throw new Exception("Wrong owner"); }
         catch(UnauthorizedAccessException) { Check(true,"Other owner denied"); }
+        // Force an audit insert failure after the module UPDATE. Both must roll back.
+        using (var command = db.CreateCommand())
+        {
+            command.CommandText = """
+                CREATE TRIGGER TestRejectModuleAudit
+                BEFORE INSERT ON AuditEvents
+                WHEN NEW.Action='StageModules'
+                BEGIN SELECT RAISE(ABORT, 'Synthetic audit failure'); END;
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        try
+        {
+            workspace.SaveModulesAndRefresh(developerPassword, newSnack, ShopModules.SalesReports,
+                "owner1", ownerPassword);
+            throw new InvalidOperationException("Module update survived audit failure.");
+        }
+        catch (SqliteException exception) when (exception.SqliteErrorCode == 19)
+        {
+            Check(true, "Atomic module save rejects audit failure");
+        }
+        finally
+        {
+            using var command = db.CreateCommand();
+            command.CommandText = "DROP TRIGGER TestRejectModuleAudit;";
+            command.ExecuteNonQuery();
+        }
+
+        Check(workspace.ListStagedBusinesses(developerPassword).Single(x => x.Id == first) == newSnack,
+            "Audit failure rolls back module flags and revision");
         Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM AuditEvents WHERE Action='StageModules'"))==1,"Module audit");
         for(int i=0;i<5;i++) Check(!DeveloperSetup.VerifyDeveloper(path,"developer","wrong"),"Failed attempt "+(i+1));
         Check(!DeveloperSetup.VerifyDeveloper(path,"developer",developerPassword),"Temporary lockout persists");
