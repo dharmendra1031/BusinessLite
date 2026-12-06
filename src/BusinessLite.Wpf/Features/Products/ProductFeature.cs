@@ -1,0 +1,136 @@
+using System.Windows;
+using System.Windows.Controls;
+using BusinessLite.Core.Diagnostics;
+using BusinessLite.Core.Presentation;
+using BusinessLite.Core.Setup;
+
+namespace BusinessLite.Wpf;
+
+// The host owns window chrome, page lifetime, footer actions and validation focus.
+internal interface IProductPageHost
+{
+    StackPanel OpenPage(SetupPage page);
+    void ShowActions(Button first, Button second, Button defaultButton, Control focus);
+    void FocusField(Control control);
+    void ClearValidation();
+    void ShowValidation(Control control, string message);
+    void ReturnToOwnerLogin();
+}
+
+// The feature owns catalogue views, commands and the shared product workflow.
+internal sealed class ProductFeature
+{
+    private readonly IProductPageHost host;
+    private readonly DevelopmentWorkspace workspace;
+    private readonly ActionFeedback feedback;
+    private readonly TextBlock status;
+    private readonly bool test;
+    private readonly ProductWorkflow workflow;
+
+    internal Button NavigationButton { get; } = new() { Content = "Products" };
+    internal ProductListView List { get; }
+    internal ProductEditorView Editor { get; }
+
+    internal ProductFeature(IProductPageHost host, DevelopmentWorkspace workspace,
+        ActionFeedback feedback, TextBlock status, bool test)
+    {
+        this.host = host;
+        this.workspace = workspace;
+        this.feedback = feedback;
+        this.status = status;
+        this.test = test;
+        List = new ProductListView(() => ShowEditor(null), EditSelectedProduct,
+            SearchAsync, exception => ReportFailure(DiagnosticOperation.ProductSearch, exception));
+        Editor = new ProductEditorView(SaveAsync, () => ShowListAsync(),
+            exception => ReportFailure(DiagnosticOperation.ProductSave, exception));
+        workflow = new ProductWorkflow(workspace,
+            new ProductWorkflowView(List, Editor.productSave, feedback, status,
+                host.ReturnToOwnerLogin, () => ShowListAsync(afterSave: true)));
+        NavigationButton.Command = new AsyncCommand(() => ShowListAsync(),
+            exception => ReportFailure(DiagnosticOperation.ProductSearch, exception));
+    }
+
+    internal FrameworkElement[] ReusableControls =>
+    [
+        NavigationButton, List.productSearch, List.productFind, List.productGrid, List.productAdd, List.productEdit,
+        Editor.productName, Editor.productUnit, Editor.productPrice, Editor.productSku, Editor.productBarcode,
+        Editor.productTrack, Editor.productSave, Editor.productCancel
+    ];
+
+    internal void Reset()
+    {
+        Editor.productSave.IsDefault = false;
+        List.productFind.IsDefault = false;
+        List.Reset();
+        Editor.Reset();
+    }
+
+    private bool CanOperate => !feedback.IsBusy && workspace.HasProductScope;
+
+    private async Task ShowListAsync(bool afterSave = false)
+    {
+        if (!CanOperate) return;
+
+        var panel = host.OpenPage(SetupPage.Products);
+        List.Render(panel);
+        host.ShowActions(List.productAdd, List.productEdit, List.productFind, List.productSearch);
+        await workflow.RefreshAsync(List.SearchQuery, afterSave);
+        if (List.productGrid.Parent is not null)
+            host.FocusField(List.productSearch);
+    }
+
+    private void EditSelectedProduct()
+    {
+        if (List.SelectedProduct is StagedProduct row)
+            ShowEditor(row);
+        else
+            status.Text = "Select a product to edit its price.";
+    }
+
+    private void ShowEditor(StagedProduct? row)
+    {
+        if (!CanOperate || workspace.SelectedBusiness is not { } business) return;
+
+        var panel = host.OpenPage(row is null ? SetupPage.ProductCreate : SetupPage.ProductPrice);
+        Editor.Render(panel, row, business.Currency, business.Modules.HasFlag(ShopModules.Inventory));
+        host.ShowActions(Editor.productSave, Editor.productCancel, Editor.productSave,
+            row is null ? Editor.productName : Editor.productPrice);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!CanOperate || Editor.productPrice.Parent is null) return;
+        host.ClearValidation();
+
+        var validation = Editor.ValidateDraft();
+        if (!validation.IsValid)
+        {
+            host.ShowValidation(Editor.FieldFor(validation.Field), validation.Message!);
+            return;
+        }
+
+        // Capture the draft before leaving the UI thread.
+        var existing = Editor.EditingProduct;
+        var price = validation.PricePaise;
+        var input = Editor.CreateInput(price);
+        await workflow.SaveAsync(input, existing, price);
+    }
+
+    private async Task SearchAsync()
+    {
+        if (!CanOperate || List.productGrid.Parent is null) return;
+
+        string query = List.SearchQuery;
+        await workflow.SearchAsync(query);
+    }
+
+    private void ReportFailure(DiagnosticOperation operation, Exception exception)
+    {
+        LocalDiagnostics.Record(operation, exception);
+        status.Text = "The operation could not be confirmed. Refresh the catalogue before retrying.";
+#if BUSINESSLITE_UI_SMOKE
+        if (test)
+            throw new InvalidOperationException("Unexpected product command failure.", exception);
+#endif
+    }
+}

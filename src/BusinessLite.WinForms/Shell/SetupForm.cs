@@ -5,16 +5,20 @@ using BusinessLite.Licensing;
 
 namespace BusinessLite.WinForms;
 
-internal sealed partial class SetupForm : Form
+internal sealed partial class SetupForm : Form, IProductPageHost
 {
     private readonly LoginView loginView = new();
     private readonly BusinessSetupView businessSetupView = new();
     private readonly LicenceView licenceView = new();
     private readonly DevelopmentWorkspace workspaceState;
     private readonly ActionFeedback feedback;
-    private readonly ProductWorkflow productWorkflow;
+    private readonly ProductFeature productFeature;
     private string path => workspaceState.DatabasePath;
     private readonly bool test;
+    // A short heading colour transition changes only paint, not layout or input.
+    private readonly System.Windows.Forms.Timer headingTimer = new() { Interval = 16 };
+    private Label? animatedHeading;
+    private long headingStart;
     private readonly Panel body = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = ThemePalette.Canvas };
     private readonly TableLayoutPanel contentHost = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
     private readonly FlowLayoutPanel footer = new()
@@ -94,9 +98,7 @@ internal sealed partial class SetupForm : Form
         contentHost.Controls.Add(body, 0, 0); contentHost.Controls.Add(footer, 0, 1);
         footer.Visible = false;
         shell.Controls.Add(navigation, 0, 0); shell.Controls.Add(contentHost, 1, 0); feedback = new ActionFeedback(this, shell, status, contentHost, footer, test);
-        productWorkflow = new ProductWorkflow(workspaceState,
-            new ProductWorkflowView(productList, productSave, feedback, status,
-                OwnerLoginPage, () => ProductsPageAsync(afterSave: true)));
+        productFeature = new ProductFeature(this, workspaceState, feedback, status, test);
         ApplyStyle();
         profile.FormattingEnabled = true;
         profile.Format += (_, e) => { if (e.ListItem is ShopProfile selected) e.Value = SetupNavigation.ProfileLabel(selected); };
@@ -122,7 +124,14 @@ internal sealed partial class SetupForm : Form
         ownerLogin.Click += (_, _) => OwnerSignIn();
         ownerSelect.Click += (_, _) => OpenOwnerBusiness();
         ownerSwitch.Click += (_, _) => ShowOwnerSelection();
-        WireProducts();
+        headingTimer.Tick += (_, _) =>
+        {
+            if (animatedHeading is null || animatedHeading.IsDisposed) { headingTimer.Stop(); return; }
+            double progress = Math.Min(1, System.Diagnostics.Stopwatch.GetElapsedTime(headingStart).TotalMilliseconds / 180);
+            animatedHeading.ForeColor = Color.FromArgb((int)(Muted.R + (Ink.R - Muted.R) * progress),
+                (int)(Muted.G + (Ink.G - Muted.G) * progress), (int)(Muted.B + (Ink.B - Muted.B) * progress));
+            if (progress >= 1) { headingTimer.Stop(); animatedHeading = null; }
+        };
         var sessionTimer = new System.Windows.Forms.Timer { Interval = 5000 };
         sessionTimer.Tick += (_, _) => { if (!feedback.IsBusy && ownerSession?.IsExpired == true) { LoginPage(); status.Text = "Owner access timed out. Sign in again."; } };
         FormClosing += (_, e) => { if (feedback.IsBusy) e.Cancel = true; };
@@ -143,7 +152,7 @@ internal sealed partial class SetupForm : Form
 
     private Control[] Reusable() => [username,password,developerName,business,type,owner,ownerName,ownerPassword,
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,
-        newShop,licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,workspace,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses,ownerSwitch,productsNav,productSearch,productFind,productGrid,productAdd,productEdit,productName,productUnit,productPrice,productSku,productBarcode,productTrack,productSave,productCancel];
+        newShop,licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,workspace,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses,ownerSwitch,.. productFeature.ReusableControls];
 
     private void ApplyStyle()
     {
@@ -182,14 +191,22 @@ internal sealed partial class SetupForm : Form
         newShop.Text = "New business"; refreshLicence.Text = "Refresh status";
     }
 
+    private void AnimateHeading(Label heading)
+    {
+        headingTimer.Stop(); animatedHeading = null;
+        if (test || !Visible || !SystemInformation.IsMenuAnimationEnabled) return;
+        animatedHeading = heading; heading.ForeColor = Muted;
+        headingStart = System.Diagnostics.Stopwatch.GetTimestamp(); headingTimer.Start();
+    }
+
     private FlowLayoutPanel Page(SetupPage page)
     {
         string title = SetupNavigation.Title(page);
-        ClearFieldError(); headingTimer.Stop(); ClearProductControls();
+        ClearFieldError(); headingTimer.Stop(); productFeature.Reset();
         PageLifecycle.Clear(Reusable(), body, footer, contentHost, navigation);
         shell.ColumnStyles[0].Width = Px(signedIn || preview is not null ? 222 : 310);
         SidebarView.Render(navigation, workspace, DeviceDpi, page, signedIn, ownerMode, preview,
-            newShop, listShops, licencePage, logout, productsNav, ownerSwitch, ownerBack);
+            newShop, listShops, licencePage, logout, productFeature.NavigationButton, ownerSwitch, ownerBack);
         var panel = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -250,10 +267,26 @@ internal sealed partial class SetupForm : Form
 
     private int Px(int value) => (int)Math.Round(value * DeviceDpi / 96.0);
     private void FitWorkArea() => NativeLayout.FitWorkArea(this);
-    private void FitPage() => NativeLayout.FitPage(body, contentHost, footer, status, productGrid,
+    private void FitPage() => NativeLayout.FitPage(body, contentHost, footer, status, productFeature.List.productGrid,
         signedIn || preview is not null, DeviceDpi, ref fitting);
 
     private Control? invalidField;
+    FlowLayoutPanel IProductPageHost.OpenPage(SetupPage page) => Page(page);
+    int IProductPageHost.ContentWidth => body.ClientSize.Width;
+    int IProductPageHost.Dpi => DeviceDpi;
+
+    void IProductPageHost.ShowActions(Button first, Button second, Button defaultButton, Control focus)
+    {
+        Actions(first, second);
+        AcceptButton = defaultButton;
+        PrepareKeyboard(focus);
+    }
+
+    void IProductPageHost.FocusField(Control control) => PrepareKeyboard(control);
+    void IProductPageHost.ClearValidation() => ClearFieldError();
+    void IProductPageHost.ShowValidation(Control control, string message) => Invalid(control, message);
+    void IProductPageHost.ReturnToOwnerLogin() => OwnerLoginPage();
+
     private void ClearFieldError()
     {
         if (invalidField is not null)

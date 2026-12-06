@@ -52,8 +52,8 @@ internal sealed partial class SetupForm
             Button[] required = name.StartsWith("03-") ? [save] :
                 name.StartsWith("04-") ? [saveModules] :
                 name.StartsWith("05-") ? [activateLicence, refreshLicence] :
-                name.StartsWith("09-") ? [productAdd, productEdit] :
-                name.StartsWith("10-") || name.StartsWith("11-") ? [productSave, productCancel] :
+                name.StartsWith("09-") ? [productFeature.List.productAdd, productFeature.List.productEdit] :
+                name.StartsWith("10-") || name.StartsWith("11-") ? [productFeature.Editor.productSave, productFeature.Editor.productCancel] :
                 throw new InvalidOperationException("Unknown signed-in capture: " + name);
             var actual = footer.Controls.OfType<FlowLayoutPanel>().SelectMany(row => row.Controls.OfType<Button>()).ToArray();
             if (!footer.Visible || status.Parent != footer || actual.Length != required.Length ||
@@ -166,48 +166,48 @@ internal sealed partial class SetupForm
             if (preview is null || preview.BusinessName != "Snack Shop" || signedIn || password.Text.Length != 0 ||
                 navigation.Controls.Contains(newShop)) throw new Exception("Owner preview failed");
             CaptureScreen("08-owner-dashboard");
-            productsNav.PerformClick(); await pendingProductAction;
-            if (productGrid.Rows.Count != 0) throw new Exception("Unexpected initial products");
-            productAdd.PerformClick();
-            if (productName.Parent is null || productPrice.Parent is null || productName.Parent == productPrice.Parent ||
+            productFeature.NavigationButton.PerformClick(); await productFeature.PendingAction;
+            if (productFeature.List.productGrid.Rows.Count != 0) throw new Exception("Unexpected initial products");
+            productFeature.List.productAdd.PerformClick();
+            if (productFeature.Editor.productName.Parent is null || productFeature.Editor.productPrice.Parent is null || productFeature.Editor.productName.Parent == productFeature.Editor.productPrice.Parent ||
                 !navigation.Controls.OfType<Label>().Any(label => label.Text.Contains("Snack Shop")))
                 throw new Exception("Business SaaS-inspired product layout missing.");
-            if (productTrack.Parent is not null) throw new Exception("Inventory OFF shows tracking");
-            productSave.PerformClick(); await pendingProductAction;
-            if (invalidField != productName) throw new Exception("Product name validation missing");
-            productName.Text = "Samosa"; productPrice.Text = "10"; productSku.Text = "SN-1"; productBarcode.Text = "4006381333932";
-            productSave.PerformClick(); await pendingProductAction;
-            if (invalidField != productBarcode) throw new Exception("Invalid barcode not highlighted");
-            productBarcode.Text = "4006381333931";
+            if (productFeature.Editor.productTrack.Parent is not null) throw new Exception("Inventory OFF shows tracking");
+            productFeature.Editor.productSave.PerformClick(); await productFeature.PendingAction;
+            if (invalidField != productFeature.Editor.productName) throw new Exception("Product name validation missing");
+            productFeature.Editor.productName.Text = "Samosa"; productFeature.Editor.productPrice.Text = "10"; productFeature.Editor.productSku.Text = "SN-1"; productFeature.Editor.productBarcode.Text = "4006381333932";
+            productFeature.Editor.productSave.PerformClick(); await productFeature.PendingAction;
+            if (invalidField != productFeature.Editor.productBarcode) throw new Exception("Invalid barcode not highlighted");
+            productFeature.Editor.productBarcode.Text = "4006381333931";
             CaptureScreen("10-product-create");
-            productSave.PerformClick(); await pendingProductAction;
-            if (productGrid.Rows.Count != 1) throw new Exception("Product create UI failed");
+            productFeature.Editor.productSave.PerformClick(); await productFeature.PendingAction;
+            if (productFeature.List.productGrid.Rows.Count != 1) throw new Exception("Product create UI failed");
             CaptureScreen("09-products");
             if (feedback.LastOutcome != "success" || feedback.IsBusy || !shell.Enabled) throw new Exception("Success feedback or action restoration missing");
-            productAdd.PerformClick(); productName.Text = "Duplicate"; productPrice.Text = "11"; productSku.Text = "SN-1";
-            productSave.PerformClick(); await pendingProductAction;
-            if (feedback.LastOutcome != "failure" || productName.Text != "Duplicate" || feedback.IsBusy || !productSave.Enabled)
+            productFeature.List.productAdd.PerformClick(); productFeature.Editor.productName.Text = "Duplicate"; productFeature.Editor.productPrice.Text = "11"; productFeature.Editor.productSku.Text = "SN-1";
+            productFeature.Editor.productSave.PerformClick(); await productFeature.PendingAction;
+            if (feedback.LastOutcome != "failure" || productFeature.Editor.productName.Text != "Duplicate" || feedback.IsBusy || !productFeature.Editor.productSave.Enabled)
                 throw new Exception("Failure popup or input retention missing");
-            productCancel.PerformClick(); await pendingProductAction;
-            if (productGrid.Rows.Count != 1) throw new Exception("Duplicate product was committed");
-            productSearch.Text = "missing"; productFind.PerformClick(); await pendingProductAction;
-            if (productGrid.Rows.Count != 0) throw new Exception("Product search failed");
-            productSearch.Text = "SN-1"; productFind.PerformClick(); await pendingProductAction;
-            if (productGrid.Rows.Count != 1) throw new Exception("Product SKU search failed");
-            productSearch.Text = "04006381333931"; productFind.PerformClick(); await pendingProductAction;
-            if (productGrid.Rows.Count != 1) throw new Exception("Equivalent barcode UI search failed");
-            productGrid.Rows[0].Selected = true; productEdit.PerformClick();
-            productPrice.Text = "12.50"; CaptureScreen("11-product-price");
-            productSave.PerformClick(); await pendingProductAction;
-            if (productGrid.Rows.Count != 1 || productGrid.Rows[0].Tag is not StagedProduct changedProduct || changedProduct.SellingPricePaise != 1250)
+            productFeature.Editor.productCancel.PerformClick(); await productFeature.PendingAction;
+            if (productFeature.List.productGrid.Rows.Count != 1) throw new Exception("Duplicate product was committed");
+            productFeature.List.productSearch.Text = "missing"; productFeature.List.productFind.PerformClick(); await productFeature.PendingAction;
+            if (productFeature.List.productGrid.Rows.Count != 0) throw new Exception("Product search failed");
+            productFeature.List.productSearch.Text = "SN-1"; productFeature.List.productFind.PerformClick(); await productFeature.PendingAction;
+            if (productFeature.List.productGrid.Rows.Count != 1) throw new Exception("Product SKU search failed");
+            productFeature.List.productSearch.Text = "04006381333931"; productFeature.List.productFind.PerformClick(); await productFeature.PendingAction;
+            if (productFeature.List.productGrid.Rows.Count != 1) throw new Exception("Equivalent barcode UI search failed");
+            productFeature.List.productGrid.Rows[0].Selected = true; productFeature.List.productEdit.PerformClick();
+            productFeature.Editor.productPrice.Text = "12.50"; CaptureScreen("11-product-price");
+            productFeature.Editor.productSave.PerformClick(); await productFeature.PendingAction;
+            if (productFeature.List.productGrid.Rows.Count != 1 || productFeature.List.productGrid.Rows[0].Tag is not StagedProduct changedProduct || changedProduct.SellingPricePaise != 1250)
                 throw new Exception("Product price UI failed");
             ownerSwitch.PerformClick();
             if (ownerBusinesses.Items.Count != 2 || password.Text.Length != 0) throw new Exception("Business switch list failed");
             ownerBusinesses.SelectedIndex = 1;
             ownerSelect.PerformClick();
             if (preview?.BusinessName != "Tea Shop" || password.Text.Length != 0) throw new Exception("Passwordless authorized switch failed");
-            productsNav.PerformClick(); await pendingProductAction;
-            if (productGrid.Rows.Count != 0) throw new Exception("Other business catalogue leaked");
+            productFeature.NavigationButton.PerformClick(); await productFeature.PendingAction;
+            if (productFeature.List.productGrid.Rows.Count != 0) throw new Exception("Other business catalogue leaked");
             var former = ownerSession;
             ownerBack.PerformClick();
             if (ownerMode || preview is not null || ownerSession is not null || ownerBusinesses.Items.Count != 0) throw new Exception("Owner logout failed");

@@ -4,19 +4,21 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using BusinessLite.Core.Setup;
 using BusinessLite.Licensing;
 
 namespace BusinessLite.Wpf;
 
-internal sealed partial class SetupWindow : Window
+internal sealed partial class SetupWindow : Window, IProductPageHost
 {
     private readonly LoginView loginView = new();
     private readonly BusinessSetupView businessSetupView = new();
     private readonly LicenceView licenceView = new();
     private readonly DevelopmentWorkspace workspaceState;
     private readonly ActionFeedback feedback;
-    private readonly ProductWorkflow productWorkflow;
+    private readonly ProductFeature productFeature;
+    private readonly bool uiTest;
     private string path => workspaceState.DatabasePath;
     private readonly StackPanel body = new() { Margin = new Thickness(20) };
     private readonly Grid shell = new();
@@ -67,10 +69,6 @@ internal sealed partial class SetupWindow : Window
     internal SetupWindow(DevelopmentWorkspace workspaceState, OfflineLicense licence, bool test)
     {
         this.workspaceState = workspaceState;
-        productList = new ProductListView(() => ProductEditor(null), EditSelectedProduct,
-            SearchProductsAsync, exception => ReportProductActionFailure(DiagnosticOperation.ProductSearch, exception));
-        productEditor = new ProductEditorView(SaveProductAsync, () => ProductsPageAsync(),
-            exception => ReportProductActionFailure(DiagnosticOperation.ProductSave, exception));
         this.licence = licence;
         uiTest = test;
         Title = "BusinessLite | WPF | Developer setup (development only)";
@@ -86,9 +84,7 @@ internal sealed partial class SetupWindow : Window
         contentHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         contentHost.Children.Add(scroll); footerFrame.Child = footer; Grid.SetRow(footerFrame, 1); contentHost.Children.Add(footerFrame);
         Grid.SetColumn(contentHost, 1); shell.Children.Add(contentHost); feedback = new ActionFeedback(this, shell, status, test);
-        productWorkflow = new ProductWorkflow(workspaceState,
-            new ProductWorkflowView(productList, productSave, feedback, status,
-                OwnerLoginPage, () => ProductsPageAsync(afterSave: true)));
+        productFeature = new ProductFeature(this, workspaceState, feedback, status, test);
         body.SizeChanged += (_, _) => FitPage();
         ApplyStyle();
         commission.Click += (_, _) => CommissionInstallation(); login.Click += (_, _) => SignInDeveloper();
@@ -105,7 +101,6 @@ internal sealed partial class SetupWindow : Window
         ownerLogin.Click += (_, _) => OwnerSignIn();
         ownerSelect.Click += (_, _) => OpenOwnerBusiness();
         ownerSwitch.Click += (_, _) => ShowOwnerSelection();
-        WireProducts();
         var sessionTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         sessionTimer.Tick += (_, _) => { if (!feedback.IsBusy && ownerSession?.IsExpired == true) { LoginPage(); status.Text = "Owner access timed out. Sign in again."; } };
         Closing += (_, e) => { if (feedback.IsBusy) e.Cancel = true; };
@@ -127,7 +122,7 @@ internal sealed partial class SetupWindow : Window
 
     private FrameworkElement[] Reusable() => [username,password,developerName,business,type,owner,ownerName,ownerPassword,
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,newShop,
-        licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses,ownerSwitch,productsNav,productSearch,productFind,productGrid,productAdd,productEdit,productName,productUnit,productPrice,productSku,productBarcode,productTrack,productSave,productCancel];
+        licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses,ownerSwitch,.. productFeature.ReusableControls];
 
     private sealed class ProfileTextConverter : System.Windows.Data.IValueConverter
     {
@@ -162,19 +157,36 @@ internal sealed partial class SetupWindow : Window
         listShops.Content = "Businesses & modules"; logout.Content = "Sign out";
     }
 
+    private void AnimateHeading(TextBlock heading)
+    {
+        if (uiTest || !IsLoaded || !SystemParameters.MenuAnimation) return;
+        heading.BeginAnimation(OpacityProperty, new DoubleAnimation(0.78, 1, TimeSpan.FromMilliseconds(180))
+        { FillBehavior = FillBehavior.Stop, EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
+    }
+
+    private void AnimateButton(Button button, bool hover)
+    {
+        if (uiTest || !SystemParameters.MenuAnimation || button.Background is not SolidColorBrush brush || brush.IsFrozen) return;
+        var original = (Color)brush.GetAnimationBaseValue(SolidColorBrush.ColorProperty);
+        var target = hover ? Color.FromRgb((byte)(original.R + (255 - original.R) * 0.06),
+            (byte)(original.G + (255 - original.G) * 0.06), (byte)(original.B + (255 - original.B) * 0.06)) : original;
+        brush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(brush.Color, target, TimeSpan.FromMilliseconds(150))
+        { FillBehavior = FillBehavior.HoldEnd });
+    }
+
     private void Page(SetupPage page)
     {
         string title = SetupNavigation.Title(page);
         ClearFieldError();
-        ownerLogin.IsDefault = false; ownerSelect.IsDefault = false; productSave.IsDefault = false; productFind.IsDefault = false;
-        ClearProductControls();
+        ownerLogin.IsDefault = false; ownerSelect.IsDefault = false;
+        productFeature.Reset();
         PageLifecycle.Clear(Reusable(), body, navigation, footer, footerFrame);
         status.Text = "";
         body.HorizontalAlignment = signedIn || preview is not null ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
         body.MaxWidth = signedIn || preview is not null ? double.PositiveInfinity : 460;
         shell.ColumnDefinitions[0].Width = new GridLength(signedIn || preview is not null ? 222 : 310);
         SidebarView.Render(navigation, page, signedIn, ownerMode, preview,
-            newShop, listShops, licencePage, logout, productsNav, ownerSwitch, ownerBack);
+            newShop, listShops, licencePage, logout, productFeature.NavigationButton, ownerSwitch, ownerBack);
         body.Children.Add(Copy(SetupNavigation.Breadcrumb(page, signedIn, preview is not null), 12, Muted, true));
         var heading = Copy(title, preview is not null ? 26 : 32, Ink, true); heading.Margin = new Thickness(0, 7, 0, 6); body.Children.Add(heading); AnimateHeading(heading);
         var desc = Copy(SetupNavigation.Description(signedIn, ownerMode, preview), 14, Muted);
@@ -198,9 +210,27 @@ internal sealed partial class SetupWindow : Window
     }
 
     private void FitWorkArea() => NativeLayout.FitWorkArea(this);
-    private void FitPage() => NativeLayout.FitPage(body, contentHost, productGrid, signedIn || preview is not null);
+    private void FitPage() => NativeLayout.FitPage(body, contentHost, productFeature.List.productGrid, signedIn || preview is not null);
 
     private Control? invalidField;
+    StackPanel IProductPageHost.OpenPage(SetupPage page)
+    {
+        Page(page);
+        return body;
+    }
+
+    void IProductPageHost.ShowActions(Button first, Button second, Button defaultButton, Control focus)
+    {
+        Actions(first, second);
+        defaultButton.IsDefault = true;
+        PrepareKeyboard(focus);
+    }
+
+    void IProductPageHost.FocusField(Control control) => PrepareKeyboard(control);
+    void IProductPageHost.ClearValidation() => ClearFieldError();
+    void IProductPageHost.ShowValidation(Control control, string message) => Invalid(control, message);
+    void IProductPageHost.ReturnToOwnerLogin() => OwnerLoginPage();
+
     private void ClearFieldError()
     {
         if (invalidField is not null)

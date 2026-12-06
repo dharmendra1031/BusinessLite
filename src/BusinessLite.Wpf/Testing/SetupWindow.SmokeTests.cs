@@ -35,8 +35,8 @@ internal sealed partial class SetupWindow
             throw new Exception("WPF identity label missing: " + name);
         if (signedIn || name.StartsWith("09-") || name.StartsWith("10-") || name.StartsWith("11-"))
         {
-            Button[] required = name.StartsWith("09-") ? [productAdd, productEdit] :
-                name.StartsWith("10-") || name.StartsWith("11-") ? [productSave, productCancel] :
+            Button[] required = name.StartsWith("09-") ? [productFeature.List.productAdd, productFeature.List.productEdit] :
+                name.StartsWith("10-") || name.StartsWith("11-") ? [productFeature.Editor.productSave, productFeature.Editor.productCancel] :
                 new[] { save, saveModules, activateLicence, refreshLicence }.Where(b => b.IsVisible).ToArray();
             if (!footerFrame.IsVisible || required.Length == 0 || status.Parent != footer)
                 throw new Exception("Persistent action area missing: " + name);
@@ -62,13 +62,13 @@ internal sealed partial class SetupWindow
         try
         {
             string secret = "Test-" + Guid.NewGuid().ToString("N");
-            if (!System.Windows.Data.BindingOperations.IsDataBound(productAdd, Button.CommandProperty) ||
-                !System.Windows.Data.BindingOperations.IsDataBound(productEdit, Button.CommandProperty) ||
-                !System.Windows.Data.BindingOperations.IsDataBound(productFind, Button.CommandProperty) ||
-                !System.Windows.Data.BindingOperations.IsDataBound(productSave, Button.CommandProperty) ||
-                !System.Windows.Data.BindingOperations.IsDataBound(productCancel, Button.CommandProperty) ||
-                productAdd.Command is null || productEdit.Command is null || productFind.Command is not AsyncCommand ||
-                productSave.Command is not AsyncCommand || productCancel.Command is null)
+            if (!System.Windows.Data.BindingOperations.IsDataBound(productFeature.List.productAdd, Button.CommandProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productFeature.List.productEdit, Button.CommandProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productFeature.List.productFind, Button.CommandProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productFeature.Editor.productSave, Button.CommandProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productFeature.Editor.productCancel, Button.CommandProperty) ||
+                productFeature.List.productAdd.Command is null || productFeature.List.productEdit.Command is null || productFeature.List.productFind.Command is not AsyncCommand ||
+                productFeature.Editor.productSave.Command is not AsyncCommand || productFeature.Editor.productCancel.Command is null)
                 throw new InvalidOperationException("Product navigation commands are not bound.");
 
             if (!System.Windows.Data.BindingOperations.IsDataBound(username, TextBox.TextProperty) ||
@@ -147,65 +147,65 @@ internal sealed partial class SetupWindow
             if (preview is null || preview.BusinessName != "Snack Shop" || signedIn || password.Password.Length != 0 ||
                 navigation.Children.Contains(newShop)) throw new Exception("Owner preview failed");
             Capture("08-owner-dashboard");
-            Click(productsNav); await CommandCompletion(productsNav);
-            if (!System.Windows.Data.BindingOperations.IsDataBound(productGrid, ItemsControl.ItemsSourceProperty) ||
-                !System.Windows.Data.BindingOperations.IsDataBound(productSearch, TextBox.TextProperty) ||
-                productGrid.Columns.Count != 5)
+            Click(productFeature.NavigationButton); await CommandCompletion(productFeature.NavigationButton);
+            if (!System.Windows.Data.BindingOperations.IsDataBound(productFeature.List.productGrid, ItemsControl.ItemsSourceProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productFeature.List.productSearch, TextBox.TextProperty) ||
+                productFeature.List.productGrid.Columns.Count != 5)
                 throw new Exception("Product XAML bindings or columns missing");
-            if (productGrid.Items.Count != 0) throw new Exception("Unexpected initial products");
-            Click(productAdd);
-            if (!System.Windows.Data.BindingOperations.IsDataBound(productName, TextBox.TextProperty) ||
-                !System.Windows.Data.BindingOperations.IsDataBound(productPrice, TextBox.TextProperty) ||
-                !System.Windows.Data.BindingOperations.IsDataBound(productSku, TextBox.TextProperty) ||
-                !System.Windows.Data.BindingOperations.IsDataBound(productBarcode, TextBox.TextProperty) ||
-                !System.Windows.Data.BindingOperations.IsDataBound(productUnit, System.Windows.Controls.Primitives.Selector.SelectedItemProperty) ||
-                !System.Windows.Data.BindingOperations.IsDataBound(productTrack, System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty))
+            if (productFeature.List.productGrid.Items.Count != 0) throw new Exception("Unexpected initial products");
+            Click(productFeature.List.productAdd);
+            if (!System.Windows.Data.BindingOperations.IsDataBound(productFeature.Editor.productName, TextBox.TextProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productFeature.Editor.productPrice, TextBox.TextProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productFeature.Editor.productSku, TextBox.TextProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productFeature.Editor.productBarcode, TextBox.TextProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productFeature.Editor.productUnit, System.Windows.Controls.Primitives.Selector.SelectedItemProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productFeature.Editor.productTrack, System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty))
                 throw new Exception("Product editor XAML bindings missing");
-            if (productUnit.SelectedItem is null)
+            if (productFeature.Editor.productUnit.SelectedItem is null)
                 throw new Exception("Product editor default unit missing");
-            if (productName.Parent is null || productPrice.Parent is null || productName.Parent == productPrice.Parent ||
+            if (productFeature.Editor.productName.Parent is null || productFeature.Editor.productPrice.Parent is null || productFeature.Editor.productName.Parent == productFeature.Editor.productPrice.Parent ||
                 !navigation.Children.OfType<Border>().Any(border => border.Child is TextBlock label && label.Text.Contains("Snack Shop")))
                 throw new Exception("Business SaaS-inspired product layout missing.");
-            if (productTrack.Parent is not null) throw new Exception("Inventory OFF shows tracking");
-            Click(productSave); await CommandCompletion(productSave);
-            if (invalidField != productName) throw new Exception("Product name validation missing");
-            productName.SetCurrentValue(TextBox.TextProperty, "Samosa"); productPrice.SetCurrentValue(TextBox.TextProperty, "10"); productSku.SetCurrentValue(TextBox.TextProperty, "SN-1"); productBarcode.SetCurrentValue(TextBox.TextProperty, "4006381333932");
-            Click(productSave); await CommandCompletion(productSave);
-            if (invalidField != productBarcode) throw new Exception("Invalid barcode not highlighted");
-            productBarcode.SetCurrentValue(TextBox.TextProperty, "4006381333931");
+            if (productFeature.Editor.productTrack.Parent is not null) throw new Exception("Inventory OFF shows tracking");
+            Click(productFeature.Editor.productSave); await CommandCompletion(productFeature.Editor.productSave);
+            if (invalidField != productFeature.Editor.productName) throw new Exception("Product name validation missing");
+            productFeature.Editor.productName.SetCurrentValue(TextBox.TextProperty, "Samosa"); productFeature.Editor.productPrice.SetCurrentValue(TextBox.TextProperty, "10"); productFeature.Editor.productSku.SetCurrentValue(TextBox.TextProperty, "SN-1"); productFeature.Editor.productBarcode.SetCurrentValue(TextBox.TextProperty, "4006381333932");
+            Click(productFeature.Editor.productSave); await CommandCompletion(productFeature.Editor.productSave);
+            if (invalidField != productFeature.Editor.productBarcode) throw new Exception("Invalid barcode not highlighted");
+            productFeature.Editor.productBarcode.SetCurrentValue(TextBox.TextProperty, "4006381333931");
             Capture("10-product-create");
-            Click(productSave); await CommandCompletion(productSave);
-            if (productGrid.Items.Count != 1) throw new Exception("Product create UI failed");
+            Click(productFeature.Editor.productSave); await CommandCompletion(productFeature.Editor.productSave);
+            if (productFeature.List.productGrid.Items.Count != 1) throw new Exception("Product create UI failed");
             Capture("09-products");
             if (feedback.LastOutcome != "success" || feedback.IsBusy || !shell.IsEnabled) throw new Exception("Success feedback or action restoration missing");
-            Click(productAdd);
-            if (productName.Text.Length != 0 || productPrice.Text.Length != 0 ||
-                productSku.Text.Length != 0 || productBarcode.Text.Length != 0)
+            Click(productFeature.List.productAdd);
+            if (productFeature.Editor.productName.Text.Length != 0 || productFeature.Editor.productPrice.Text.Length != 0 ||
+                productFeature.Editor.productSku.Text.Length != 0 || productFeature.Editor.productBarcode.Text.Length != 0)
                 throw new Exception("Product editor draft was not reset");
-            productName.SetCurrentValue(TextBox.TextProperty, "Duplicate"); productPrice.SetCurrentValue(TextBox.TextProperty, "11"); productSku.SetCurrentValue(TextBox.TextProperty, "SN-1");
-            Click(productSave); await CommandCompletion(productSave);
-            if (feedback.LastOutcome != "failure" || productName.Text != "Duplicate" || feedback.IsBusy || !productSave.IsEnabled)
+            productFeature.Editor.productName.SetCurrentValue(TextBox.TextProperty, "Duplicate"); productFeature.Editor.productPrice.SetCurrentValue(TextBox.TextProperty, "11"); productFeature.Editor.productSku.SetCurrentValue(TextBox.TextProperty, "SN-1");
+            Click(productFeature.Editor.productSave); await CommandCompletion(productFeature.Editor.productSave);
+            if (feedback.LastOutcome != "failure" || productFeature.Editor.productName.Text != "Duplicate" || feedback.IsBusy || !productFeature.Editor.productSave.IsEnabled)
                 throw new Exception("Failure popup or input retention missing");
-            Click(productCancel); await CommandCompletion(productCancel);
-            if (productGrid.Items.Count != 1) throw new Exception("Duplicate product was committed");
-            productSearch.SetCurrentValue(TextBox.TextProperty, "missing"); Click(productFind); await CommandCompletion(productFind);
-            if (productGrid.Items.Count != 0) throw new Exception("Product search failed");
-            productSearch.SetCurrentValue(TextBox.TextProperty, "SN-1"); Click(productFind); await CommandCompletion(productFind);
-            if (productGrid.Items.Count != 1) throw new Exception("Product SKU search failed");
-            productSearch.SetCurrentValue(TextBox.TextProperty, "04006381333931"); Click(productFind); await CommandCompletion(productFind);
-            if (productGrid.Items.Count != 1) throw new Exception("Equivalent barcode UI search failed");
-            productGrid.SelectedIndex = 0; Click(productEdit);
-            productPrice.SetCurrentValue(TextBox.TextProperty, "12.50"); Capture("11-product-price");
-            Click(productSave); await CommandCompletion(productSave);
-            if (productGrid.Items.Count != 1 || productGrid.Items[0] is not ProductDisplay changedProduct || changedProduct.Source.SellingPricePaise != 1250)
+            Click(productFeature.Editor.productCancel); await CommandCompletion(productFeature.Editor.productCancel);
+            if (productFeature.List.productGrid.Items.Count != 1) throw new Exception("Duplicate product was committed");
+            productFeature.List.productSearch.SetCurrentValue(TextBox.TextProperty, "missing"); Click(productFeature.List.productFind); await CommandCompletion(productFeature.List.productFind);
+            if (productFeature.List.productGrid.Items.Count != 0) throw new Exception("Product search failed");
+            productFeature.List.productSearch.SetCurrentValue(TextBox.TextProperty, "SN-1"); Click(productFeature.List.productFind); await CommandCompletion(productFeature.List.productFind);
+            if (productFeature.List.productGrid.Items.Count != 1) throw new Exception("Product SKU search failed");
+            productFeature.List.productSearch.SetCurrentValue(TextBox.TextProperty, "04006381333931"); Click(productFeature.List.productFind); await CommandCompletion(productFeature.List.productFind);
+            if (productFeature.List.productGrid.Items.Count != 1) throw new Exception("Equivalent barcode UI search failed");
+            productFeature.List.productGrid.SelectedIndex = 0; Click(productFeature.List.productEdit);
+            productFeature.Editor.productPrice.SetCurrentValue(TextBox.TextProperty, "12.50"); Capture("11-product-price");
+            Click(productFeature.Editor.productSave); await CommandCompletion(productFeature.Editor.productSave);
+            if (productFeature.List.productGrid.Items.Count != 1 || productFeature.List.productGrid.Items[0] is not ProductDisplay changedProduct || changedProduct.Source.SellingPricePaise != 1250)
                 throw new Exception("Product price UI failed");
             Click(ownerSwitch);
             if (ownerBusinesses.Items.Count != 2 || password.Password.Length != 0) throw new Exception("Business switch list failed");
             ownerBusinesses.SelectedIndex = 1;
             Click(ownerSelect);
             if (preview?.BusinessName != "Tea Shop" || password.Password.Length != 0) throw new Exception("Passwordless authorized switch failed");
-            Click(productsNav); await CommandCompletion(productsNav);
-            if (productGrid.Items.Count != 0) throw new Exception("Other business catalogue leaked");
+            Click(productFeature.NavigationButton); await CommandCompletion(productFeature.NavigationButton);
+            if (productFeature.List.productGrid.Items.Count != 0) throw new Exception("Other business catalogue leaked");
             var former = ownerSession;
             Click(ownerBack);
             if (ownerMode || preview is not null || ownerSession is not null || ownerBusinesses.Items.Count != 0) throw new Exception("Owner logout failed");
