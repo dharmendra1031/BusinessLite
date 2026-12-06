@@ -74,7 +74,8 @@ internal static partial class ProductRepository
             if (active is null || product.Revision != line.Match.ProductRevision)
                 throw new ArgumentException("Product price or unit changed. Remove the old cart lines and select the product again.");
             var current = product.Select(active.Id);
-            if (current.Unit != line.Match.Unit || current.BaseSellingPricePaise != line.Match.BaseSellingPricePaise ||
+            if (current.ProductName != line.Match.ProductName || current.Unit != line.Match.Unit ||
+                current.BaseSellingPricePaise != line.Match.BaseSellingPricePaise ||
                 current.BaseTicksPerUnit != line.Match.BaseTicksPerUnit)
                 throw new ArgumentException("Product configuration changed. Reload the cart item.");
             long baseTicks = QuantityConversion.ToBaseTicks(line.QuantityTicks, current.Unit.TicksPerUnit,

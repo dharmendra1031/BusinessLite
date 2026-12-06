@@ -1,0 +1,172 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+using BusinessLite.Core.Database;
+using BusinessLite.Core.Security;
+using BusinessLite.Core.Setup;
+using Microsoft.Data.Sqlite;
+
+namespace BusinessLite.Core.Products;
+
+internal sealed record SaleReceipt(long Id, string Series, long Number, long TotalPaise);
+
+// Internal transaction foundation. Not exposed through the preview session or UI.
+// A future operational entry point must enforce signed licence and live session
+// authorization before calling this writer. Tests use a disposable completed fixture.
+internal static class BillingOnlySaleWriter
+{
+    internal static SaleReceipt Post(string path, OwnerBusinessPreview identity, string requestKey,
+        IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender, bool upiConfirmed)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        if (lines.Count is < 1 or > 200 || !Guid.TryParseExact(requestKey, "N", out _))
+            throw new ArgumentException("A valid sale request identity and 1–200 lines are required.");
+        var snapshot = lines.ToArray();
+        string hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            identity.BusinessId,
+            identity.LocationId,
+            identity.OwnerId,
+            identity.SettingsRevision,
+            expectedTotal,
+            cash,
+            upi,
+            tender,
+            upiConfirmed,
+            Lines = snapshot
+        })));
+        using var db = LocalDatabase.Open(path);
+        using var tx = db.BeginTransaction(deferred: false);
+        var scope = OwnerScopeRepository.ReadScopes(db, tx, identity.OwnerId, identity.BusinessId,
+            identity.LocationId, identity.InstallationId, identity.SecurityRevision).SingleOrDefault()
+            ?? throw new UnauthorizedAccessException("Owner sale scope denied.");
+        if (!scope.InstallationSetupComplete || !scope.BusinessSetupComplete)
+            throw new InvalidOperationException("Complete installation and business setup first.");
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+
+        void Set(string sql, params (string Name, object? Value)[] parameters)
+        {
+            cmd.Parameters.Clear();
+            cmd.CommandText = sql;
+            foreach (var (name, value) in parameters)
+                cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        }
+
+        Set("""
+            SELECT Id,Series,Number,TotalPaise,RequestHash,LocationId,ActorUserId,Type,State
+            FROM Documents WHERE BusinessId=$b AND RequestKey=$key;
+            """, ("$b", scope.BusinessId), ("$key", requestKey));
+        SaleReceipt? replay = null;
+        using (var row = cmd.ExecuteReader())
+        {
+            if (row.Read())
+            {
+                if (row.GetString(4) != hash || row.GetInt64(5) != scope.LocationId ||
+                    row.GetInt64(6) != scope.OwnerId || row.GetString(7) != "Sale" || row.GetString(8) != "Posted")
+                    throw new InvalidOperationException("Request identity belongs to a different sale.");
+                replay = new(row.GetInt64(0), row.GetString(1), row.GetInt64(2), row.GetInt64(3));
+            }
+        }
+        if (replay is not null)
+        {
+            tx.Commit();
+            return replay;
+        }
+
+        if (scope.SettingsRevision != identity.SettingsRevision)
+            throw new InvalidOperationException("Business settings changed; reload.");
+        if (scope.Modules.HasFlag(ShopModules.Inventory) || scope.Modules.HasFlag(ShopModules.CashRegister))
+            throw new InvalidOperationException("Inventory and cash-register posting are not implemented by this writer.");
+        var payment = ProductRepository.ValidatePosPreviewCheckout(db, tx, scope, snapshot,
+            expectedTotal, cash, upi, tender, upiConfirmed);
+        // Reject inconsistent tracked items even if an inventory switch was changed directly.
+        foreach (var line in snapshot)
+        {
+            Set("SELECT TrackStock FROM BusinessProducts WHERE BusinessId=$b AND Id=$p;",
+                ("$b", scope.BusinessId), ("$p", line.Match.ProductId));
+            if (Convert.ToInt64(cmd.ExecuteScalar()) != 0)
+                throw new InvalidOperationException("Tracked item requires inventory posting.");
+        }
+
+        Set("SELECT TimeZoneId FROM Businesses WHERE Id=$b;", ("$b", scope.BusinessId));
+        string zone = (string)(cmd.ExecuteScalar() ?? throw new InvalidOperationException("Business timezone unavailable."));
+        DateTime now = DateTime.UtcNow;
+        string utc = now.ToString("O", CultureInfo.InvariantCulture);
+        string date = TimeZoneInfo.ConvertTimeFromUtc(now, TimeZoneInfo.FindSystemTimeZoneById(zone))
+            .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        Set("SELECT Id FROM ReceiptProfiles WHERE BusinessId=$b ORDER BY Version DESC LIMIT 1;",
+            ("$b", scope.BusinessId));
+        long profile = Convert.ToInt64(cmd.ExecuteScalar() ?? throw new InvalidOperationException("Receipt profile unavailable."));
+        Set("""
+            UPDATE NumberSequences SET NextNumber=NextNumber+1
+            WHERE BusinessId=$b AND Type='Sale' AND Series='S' AND NextNumber<1000000000000
+            RETURNING NextNumber-1;
+            """, ("$b", scope.BusinessId));
+        long number = Convert.ToInt64(cmd.ExecuteScalar() ?? throw new InvalidOperationException("Invoice sequence unavailable."));
+
+        Set("""
+            INSERT INTO Documents(BusinessId,LocationId,Type,State,Series,Currency,BusinessDate,
+                CreatedUtc,ActorUserId,SubtotalPaise,DiscountPaise,TotalPaise,ReceiptProfileId)
+            VALUES($b,$l,'Sale','Draft','S',$currency,$date,$utc,$actor,$total,0,$total,$profile)
+            RETURNING Id;
+            """, ("$b", scope.BusinessId), ("$l", scope.LocationId), ("$currency", scope.Currency),
+            ("$date", date), ("$utc", utc), ("$actor", scope.OwnerId), ("$total", expectedTotal), ("$profile", profile));
+        long id = Convert.ToInt64(cmd.ExecuteScalar());
+        int lineNo = 0;
+        foreach (var line in snapshot)
+        {
+            var unit = line.Match.Unit;
+            long rate = line.Match.QuoteGross(unit.TicksPerUnit)
+                ?? throw new InvalidOperationException("Unit price unavailable.");
+            if (rate > 100_000_000_000)
+                throw new ArgumentException("Selected-unit rate exceeds the document storage limit.");
+            Set("""
+                INSERT INTO DocumentLines(BusinessId,DocumentId,LineNo,BusinessProductId,ProductUnitId,
+                    ProductNameSnapshot,UnitCodeSnapshot,QuantityTicks,BaseQuantityTicks,
+                    ConversionNumerator,ConversionDenominator,RatePaise,GrossPaise,DiscountPaise,NetPaise,StockApplicable)
+                VALUES($b,$doc,$line,$p,$unit,$name,$code,$qty,$base,$n,$d,$rate,$gross,0,$gross,0);
+                """, ("$b", scope.BusinessId), ("$doc", id), ("$line", ++lineNo),
+                ("$p", line.Match.ProductId), ("$unit", unit.Id), ("$name", line.Match.ProductName),
+                ("$code", unit.UnitCode), ("$qty", line.QuantityTicks), ("$base", line.BaseTicks),
+                ("$n", unit.Numerator), ("$d", unit.Denominator), ("$rate", rate), ("$gross", line.GrossPaise));
+            cmd.ExecuteNonQuery();
+        }
+
+        void WritePayment(string method, long amount, long? cashTender, long? change)
+        {
+            if (amount == 0) return;
+            Set("""
+                INSERT INTO Payments(BusinessId,LocationId,Direction,Method,Purpose,AmountPaise,Currency,
+                    CreatedUtc,ActorUserId,RequestKey,RequestHash,TenderPaise,ChangePaise)
+                VALUES($b,$l,'IN',$method,'Sale',$amount,$currency,$utc,$actor,$key,$hash,$tender,$change)
+                RETURNING Id;
+                """, ("$b", scope.BusinessId), ("$l", scope.LocationId), ("$method", method), ("$amount", amount),
+                ("$currency", scope.Currency), ("$utc", utc), ("$actor", scope.OwnerId),
+                ("$key", requestKey + ":" + method), ("$hash", hash), ("$tender", cashTender), ("$change", change));
+            long paymentId = Convert.ToInt64(cmd.ExecuteScalar());
+            Set("""
+                INSERT INTO PaymentAllocations(BusinessId,PaymentId,DocumentId,Currency,AppliedPaise)
+                VALUES($b,$pay,$doc,$currency,$amount);
+                """, ("$b", scope.BusinessId), ("$pay", paymentId), ("$doc", id),
+                ("$currency", scope.Currency), ("$amount", amount));
+            cmd.ExecuteNonQuery();
+        }
+
+        WritePayment("Cash", payment.CashPaise, payment.TenderPaise, payment.ChangePaise);
+        WritePayment("UPI", payment.UpiPaise, null, null);
+        Set("""
+            UPDATE Documents SET State='Posted',Number=$number,PostedUtc=$utc,RequestKey=$key,RequestHash=$hash
+            WHERE BusinessId=$b AND Id=$id AND State='Draft';
+            """, ("$number", number), ("$utc", utc), ("$key", requestKey), ("$hash", hash),
+            ("$b", scope.BusinessId), ("$id", id));
+        if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Invoice posting failed.");
+        Set("""
+            INSERT INTO AuditEvents(BusinessId,ActorUserId,Action,Target,CreatedUtc,Summary)
+            VALUES($b,$actor,'PostSale','Document',$utc,$summary);
+            """, ("$b", scope.BusinessId), ("$actor", scope.OwnerId), ("$utc", utc), ("$summary", "Sale #" + id));
+        cmd.ExecuteNonQuery();
+        tx.Commit();
+        return new(id, "S", number, expectedTotal);
+    }
+}

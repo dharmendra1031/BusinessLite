@@ -66,6 +66,7 @@ internal static class StagedProductTests
         BarcodeTests(folder);
         UnitBarcodeTests(folder);
         UnitPriceTests(folder);
+        BillingOnlyPostingTests(folder);
         ProductApplicationTests(folder);
         void Execute(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
         long Scalar(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
@@ -280,6 +281,68 @@ internal static class StagedProductTests
         session.Dispose();
         Check(ProductApplicationService.Search(session, scope, "").Error == ProductOperationError.AccessDenied,
             "Shared search rejects closed session");
+    }
+
+    private static void BillingOnlyPostingTests(string folder)
+    {
+        string path = Path.Combine(folder, "billing-post.db");
+        const string dev = "Synthetic-Developer-123", pw = "Synthetic-Owner-456";
+        DeveloperSetup.Commission(path, "developer", "Developer", dev);
+        long a = DeveloperSetup.StageBusiness(path, "developer", dev, "A", "Retail",
+            ShopProfile.BillingOnly, "owner", "Owner", pw);
+        long b = DeveloperSetup.StageBusiness(path, "developer", dev, "B", "Retail",
+            ShopProfile.FullRetail, "owner", "", pw, true);
+        using var session = OwnerAccess.SignIn(path, "owner", pw);
+        var x = session.ListBusinesses().Single(s => s.BusinessId == a);
+        var y = session.ListBusinesses().Single(s => s.BusinessId == b);
+        long rice = session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision,
+            new("Rice", "KG", 6000, AlternateUnits: [new("BAG", 50)]));
+        var product = session.ReadPosPreviewProduct(a, x.LocationId, rice);
+        var cart = new PosPreviewCart();
+        cart.Add(product.Select(product.Units.Single(u => !u.IsBase).Id), 1);
+        cart.Add(product.Select(product.Units.Single(u => u.IsBase).Id), 2250);
+        string key = Guid.NewGuid().ToString("N");
+        SaleReceipt Post(string request, long cash = 100000, long upi = 213500)
+            => BillingOnlySaleWriter.Post(path, x, request, cart.Lines, 313500, cash, upi, cash + 20000, true);
+        Reject<InvalidOperationException>(() => Post(key), "Unfinished setup cannot post");
+        using var db = LocalDatabase.Open(path);
+        using var cmd = db.CreateCommand();
+        void Execute(string sql) { cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
+        long Count(string sql) { cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
+        // Synthetic completed fixture only; this is not an installer or licence activation API.
+        Execute("UPDATE InstallationSettings SET SetupComplete=1; UPDATE Businesses SET SetupComplete=1;");
+        Reject<InvalidOperationException>(() => BillingOnlySaleWriter.Post(path, y, key, cart.Lines,
+            313500, 100000, 213500, 120000, true), "Inventory/register mode rejected without posting support");
+        Execute("""
+            CREATE TRIGGER TestRejectSaleAudit BEFORE INSERT ON AuditEvents
+            WHEN NEW.Action='PostSale' BEGIN SELECT RAISE(ABORT,'Synthetic posting failure'); END;
+            """);
+        Reject<SqliteException>(() => Post(key), "Late audit failure rolls back entire checkout");
+        Check(Count("SELECT COUNT(*) FROM Documents;") == 0 &&
+            Count("SELECT COUNT(*) FROM DocumentLines;") == 0 &&
+            Count("SELECT COUNT(*) FROM Payments;") == 0 &&
+            Count("SELECT COUNT(*) FROM PaymentAllocations;") == 0 &&
+            Count("SELECT MIN(NextNumber) FROM NumberSequences;") == 1, "All financial and sequence writes rolled back");
+        Execute("DROP TRIGGER TestRejectSaleAudit;");
+        var receipt = Post(key);
+        Check(receipt.Number == 1 && receipt.TotalPaise == 313500, "First mixed-unit invoice committed");
+        Check(Post(key) == receipt, "Same request returns same committed invoice");
+        Reject<InvalidOperationException>(() => Post(key, 110000, 203500), "Same key with different allocation rejected");
+        Check(Count("SELECT COUNT(*) FROM Documents WHERE State='Posted';") == 1 &&
+            Count("SELECT COUNT(*) FROM DocumentLines;") == 2 &&
+            Count("SELECT SUM(BaseQuantityTicks) FROM DocumentLines;") == 52250 &&
+            Count("SELECT SUM(NetPaise) FROM DocumentLines;") == 313500,
+            "Invoice and immutable mixed-unit lines reconcile");
+        Check(Count("SELECT COUNT(*) FROM Payments;") == 2 &&
+            Count("SELECT SUM(AppliedPaise) FROM PaymentAllocations;") == 313500 &&
+            Count("SELECT ChangePaise FROM Payments WHERE Method='Cash';") == 20000 &&
+            Count("SELECT COUNT(*) FROM StockMovements;") == 0 &&
+            Count("SELECT COUNT(*) FROM CashRegisterMovements;") == 0,
+            "Cash/UPI allocations reconcile without stock or drawer writes");
+        Check(Post(Guid.NewGuid().ToString("N")).Number == 2, "Next invoice has independent request and number");
+        Check(Count("SELECT COUNT(*) FROM AuditEvents WHERE Action='PostSale';") == 2, "Only successful unique sales audited");
+        cmd.CommandText = "PRAGMA foreign_key_check;";
+        Check(cmd.ExecuteScalar() is null, "Posted transaction foreign keys");
     }
 
     private static void UnitPriceTests(string folder)
