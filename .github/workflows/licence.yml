@@ -2,7 +2,7 @@ name: Offline licence integration
 on:
   push:
     branches: [development]
-    paths: ['src/BusinessLite.Licensing/**', 'tests/BusinessLite.LicensingTests/**', '.github/workflows/licence.yml']
+    paths: ['src/BusinessLite.Licensing/**', 'tests/BusinessLite.LicensingTests/**', 'scripts/Initialize-Development.ps1', 'global.json', '.github/workflows/licence.yml']
 permissions:
   contents: read
 jobs:
@@ -10,14 +10,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: dharmendra1031/Dharmu.Security
-          ref: f5a4179c861c135e72d1a12e2807a2167be2e31b
-          path: .sdk/Dharmu.Security
-          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Initialize developer dependencies
+        shell: pwsh
+        run: ./scripts/Initialize-Development.ps1
       - name: Execute offline Windows licence integration
         run: dotnet run --project tests/BusinessLite.LicensingTests -c Release -- --disposable-windows-runner

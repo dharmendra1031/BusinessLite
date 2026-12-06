@@ -19,7 +19,7 @@ Scope: development-only native setup and product staging. This is not an operati
 
 ## Build and verification
 
-On a Windows development machine, install .NET 10 SDK. Check out the pinned Dharmu.Security dependency as documented in .github/workflows/native-apps.yml. Use development branch only.
+On a Windows development machine, install Git, PowerShell 7 and a stable .NET 10 SDK. Run `pwsh -File scripts/Initialize-Development.ps1`, then open `BusinessLite.slnx` in a compatible Visual Studio or build the solution using `dotnet build BusinessLite.slnx -c Release`. The initializer enforces the pinned dependency revision and does not reset existing checkouts. The IDE Development launch profiles supply the required `--development` argument. Native and licence CI now run the same initializer; native WPF CI additionally verifies the complete solution build. Use development branch only.
 
 - Normal native builds: dotnet build src/BusinessLite.WinForms/BusinessLite.WinForms.csproj -c Release and corresponding Wpf project.
 - Explicit UI smoke builds: same projects with -c Smoke. Use --ui-test only with this configuration; it creates a disposable synthetic database. Release and Debug exclude Testing sources and reject the test argument. The CI builds both variants and checks rejection, then executes the existing smoke scenarios and verifies 37 captures per host.
@@ -68,3 +68,7 @@ Run `dotnet format whitespace . --folder` from the repository root with the .NET
 ## Independent visual artifact acceptance
 
 Native CI runs tests/Visual/Verify-NativeCaptures.ps1 in a separate process after the existing native smoke scenario. It checks the complete capture manifest, decodable PNG format, minimum dimensions, recorded DPI/client-size consistency, responsive size ordering and nonblank pixel samples. A JSON report containing image dimensions, sampled color counts and SHA-256 digests is uploaded with each host's screenshots. This is independent verification of visual artifacts, not external automation of all UI actions or a human visual review. The baseline b0c7154 passed all eight CI jobs including repository C# whitespace, native, SQLite, licensing and benchmark smoke. XAML uses four-space indentation; long single-line resource attributes are wrapped without changing values. Remaining risks: screen composition and event coordination remain in each native shell; full external UI automation and actual low-end Windows hardware acceptance are separate work. No operational release approval is implied.
+
+## Handover onboarding acceptance
+
+The root solution groups all ten first-party application, library, test and benchmark projects. A stable .NET 10 SDK policy is recorded in global.json. The original external security dependency is retained and pinned; the bootstrap script deliberately does not force-update an existing checkout. IDE launch profiles target development databases only. Actual Visual Studio interactive launch must still be confirmed on a developer Windows workstation. The console-based integration test runners and existing native UI orchestration are unchanged in this batch.

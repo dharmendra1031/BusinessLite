@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "BusinessLite.Wpf Development": {
+      "commandName": "Project",
+      "commandLineArgs": "--development"
+    }
+  }
+}

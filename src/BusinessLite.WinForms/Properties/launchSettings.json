@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "BusinessLite.WinForms Development": {
+      "commandName": "Project",
+      "commandLineArgs": "--development"
+    }
+  }
+}

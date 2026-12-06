@@ -2,7 +2,7 @@ name: Native application setup
 on:
   push:
     branches: [development]
-    paths: ['src/**', 'tests/BusinessLite.Wpf.Tests/**', 'tests/Visual/**', '.editorconfig', '.github/workflows/native-apps.yml']
+    paths: ['src/**', 'tests/BusinessLite.Wpf.Tests/**', 'tests/Visual/**', 'scripts/Initialize-Development.ps1', 'BusinessLite.slnx', 'global.json', '.editorconfig', '.github/workflows/native-apps.yml']
 permissions:
   contents: read
 jobs:
@@ -14,15 +14,19 @@ jobs:
         host: [WinForms, Wpf]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: dharmendra1031/Dharmu.Security
-          ref: f5a4179c861c135e72d1a12e2807a2167be2e31b
-          path: .sdk/Dharmu.Security
-          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Initialize developer dependencies
+        shell: pwsh
+        run: ./scripts/Initialize-Development.ps1
+      - name: Verify complete solution build
+        if: matrix.host == 'Wpf'
+        shell: pwsh
+        run: |
+          dotnet sln BusinessLite.slnx list
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build BusinessLite.slnx -c Release -warnaserror
       - name: Build native application
         shell: pwsh
         run: dotnet build src/BusinessLite.${{ matrix.host }}/BusinessLite.${{ matrix.host }}.csproj -c Release -p:PlatformTarget=x64 -warnaserror

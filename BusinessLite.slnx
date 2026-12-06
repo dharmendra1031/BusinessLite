@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/Applications/">
+    <Project Path="src/BusinessLite.WinForms/BusinessLite.WinForms.csproj" />
+    <Project Path="src/BusinessLite.Wpf/BusinessLite.Wpf.csproj" />
+  </Folder>
+  <Folder Name="/Libraries/">
+    <Project Path="src/BusinessLite.Core/BusinessLite.Core.csproj" />
+    <Project Path="src/BusinessLite.Licensing/BusinessLite.Licensing.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="tests/BusinessLite.DatabaseTests/BusinessLite.DatabaseTests.csproj" />
+    <Project Path="tests/BusinessLite.LicensingTests/BusinessLite.LicensingTests.csproj" />
+    <Project Path="tests/BusinessLite.Wpf.Tests/BusinessLite.Wpf.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Benchmarks/">
+    <Project Path="benchmarks/Shared/Shared.csproj" />
+    <Project Path="benchmarks/WinForms/WinForms.csproj" />
+    <Project Path="benchmarks/Wpf/Wpf.csproj" />
+  </Folder>
+</Solution>
