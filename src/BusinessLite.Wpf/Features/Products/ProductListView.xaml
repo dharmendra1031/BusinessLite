@@ -68,6 +68,9 @@
                     HorizontalContentAlignment="Center"
                     MinWidth="112"
                     Margin="0,0,0,10" />
+            <Button x:Name="manageUnits" Content="Manage units"
+                    AutomationProperties.Name="Manage product units"
+                    HorizontalAlignment="Left" MinWidth="140" Margin="0,0,0,8" />
             <DataGrid x:Name="productGrid" AutomationProperties.Name="Products"
                       ItemsSource="{Binding Rows, Mode=OneWay}"
                       IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"

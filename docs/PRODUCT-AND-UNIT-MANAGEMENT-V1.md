@@ -70,3 +70,7 @@ ChangeStagedProductUnits adds standard alternate packaging, retires an active al
 ## Dynamic packaging master — 2026-12-06
 
 Developer-authenticated registration adds custom whole-package units (e.g. ROLL, CRATE, BUNDLE) to the existing shared Units table. Codes are normalized, standard codes reserved, duplicates rejected, and registration audited. Owners can read available definitions and configure exact product-specific conversion on new or existing staged products. Shared registration is blocked after any setup completion or transaction. Custom packages cannot be base units; custom metric/count definitions and business-private names are out of scope. No schema change or new tables. UI integration and live authorization remain pending.
+
+## WPF product unit management — 2026-12-06
+
+Product register exposes Manage units for a selected staged product. A modal shows active configurations and exact factors; add, replace and retire actions call the existing authorized workspace and refresh the catalogue after a successful edit. Base retirement, stale revisions and barcode-bound retirement remain blocked. No database SQL is in the view. The modal closes after one successful change, so the next edit starts with a refreshed revision. New products are saved first and then configured in this dialog. Developer master registration UI, WinForms parity, retired-history viewer, unit barcode/price and live posting remain pending. No schema change.

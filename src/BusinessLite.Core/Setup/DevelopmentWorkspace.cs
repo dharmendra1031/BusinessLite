@@ -56,6 +56,53 @@ public sealed class DevelopmentWorkspace : IDisposable
         return Task.Run(() => ProductApplicationService.Save(session, scope, input, existing, pricePaise));
     }
 
+    public Task<ProductOperationResult<StagedUnitEditorData?>> LoadProductUnitsAsync(long listingId)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope))
+            return Task.FromResult(new ProductOperationResult<StagedUnitEditorData?>(null,
+                ProductOperationError.AccessDenied, "Owner access denied or expired."));
+        return Task.Run(() => UnitEditorOperation<StagedUnitEditorData?>(() =>
+            new StagedUnitEditorData(session.ReadStagedAvailableUnits(scope.BusinessId, scope.LocationId),
+                session.ReadStagedProductUnits(scope.BusinessId, scope.LocationId, listingId)), null));
+    }
+
+    public Task<ProductOperationResult<long>> ChangeProductUnitsAsync(StagedProduct product,
+        IReadOnlyList<AlternateUnitDraft> additions, long? retireUnitId)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope))
+            return Task.FromResult(new ProductOperationResult<long>(0,
+                ProductOperationError.AccessDenied, "Owner access denied or expired."));
+        return Task.Run(() => UnitEditorOperation(() => session.ChangeStagedProductUnits(
+            scope.BusinessId, scope.LocationId, scope.SettingsRevision, product.Id, product.Revision,
+            additions, retireUnitId), 0L));
+    }
+
+    private static ProductOperationResult<T> UnitEditorOperation<T>(Func<T> action, T fallback)
+    {
+        try { return new(action(), ProductOperationError.None, null); }
+        catch (UnauthorizedAccessException)
+        {
+            return new(fallback, ProductOperationError.AccessDenied, "Owner access denied or expired.");
+        }
+        catch (ArgumentException ex)
+        {
+            return new(fallback, ProductOperationError.InvalidInput, ex.Message);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.SqliteErrorCode == 19)
+        {
+            BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(
+                BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave, ex);
+            return new(fallback, ProductOperationError.Constraint, "Unit conflicts with existing data.");
+        }
+        catch (Exception ex)
+        {
+            BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(
+                BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave, ex);
+            return new(fallback, ProductOperationError.Unavailable,
+                "Unit operation could not be confirmed. Reload the product before retrying.");
+        }
+    }
+
     private bool TryCaptureProductScope(
         [NotNullWhen(true)] out OwnerPreviewSession? session,
         [NotNullWhen(true)] out OwnerBusinessPreview? scope)
@@ -180,3 +227,6 @@ public sealed class DevelopmentWorkspace : IDisposable
         disposed = true;
     }
 }
+
+public sealed record StagedUnitEditorData(IReadOnlyList<StandardUnit> Available,
+    IReadOnlyList<StagedProductUnit> Active);
