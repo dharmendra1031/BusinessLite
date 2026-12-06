@@ -23,7 +23,7 @@ public sealed partial class OwnerPreviewSession
     }
 
     internal PendingSale PostOperationalSale(OwnerBusinessPreview expected, IReadOnlyList<PosPreviewLine> lines,
-        long total, long cash, long upi, long tender, bool confirmed)
+        long total, long cash, long upi, long tender, bool confirmed, long? customerId = null, DateOnly? dueDate = null)
     {
         lock (gate)
         {
@@ -34,7 +34,7 @@ public sealed partial class OwnerPreviewSession
             // Fail known cart validation before reserving a request. The writer
             // repeats these checks atomically; a late failure leaves the marker.
             ValidatePosPreviewCheckout(scope.BusinessId, scope.LocationId, scope.SettingsRevision,
-                lines, total, cash, upi, tender, confirmed);
+                lines, total, cash, upi, tender, confirmed, customerId, dueDate);
             string key = Guid.NewGuid().ToString("N");
             using (var file = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
@@ -42,7 +42,7 @@ public sealed partial class OwnerPreviewSession
                 file.Flush(true);
             }
             if (!licenceValid()) throw new UnauthorizedAccessException("A valid licence is required.");
-            var receipt = SaleWriter.Post(path, scope, key, lines, total, cash, upi, tender, confirmed);
+            var receipt = SaleWriter.Post(path, scope, key, lines, total, cash, upi, tender, confirmed, customerId, dueDate);
             lastAccess = System.Diagnostics.Stopwatch.GetTimestamp();
             return new(key, receipt);
         }

@@ -633,12 +633,18 @@ internal static class StagedProductTests
         const string dev = "Synthetic-Developer-123", pw = "Synthetic-Owner-456";
         DeveloperSetup.Commission(path, "developer", "Developer", dev);
         long a = DeveloperSetup.StageBusiness(path, "developer", dev, "Counter", "Retail",
-            ShopProfile.BillingOnly, "owner", "Owner", pw);
+            ShopProfile.BillingCredit, "owner", "Owner", pw);
         long b = DeveloperSetup.StageBusiness(path, "developer", dev, "Other", "Retail",
             ShopProfile.BillingOnly, "other", "Other", pw);
         bool valid = true; // Internal test double only; the WPF host uses real signed licence verification.
         using var session = OwnerAccess.SignIn(path, "owner", pw, () => valid);
         var staged = session.ListBusinesses().Single();
+        long customerId = session.CreateStagedParty(a, staged.LocationId, staged.SettingsRevision,
+            new("Credit customer", PartyTradingRole.Customer, "5550100"));
+        var customer = session.SearchCheckoutCustomers(a, staged.LocationId, "Credit").Single();
+        Check(customer.Id == customerId, "Checkout search returns active customer");
+        session.SetStagedCreditLimit(a, staged.LocationId, staged.SettingsRevision,
+            customerId, customer.Revision, 3000, "Approved checkout credit");
         long item = session.CreateStagedProduct(a, staged.LocationId, staged.SettingsRevision, new("Tea", "CUP", 1000));
         var product = session.ReadPosPreviewProduct(a, staged.LocationId, item);
         var cart = new PosPreviewCart();
@@ -695,6 +701,16 @@ internal static class StagedProductTests
             "Expired licence cannot silently clear pending outcome");
         valid = true;
         restarted.AcknowledgePendingSale(refreshed, second);
+        var due = BusinessDate.FromUtc(DateTime.UtcNow, "India Standard Time").AddDays(30);
+        var quoted = restarted.ValidatePosPreviewCheckout(a, refreshed.LocationId, refreshed.SettingsRevision,
+            cart.Lines, 2000, 500, 500, 500, true, customerId, due);
+        Check(quoted.OutstandingPaise == 1000, "Mixed checkout quote");
+        var credit = restarted.PostOperationalSale(refreshed, cart.Lines, 2000, 500, 500, 500, true, customerId, due);
+        Check(credit.Receipt is { Number: 3 } && restarted.ResolvePendingSale(refreshed) == credit &&
+            PartyLedgerService.Read(path, refreshed, customerId).ReceivablePaise == 1000, "Licensed credit posts once");
+        restarted.AcknowledgePendingSale(refreshed, credit);
+        Reject<ArgumentException>(() => restarted.PostOperationalSale(refreshed, cart.Lines,
+            2000, 0, 0, 0, false, customerId, due.AddDays(-365)), "Invalid due date rejected");
         Execute($"UPDATE BusinessUsers SET Active=0 WHERE BusinessId={a};");
         Reject<UnauthorizedAccessException>(() => restarted.ResolvePendingSale(refreshed), "Revoked owner cannot recover or post");
         Check(b != a, "Independent business fixture");

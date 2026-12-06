@@ -9,6 +9,10 @@ public sealed partial class OwnerPreviewSession
         => ExecuteCatalogueTransaction(businessId, locationId, null, false,
             (db, tx, scope) => PartyRepository.Search(db, tx, scope, search, includeInactive, limit, offset));
 
+    internal IReadOnlyList<PartyContact> SearchCheckoutCustomers(long businessId, long locationId, string search)
+        => ExecuteCatalogueTransaction(businessId, locationId, null, false,
+            (db, tx, scope) => PartyRepository.Search(db, tx, scope, search, false, 51, customersOnly: true));
+
     public long SetStagedCreditLimit(long businessId, long locationId, long expectedSettingsRevision,
         long partyId, long expectedPartyRevision, long limitPaise, string reason)
         => ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, true,

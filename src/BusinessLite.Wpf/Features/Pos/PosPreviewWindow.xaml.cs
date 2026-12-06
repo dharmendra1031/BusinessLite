@@ -1,3 +1,4 @@
+using BusinessLite.Core.Parties;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -24,10 +25,12 @@ internal sealed partial class PosPreviewWindow : Window
         this.scope = scope;
         InitializeComponent();
         identity.Text = scope.BusinessName + "  /  " + scope.LocationName + "  •  " + scope.Currency;
+        customerPanel.Visibility = scope.Modules.HasFlag(ShopModules.Customer) ? Visibility.Visible : Visibility.Collapsed;
+        creditPanel.Visibility = scope.Modules.HasFlag(ShopModules.CustomerCredit) ? Visibility.Visible : Visibility.Collapsed;
         if (Operational)
         {
             Title = "BusinessLite — POS billing";
-            billingMode.Text = "Licensed checkout • Cash / UPI • Invoice saved atomically";
+            billingMode.Text = "Licensed checkout • Invoice saved atomically";
             paymentButton.Content = "Save invoice (F8)";
         }
         Loaded += async (_, _) =>
@@ -37,8 +40,12 @@ internal sealed partial class PosPreviewWindow : Window
             if (!AccessDenied) await SearchAsync();
             search.Focus();
         };
-        cash.TextChanged += (_, _) => settlement.Text = "";
-        upi.TextChanged += (_, _) => { upiConfirmed.IsChecked = false; settlement.Text = ""; };
+        cash.TextChanged += (_, _) => { creditConfirmed.IsChecked = false; settlement.Text = ""; };
+        customerChoice.SelectionChanged += (_, _) => { creditConfirmed.IsChecked = false; settlement.Text = ""; };
+        creditDue.SelectedDateChanged += (_, _) => { creditConfirmed.IsChecked = false; settlement.Text = ""; };
+        creditConfirmed.Checked += (_, _) => settlement.Text = "";
+        creditConfirmed.Unchecked += (_, _) => settlement.Text = "";
+        upi.TextChanged += (_, _) => { upiConfirmed.IsChecked = false; creditConfirmed.IsChecked = false; settlement.Text = ""; };
         tender.TextChanged += (_, _) => settlement.Text = "";
         upiConfirmed.Checked += (_, _) => settlement.Text = "";
         upiConfirmed.Unchecked += (_, _) => settlement.Text = "";
@@ -162,11 +169,47 @@ internal sealed partial class PosPreviewWindow : Window
     private void FullCash(object sender, RoutedEventArgs e) { if (Ready) { cash.Text = Money(cart.TotalPaise); tender.Text = cash.Text; upi.Text = "0.00"; settlement.Text = ""; } }
     private void FullUpi(object sender, RoutedEventArgs e) { if (Ready) { upi.Text = Money(cart.TotalPaise); cash.Text = tender.Text = "0.00"; settlement.Text = ""; } }
 
+    private async void CustomerSearchClick(object sender, RoutedEventArgs e)
+    {
+        if (!Ready) return;
+        string term = customerSearch.Text.Trim();
+        if (term.Length < 2) { status.Text = "Enter at least two characters of customer name or phone."; return; }
+        busy = true;
+        customerPanel.IsEnabled = false;
+        try
+        {
+            customerChoice.ItemsSource = null;
+            var result = await workspace.SearchCheckoutCustomersAsync(scope, term);
+            if (!Accepted(result)) return;
+            customerChoice.ItemsSource = result.Value.Take(50).Select(p => new CustomerDisplay(p)).ToArray();
+            status.Text = result.Value.Count == 0 ? "No active matching customer." :
+                result.Value.Count > 50 ? "More than 50 matches. Refine the search." : "Select a customer, or clear selection for a walk-in sale.";
+        }
+        finally { customerPanel.IsEnabled = true; busy = false; if (AccessDenied) Close(); }
+    }
+
+    private void FullCredit(object sender, RoutedEventArgs e)
+    {
+        if (!Ready || !scope.Modules.HasFlag(ShopModules.CustomerCredit)) return;
+        cash.Text = upi.Text = tender.Text = "0.00";
+        creditConfirmed.IsChecked = true;
+    }
+
+    private void CustomerClearClick(object sender, RoutedEventArgs e) { if (Ready) ResetCustomer(); }
+
+    private void ResetCustomer()
+    {
+        customerSearch.Clear();
+        customerChoice.ItemsSource = null;
+        creditDue.SelectedDate = null;
+        creditConfirmed.IsChecked = false;
+    }
+
     private async Task ShowPaymentAsync()
     {
         if (!Ready) return;
         busy = true;
-        cash.IsEnabled = upi.IsEnabled = tender.IsEnabled = upiConfirmed.IsEnabled = false;
+        cash.IsEnabled = upi.IsEnabled = tender.IsEnabled = upiConfirmed.IsEnabled = customerPanel.IsEnabled = false;
         try
         {
             if (Operational)
@@ -184,9 +227,17 @@ internal sealed partial class PosPreviewWindow : Window
             long upiAmount = ParseScaled(upi.Text, 100, max);
             long received = ParseScaled(tender.Text, 100, max);
             bool confirmed = upiConfirmed.IsChecked == true;
-            cart.PreviewSettlement(cashAmount, upiAmount, received, confirmed);
+            var customer = (customerChoice.SelectedItem as CustomerDisplay)?.Source;
+            DateOnly? due = null;
+            if (cashAmount + upiAmount < cart.TotalPaise)
+            {
+                if (!scope.Modules.HasFlag(ShopModules.CustomerCredit) || creditConfirmed.IsChecked != true ||
+                    customer is null || creditDue.SelectedDate is not DateTime selectedDate)
+                    throw new ArgumentException("Select a customer, due date and confirm remaining Udhar.");
+                due = DateOnly.FromDateTime(selectedDate);
+            }
             var result = await workspace.ValidatePosPreviewCheckoutAsync(cart.Lines, cart.TotalPaise,
-                cashAmount, upiAmount, received, confirmed);
+                cashAmount, upiAmount, received, confirmed, customer?.Id, due);
             if (!Accepted(result) || result.Value is not { } quote)
             {
                 settlement.Text = result.Message ?? "Checkout could not be verified.";
@@ -194,14 +245,17 @@ internal sealed partial class PosPreviewWindow : Window
             }
             if (!Operational)
             {
-                settlement.Text = "Verified preview • Change " + scope.Currency + " " + Money(quote.ChangePaise) + " • Not posted";
+                settlement.Text = "Verified preview • Change " + scope.Currency + " " + Money(quote.ChangePaise) +
+                    " • Udhar " + Money(quote.OutstandingPaise) + " • Not posted";
                 return;
             }
             if (MessageBox.Show(this, "Save invoice for " + scope.Currency + " " + Money(cart.TotalPaise) +
-                "? Change: " + Money(quote.ChangePaise), "Confirm payment", MessageBoxButton.YesNo,
+                "? Change: " + Money(quote.ChangePaise) + "\nUdhar: " + Money(quote.OutstandingPaise) +
+                (due.HasValue ? "\nCustomer: " + customer!.Name + "\nDue: " + due.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : ""),
+                "Confirm payment", MessageBoxButton.YesNo,
                 MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             var posted = await workspace.PostSaleAsync(scope, cart.Lines, cart.TotalPaise, cashAmount,
-                upiAmount, received, confirmed);
+                upiAmount, received, confirmed, customer?.Id, due);
             if (Accepted(posted) && posted.Value is { } outcome)
                 await ConfirmOutcomeAsync(outcome);
             else settlement.Text = posted.Message ?? "Checkout not confirmed. Press F8 to resolve.";
@@ -209,7 +263,7 @@ internal sealed partial class PosPreviewWindow : Window
         catch (ArgumentException ex) { settlement.Text = ex.Message; }
         finally
         {
-            cash.IsEnabled = upi.IsEnabled = tender.IsEnabled = upiConfirmed.IsEnabled = true;
+            cash.IsEnabled = upi.IsEnabled = tender.IsEnabled = upiConfirmed.IsEnabled = customerPanel.IsEnabled = true;
             busy = false;
             if (AccessDenied) Close();
         }
@@ -237,7 +291,7 @@ internal sealed partial class PosPreviewWindow : Window
         var acknowledged = await workspace.AcknowledgeSaleAsync(scope, pending);
         if (Accepted(acknowledged))
         {
-            if (pending.Receipt is not null) { cart.Clear(); RefreshCart(); }
+            if (pending.Receipt is not null) { cart.Clear(); ResetCustomer(); RefreshCart(); }
             settlement.Text = text;
         }
     }
@@ -250,7 +304,7 @@ internal sealed partial class PosPreviewWindow : Window
     private void ClearClick(object sender, RoutedEventArgs e)
     {
         if (Ready && cart.Lines.Count > 0 && MessageBox.Show(this, "Clear unposted cart?", "Clear cart",
-            MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) { cart.Clear(); RefreshCart(); }
+            MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) { cart.Clear(); ResetCustomer(); RefreshCart(); }
     }
     private void ExitClick(object sender, RoutedEventArgs e) => Close();
     private async void KeyboardShortcut(object sender, KeyEventArgs e)
@@ -258,6 +312,11 @@ internal sealed partial class PosPreviewWindow : Window
         if (e.Key == Key.F2) { search.Focus(); search.SelectAll(); e.Handled = true; }
         else if (e.Key == Key.F8) { e.Handled = true; await ShowPaymentAsync(); }
         else if (e.Key == Key.Escape && !busy) { Close(); e.Handled = true; }
+    }
+
+    private sealed record CustomerDisplay(PartyContact Source)
+    {
+        public string Label => Source.Name + " • " + (Source.Phone ?? "No phone") + " • #" + Source.Id;
     }
 
     private sealed record PosProductDisplay(StagedProduct Source)

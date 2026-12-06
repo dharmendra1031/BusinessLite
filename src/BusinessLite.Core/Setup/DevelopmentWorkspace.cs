@@ -155,6 +155,17 @@ public sealed class DevelopmentWorkspace : IDisposable
         }
     }
 
+    internal Task<ProductOperationResult<IReadOnlyList<PartyContact>>> SearchCheckoutCustomersAsync(
+        OwnerBusinessPreview expected, string query)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope) || scope != expected)
+            return Task.FromResult(new ProductOperationResult<IReadOnlyList<PartyContact>>(
+                Array.Empty<PartyContact>(), ProductOperationError.AccessDenied, "Business selection changed."));
+        return Task.Run(() => CheckoutOperation(() =>
+            session.SearchCheckoutCustomers(scope.BusinessId, scope.LocationId, query),
+            (IReadOnlyList<PartyContact>)Array.Empty<PartyContact>()));
+    }
+
     internal Task<ProductOperationResult<PendingSale?>> ResolveSaleAsync(OwnerBusinessPreview expected)
     {
         if (!TryCaptureProductScope(out var session, out var scope) || scope != expected)
@@ -164,14 +175,15 @@ public sealed class DevelopmentWorkspace : IDisposable
     }
 
     internal Task<ProductOperationResult<PendingSale?>> PostSaleAsync(OwnerBusinessPreview expected,
-        IReadOnlyList<PosPreviewLine> lines, long total, long cash, long upi, long tender, bool confirmed)
+        IReadOnlyList<PosPreviewLine> lines, long total, long cash, long upi, long tender, bool confirmed,
+        long? customerId = null, DateOnly? dueDate = null)
     {
         if (!TryCaptureProductScope(out var session, out var scope) || scope != expected)
             return Task.FromResult(new ProductOperationResult<PendingSale?>(null, ProductOperationError.AccessDenied,
                 "Business selection changed."));
         var snapshot = lines.ToArray();
         return Task.Run(() => CheckoutOperation<PendingSale?>(() =>
-            session.PostOperationalSale(scope, snapshot, total, cash, upi, tender, confirmed), null));
+            session.PostOperationalSale(scope, snapshot, total, cash, upi, tender, confirmed, customerId, dueDate), null));
     }
 
     internal Task<ProductOperationResult<bool>> AcknowledgeSaleAsync(OwnerBusinessPreview expected, PendingSale pending)
@@ -211,15 +223,16 @@ public sealed class DevelopmentWorkspace : IDisposable
     }
 
     public Task<ProductOperationResult<PosSettlement?>> ValidatePosPreviewCheckoutAsync(
-        IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender, bool upiConfirmed)
+        IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender, bool upiConfirmed,
+        long? customerId = null, DateOnly? dueDate = null)
     {
         if (!TryCaptureProductScope(out var session, out var scope))
             return Task.FromResult(new ProductOperationResult<PosSettlement?>(null,
                 ProductOperationError.AccessDenied, "Owner access denied or expired."));
         var snapshot = lines.ToArray();
-        return Task.Run(() => UnitEditorOperation<PosSettlement?>(() =>
+        return Task.Run(() => CheckoutOperation<PosSettlement?>(() =>
             session.ValidatePosPreviewCheckout(scope.BusinessId, scope.LocationId, scope.SettingsRevision,
-                snapshot, expectedTotal, cash, upi, tender, upiConfirmed), null));
+                snapshot, expectedTotal, cash, upi, tender, upiConfirmed, customerId, dueDate), null));
     }
 
     public Task<ProductOperationResult<PosPreviewProduct?>> ReadPosPreviewProductAsync(long listingId)
