@@ -1,3 +1,4 @@
+using BusinessLite.Core.Parties;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -16,7 +17,7 @@ internal sealed record SaleReceipt(long Id, string Series, long Number, long Tot
 internal static class SaleWriter
 {
     internal static SaleReceipt Post(string path, OwnerBusinessPreview identity, string requestKey,
-        IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender, bool upiConfirmed, long? customerId = null)
+        IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender, bool upiConfirmed, long? customerId = null, DateOnly? dueDate = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
         if (lines.Count is < 1 or > 200 || !Guid.TryParseExact(requestKey, "N", out _))
@@ -38,6 +39,9 @@ internal static class SaleWriter
         if (customerId.HasValue)
             hash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(hash + ":customer:" +
                 customerId.Value.ToString(CultureInfo.InvariantCulture))));
+        if (dueDate.HasValue)
+            hash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(hash + ":due:" +
+                dueDate.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))));
         using var db = LocalDatabase.Open(path);
         using var tx = db.BeginTransaction(deferred: false);
         var scope = OwnerScopeRepository.ReadScopes(db, tx, identity.OwnerId, identity.BusinessId,
@@ -84,7 +88,7 @@ internal static class SaleWriter
         if (scope.Modules.HasFlag(ShopModules.CashRegister))
             throw new InvalidOperationException("Cash-register posting is not implemented by this writer.");
         var payment = ProductRepository.ValidatePosPreviewCheckout(db, tx, scope, snapshot,
-            expectedTotal, cash, upi, tender, upiConfirmed);
+            expectedTotal, cash, upi, tender, upiConfirmed, credit: dueDate.HasValue);
         string? customer = null;
         if (customerId.HasValue)
         {
@@ -100,7 +104,10 @@ internal static class SaleWriter
         string zone = (string)(cmd.ExecuteScalar() ?? throw new InvalidOperationException("Business timezone unavailable."));
         DateTime now = DateTime.UtcNow;
         string utc = now.ToString("O", CultureInfo.InvariantCulture);
-        string date = BusinessDate.FromUtc(now, zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var businessDay = BusinessDate.FromUtc(now, zone);
+        string date = businessDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        if (dueDate.HasValue)
+            CustomerCreditPolicy.Validate(db, tx, scope, customerId, payment.OutstandingPaise, businessDay, dueDate.Value);
         Set("SELECT Id FROM ReceiptProfiles WHERE BusinessId=$b ORDER BY Version DESC LIMIT 1;",
             ("$b", scope.BusinessId));
         long profile = Convert.ToInt64(cmd.ExecuteScalar() ?? throw new InvalidOperationException("Receipt profile unavailable."));
@@ -113,12 +120,13 @@ internal static class SaleWriter
 
         Set("""
             INSERT INTO Documents(BusinessId,LocationId,Type,State,Series,Currency,BusinessDate,
-                CreatedUtc,ActorUserId,SubtotalPaise,DiscountPaise,TotalPaise,ReceiptProfileId,InventoryTracked,PartyId,PartyNameSnapshot)
-            VALUES($b,$l,'Sale','Draft','S',$currency,$date,$utc,$actor,$total,0,$total,$profile,$tracked,$party,$name)
+                CreatedUtc,ActorUserId,SubtotalPaise,DiscountPaise,TotalPaise,ReceiptProfileId,InventoryTracked,PartyId,PartyNameSnapshot,CreditDueDate)
+            VALUES($b,$l,'Sale','Draft','S',$currency,$date,$utc,$actor,$total,0,$total,$profile,$tracked,$party,$name,$due)
             RETURNING Id;
             """, ("$b", scope.BusinessId), ("$l", scope.LocationId), ("$currency", scope.Currency),
             ("$date", date), ("$utc", utc), ("$actor", scope.OwnerId), ("$total", expectedTotal), ("$profile", profile),
-            ("$tracked", stock.Count > 0 ? 1 : 0), ("$party", customerId), ("$name", customer));
+            ("$tracked", stock.Count > 0 ? 1 : 0), ("$party", customerId), ("$name", customer),
+            ("$due", dueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
         long id = Convert.ToInt64(cmd.ExecuteScalar());
         int lineNo = 0;
         foreach (var line in snapshot)

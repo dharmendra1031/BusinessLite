@@ -307,6 +307,11 @@ internal static class StagedProductTests
         x = session.ListBusinesses().Single(v => v.BusinessId == a);
         long party = session.CreateStagedParty(a, x.LocationId, x.SettingsRevision,
             new("Trader", PartyTradingRole.Both, "5550100"));
+        var contact = session.SearchStagedParties(a, x.LocationId).Single(p => p.Id == party);
+        Check(session.SetStagedCreditLimit(a, x.LocationId, x.SettingsRevision, party, contact.Revision,
+            100000, "Approved test credit limit") == contact.Revision + 1, "Owner sets audited credit limit");
+        Reject<InvalidOperationException>(() => session.SetStagedCreditLimit(a, x.LocationId, x.SettingsRevision,
+            party, contact.Revision, 200000, "Stale revision rejected"), "Credit policy revision checked");
         long item = session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision, new("Rice", "KG", 10000));
         var product = session.ReadPosPreviewProduct(a, x.LocationId, item);
         var unit = product.Units.Single(u => u.IsBase);
@@ -349,29 +354,41 @@ internal static class StagedProductTests
         Check(PartyLedgerService.Read(path, x, party).PayablePaise == 0, "Supplier fully settled");
         Reject<InvalidOperationException>(() => PartyLedgerService.Pay(path, x, party, invoice.Id,
             Guid.NewGuid().ToString("N"), 1, 1, "Cash", false), "Paid invoice cannot be overpaid");
-        // Synthetic unpaid customer document: the future authorized credit-sale writer
-        // must additionally enforce credit limit and due date before posting.
-        Execute($"""
-            INSERT INTO Documents(BusinessId,LocationId,Type,State,Series,PartyId,Currency,BusinessDate,
-                CreatedUtc,ActorUserId,SubtotalPaise,DiscountPaise,TotalPaise,ReceiptProfileId,PartyNameSnapshot)
-            SELECT {a},{x.LocationId},'Sale','Draft','S',{party},'INR','2026-12-06',
-                '2026-12-06T00:00:00Z',{x.OwnerId},100000,0,100000,Id,'Trader'
-            FROM ReceiptProfiles WHERE BusinessId={a} LIMIT 1;
-            INSERT INTO DocumentLines(BusinessId,DocumentId,LineNo,BusinessProductId,ProductUnitId,
-                ProductNameSnapshot,UnitCodeSnapshot,QuantityTicks,BaseQuantityTicks,ConversionNumerator,
-                ConversionDenominator,RatePaise,GrossPaise,DiscountPaise,NetPaise,StockApplicable)
-            VALUES({a},last_insert_rowid(),1,{item},{unit.Id},'Rice','KG',10000,10000,1,1,10000,100000,0,100000,0);
-            UPDATE Documents SET State='Posted',Number=2,PostedUtc='2026-12-06T00:00:00Z',
-                RequestKey='synthetic-credit',RequestHash=printf('%064d',1)
-            WHERE BusinessId={a} AND State='Draft';
-            """);
-        var customerInvoice = PartyLedgerService.Read(path, x, party).Invoices.Single(i => i.Balance.OutstandingPaise == 100000);
-        PartyLedgerService.Pay(path, x, party, customerInvoice.Id, Guid.NewGuid().ToString("N"),
+        var today = BusinessDate.FromUtc(DateTime.UtcNow, "India Standard Time");
+        var due = today.AddDays(30);
+        SaleReceipt Credit(string request, long cash = 0, long upi = 0, DateOnly? date = null, long? customer = null)
+            => SaleWriter.Post(path, x, request, cart.Lines, 100000, cash, upi, cash, upi > 0, customer ?? party, date ?? due);
+        Reject<ArgumentException>(() => Credit(Guid.NewGuid().ToString("N"), date: today.AddDays(-1)),
+            "Past credit due date rejected");
+        Reject<ArgumentException>(() => Credit(Guid.NewGuid().ToString("N"), date: today.AddDays(366)),
+            "Credit beyond 365 days rejected");
+        Reject<InvalidOperationException>(() => SaleWriter.Post(path, x, Guid.NewGuid().ToString("N"),
+            cart.Lines, 100000, 0, 0, 0, false, dueDate: due), "Anonymous credit rejected");
+        Reject<ArgumentException>(() => SaleWriter.Post(path, x, Guid.NewGuid().ToString("N"),
+            cart.Lines, 100000, 0, 0, 0, false, party), "Explicit credit due date required");
+        string creditKey = Guid.NewGuid().ToString("N");
+        var creditSale = Credit(creditKey);
+        Check(Credit(creditKey) == creditSale, "Actual credit sale replays without consuming credit twice");
+        Reject<InvalidOperationException>(() => Credit(Guid.NewGuid().ToString("N"), cash: 99999),
+            "Credit limit includes existing outstanding");
+        PartyLedgerService.Pay(path, x, party, creditSale.Id, Guid.NewGuid().ToString("N"),
             40000, 100000, "Cash", false);
         ledger = PartyLedgerService.Read(path, x, party);
         Check(ledger.ReceivablePaise == 60000 && ledger.PayablePaise == 0 &&
-            ledger.Invoices.Single(i => i.Id == customerInvoice.Id).Balance.PaymentStatus == "Partial",
-            "Customer collection reduces only receivable");
+            ledger.Invoices.Single(i => i.Id == creditSale.Id).Balance.PaymentStatus == "Partial" &&
+            ledger.Invoices.Single(i => i.Id == creditSale.Id).CreditDueDate == due.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            "Actual customer collection restores available credit and due date is preserved");
+        var mixed = Credit(Guid.NewGuid().ToString("N"), cash: 30000, upi: 30000);
+        Check(PartyLedgerService.Read(path, x, party).ReceivablePaise == 100000 &&
+            PartyLedgerService.Read(path, x, party).Invoices.Single(i => i.Id == mixed.Id).PaidPaise == 60000,
+            "Mixed cash UPI and credit reaches exact limit");
+        Reject<InvalidOperationException>(() => Credit(Guid.NewGuid().ToString("N"), cash: 99999),
+            "Additional credit beyond limit blocked");
+        using (var transaction = db.BeginTransaction(deferred: false))
+        {
+            Reject<InvalidOperationException>(() => CustomerCreditPolicy.Validate(db, transaction, x, party, 1,
+                due.AddDays(1), due.AddDays(2)), "Overdue debt blocks further credit");
+        }
         cmd.CommandText = "PRAGMA foreign_key_check;";
         Check(cmd.ExecuteScalar() is null, "Party ledger foreign keys");
     }

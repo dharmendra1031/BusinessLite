@@ -55,7 +55,7 @@ internal static partial class ProductRepository
 {
     internal static PosSettlement ValidatePosPreviewCheckout(SqliteConnection db, SqliteTransaction tx,
         OwnerBusinessPreview scope, IReadOnlyList<PosPreviewLine> lines, long expectedTotal,
-        long cash, long upi, long tender, bool upiConfirmed)
+        long cash, long upi, long tender, bool upiConfirmed, bool credit = false)
     {
         if (!scope.Modules.HasFlag(ShopModules.Billing))
             throw new InvalidOperationException("Billing is disabled for this business.");
@@ -91,7 +91,7 @@ internal static partial class ProductRepository
                 throw new ArgumentException("Cart total exceeds the supported range.");
         }
         if (total != expectedTotal) throw new ArgumentException("Cart total changed. Review before payment.");
-        return SaleSettlement.Calculate(total, cash, upi, tender, false, upiConfirmed);
+        return SaleSettlement.Calculate(total, cash, upi, tender, credit, upiConfirmed);
     }
 
     internal static PosPreviewProduct ReadPosPreview(SqliteConnection db, SqliteTransaction tx,

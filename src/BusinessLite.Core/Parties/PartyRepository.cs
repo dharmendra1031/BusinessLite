@@ -10,7 +10,7 @@ public sealed record PartyDraft(string Name, PartyTradingRole TradingRole, strin
     string? Email = null, string? Address = null, bool Active = true);
 
 public sealed record PartyContact(long Id, string PublicId, string Name, PartyTradingRole TradingRole,
-    string? Phone, string? Email, string? Address, bool Active, bool IsOwner, bool LinkedOwner, long Revision);
+    string? Phone, string? Email, string? Address, bool Active, bool IsOwner, bool LinkedOwner, long Revision, long CreditLimitPaise = 0);
 
 internal static class PartyRepository
 {
@@ -28,7 +28,7 @@ internal static class PartyRepository
                 EXISTS(SELECT 1 FROM BusinessUsers m JOIN Users u ON u.Id=m.UserId
                     WHERE m.BusinessId=p.BusinessId AND m.UserId=p.OwnerUserId
                         AND m.Role='Owner' AND m.Active=1 AND u.Active=1 AND u.AccountType='Normal'),
-                p.OwnerUserId IS NOT NULL,p.Revision
+                p.OwnerUserId IS NOT NULL,p.Revision,p.CreditLimitPaise
             FROM Parties p WHERE p.BusinessId=$b AND ($inactive=1 OR p.Active=1)
                 AND (p.OwnerUserId IS NOT NULL OR
                     ($customer=1 AND p.Role IN ('Customer','Both')) OR
@@ -52,7 +52,7 @@ internal static class PartyRepository
             result.Add(new(row.GetInt64(0), row.GetString(1), row.GetString(2),
                 role == "Owner" ? PartyTradingRole.None : Enum.Parse<PartyTradingRole>(role),
                 NullableText(4), NullableText(5), NullableText(6), row.GetInt64(7) == 1,
-                row.GetInt64(8) == 1, row.GetInt64(9) == 1, row.GetInt64(10)));
+                row.GetInt64(8) == 1, row.GetInt64(9) == 1, row.GetInt64(10), row.GetInt64(11)));
         }
         return result.AsReadOnly();
     }

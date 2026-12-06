@@ -10,7 +10,7 @@ using Microsoft.Data.Sqlite;
 namespace BusinessLite.Core.Parties;
 
 internal sealed record PartyInvoice(long Id, string Type, string Series, long Number, string BusinessDate,
-    long TotalPaise, long PaidPaise)
+    long TotalPaise, long PaidPaise, string? CreditDueDate)
 {
     internal InvoiceBalance Balance => new(TotalPaise, PaidPaise);
 }
@@ -160,8 +160,8 @@ internal static class PartyLedgerService
         // Inactive contacts may settle historical obligations; never grant new credit here.
     }
 
-    private static IReadOnlyList<PartyInvoice> ReadInvoices(SqliteConnection db, SqliteTransaction tx,
-        OwnerBusinessPreview scope, long party, long? document)
+    internal static IReadOnlyList<PartyInvoice> ReadInvoices(SqliteConnection db, SqliteTransaction tx,
+        OwnerBusinessPreview scope, long party, long? document, bool allLocations = false, bool salesOnly = false)
     {
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
@@ -178,24 +178,26 @@ internal static class PartyLedgerService
                 EXISTS(SELECT 1 FROM DocumentLinks l WHERE l.BusinessId=d.BusinessId
                     AND (l.FromDocumentId=d.Id OR l.ToDocumentId=d.Id)
                     AND l.Kind IN ('ReturnAgainstInvoice','CreditOffset','Exchange','Reversal')),
-                d.Currency
+                d.Currency,d.CreditDueDate
             FROM Documents d
             LEFT JOIN PaymentAllocations a ON a.BusinessId=d.BusinessId AND a.DocumentId=d.Id
             LEFT JOIN Payments p ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
-            WHERE d.BusinessId=$b AND d.LocationId=$l AND d.PartyId=$p AND d.State='Posted'
-                AND d.Type IN ('Sale','PurchaseInvoice') AND ($doc IS NULL OR d.Id=$doc)
+            WHERE d.BusinessId=$b AND ($all=1 OR d.LocationId=$l) AND d.PartyId=$p AND d.State='Posted'
+                AND d.Type IN ('Sale','PurchaseInvoice') AND ($sales=0 OR d.Type='Sale') AND ($doc IS NULL OR d.Id=$doc)
             GROUP BY d.Id ORDER BY d.BusinessDate,d.Id;
             """;
         cmd.Parameters.AddWithValue("$b", scope.BusinessId);
         cmd.Parameters.AddWithValue("$l", scope.LocationId);
         cmd.Parameters.AddWithValue("$p", party);
         cmd.Parameters.AddWithValue("$doc", (object?)document ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$all", allLocations ? 1 : 0);
+        cmd.Parameters.AddWithValue("$sales", salesOnly ? 1 : 0);
         using var row = cmd.ExecuteReader();
         var invoices = new List<PartyInvoice>();
         while (row.Read())
         {
             var item = new PartyInvoice(row.GetInt64(0), row.GetString(1), row.GetString(2), row.GetInt64(3),
-                row.GetString(4), row.GetInt64(5), row.GetInt64(6));
+                row.GetString(4), row.GetInt64(5), row.GetInt64(6), row.IsDBNull(10) ? null : row.GetString(10));
             if (row.GetInt64(7) != 0 || row.GetInt64(8) != 0 || row.GetString(9) != scope.Currency || !item.Balance.IsValid)
                 throw new InvalidOperationException("Invoice history requires reconciliation before settlement.");
             invoices.Add(item);
