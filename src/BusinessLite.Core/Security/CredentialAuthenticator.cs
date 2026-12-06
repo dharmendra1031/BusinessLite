@@ -1,4 +1,4 @@
-using BusinessLite.Core.Database;
+using BusinessLite.Core.Setup;
 using Microsoft.Data.Sqlite;
 
 namespace BusinessLite.Core.Security;
