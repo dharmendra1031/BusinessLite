@@ -26,6 +26,10 @@ internal static class SetupTests
         Check(Convert.ToInt64(Scalar($"SELECT PurchaseEnabled+InventoryEnabled+CustomerCreditEnabled+CashRegisterEnabled FROM Businesses WHERE Id={second}")) == 4, "Full retail defaults");
         Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM Locations WHERE IsDefault=1")) == 2, "Default location per business");
         Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM BusinessUsers WHERE Role='Owner'")) == 2, "Owner memberships");
+        Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM Parties WHERE Role='Owner' AND OwnerUserId IS NOT NULL;")) == 2,
+            "Owner contacts created with membership");
+        Check(Convert.ToInt64(Scalar("SELECT COUNT(DISTINCT PublicId) FROM Businesses;")) == 2,
+            "Distinct stable business identities");
         Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM ReceiptProfiles")) == 2, "Receipt profiles");
         Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM NumberSequences WHERE NextNumber=1")) == 2, "Fresh sequences");
         Check(Convert.ToInt64(Scalar("SELECT SUM(SetupComplete) FROM Businesses")) == 0 &&

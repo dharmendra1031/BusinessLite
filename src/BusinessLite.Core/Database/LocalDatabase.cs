@@ -4,7 +4,7 @@ namespace BusinessLite.Core.Database;
 
 public static class LocalDatabase
 {
-    public const int SchemaVersion = 5;
+    public const int SchemaVersion = 6;
     private const int ApplicationId = 0x424C4954; // BLIT
     private static readonly string[] Tables =
     [
@@ -48,11 +48,12 @@ public static class LocalDatabase
         command.ExecuteNonQuery();
         ApplyUnitSchema(connection, transaction);
         ApplyModuleSchema(connection, transaction);
+        ApplyPartySchema(connection, transaction);
         command.CommandText = """
             INSERT INTO InstallationSettings(Id,InstallationId,CreatedUtc)
             VALUES(1,$id,$time);
             PRAGMA application_id=1112295764;
-            PRAGMA user_version=5;
+            PRAGMA user_version=6;
             """;
         command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString());
         command.Parameters.AddWithValue("$time", DateTimeOffset.UtcNow.ToString("O"));
@@ -88,8 +89,8 @@ public static class LocalDatabase
 
         using var source = Connect(sourcePath);
         int version = Convert.ToInt32(Scalar(source, "PRAGMA user_version;"));
-        if (version is not (3 or 4))
-            throw new InvalidOperationException("Only schema V3 or V4 can be upgraded.");
+        if (version is not (3 or 4 or 5))
+            throw new InvalidOperationException("Only schema V3, V4 or V5 can be upgraded.");
         Validate(source, version);
         Execute(source, "PRAGMA query_only=ON;");
 
@@ -108,7 +109,9 @@ public static class LocalDatabase
             using var transaction = destination.BeginTransaction(deferred: false);
             if (version == 3)
                 ApplyUnitSchema(destination, transaction);
-            ApplyModuleSchema(destination, transaction);
+            if (version < 5)
+                ApplyModuleSchema(destination, transaction);
+            ApplyPartySchema(destination, transaction);
             using var command = destination.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = "PRAGMA foreign_key_check;";
@@ -117,7 +120,7 @@ public static class LocalDatabase
                 if (rows.Read())
                     throw new InvalidOperationException("Unit schema upgrade violates foreign keys.");
             }
-            command.CommandText = "PRAGMA user_version=5;";
+            command.CommandText = "PRAGMA user_version=6;";
             command.ExecuteNonQuery();
             transaction.Commit();
         }
@@ -130,6 +133,17 @@ public static class LocalDatabase
         if (!string.Equals(Convert.ToString(Scalar(destination, "PRAGMA integrity_check;")),
                 "ok", StringComparison.Ordinal))
             throw new InvalidOperationException("Upgraded copy failed integrity verification.");
+    }
+
+    private static void ApplyPartySchema(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using var resource = typeof(LocalDatabase).Assembly.GetManifestResourceStream("BusinessLite.SchemaV6.sql")
+            ?? throw new InvalidOperationException("Missing party schema resource.");
+        using var reader = new StreamReader(resource);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = reader.ReadToEnd();
+        command.ExecuteNonQuery();
     }
 
     private static void ApplyModuleSchema(SqliteConnection connection, SqliteTransaction transaction)

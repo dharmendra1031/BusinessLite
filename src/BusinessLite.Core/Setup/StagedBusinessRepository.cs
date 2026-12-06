@@ -59,6 +59,8 @@ internal static class StagedBusinessRepository
         command.CommandText = """
             INSERT INTO Locations(BusinessId,Code,Name,IsDefault) VALUES($business,'MAIN','Main',1);
             INSERT INTO BusinessUsers(BusinessId,UserId,Role,AllLocations) VALUES($business,$owner,'Owner',1);
+            INSERT INTO Parties(BusinessId,Name,Role,OwnerUserId)
+                SELECT $business,DisplayName,'Owner',Id FROM Users WHERE Id=$owner;
             INSERT INTO NumberSequences(BusinessId,Type,Series,NextNumber) VALUES($business,'Sale','S',1);
             INSERT INTO ReceiptProfiles(BusinessId,Version,MerchantName,Layout)
             VALUES($business,1,$name,'Thermal80');

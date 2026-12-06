@@ -1,0 +1,20 @@
+using BusinessLite.Core.Parties;
+
+namespace BusinessLite.Core.Setup;
+
+public sealed partial class OwnerPreviewSession
+{
+    public IReadOnlyList<PartyContact> SearchStagedParties(long businessId, long locationId,
+        string search = "", bool includeInactive = false, int limit = 100)
+        => ExecuteCatalogueTransaction(businessId, locationId, null, false,
+            (db, tx, scope) => PartyRepository.Search(db, tx, scope, search, includeInactive, limit));
+
+    public long CreateStagedParty(long businessId, long locationId, long expectedSettingsRevision, PartyDraft input)
+        => ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, true,
+            (db, tx, scope) => PartyRepository.Save(db, tx, scope, null, null, input));
+
+    public long UpdateStagedParty(long businessId, long locationId, long expectedSettingsRevision,
+        long partyId, long expectedPartyRevision, PartyDraft input)
+        => ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, true,
+            (db, tx, scope) => PartyRepository.Save(db, tx, scope, partyId, expectedPartyRevision, input));
+}

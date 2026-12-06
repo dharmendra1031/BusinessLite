@@ -1,3 +1,4 @@
+using BusinessLite.Core.Parties;
 using BusinessLite.Core.Database;
 using BusinessLite.Core.Setup;
 using BusinessLite.Core.Products;
@@ -70,6 +71,7 @@ internal static class StagedProductTests
         InventorySaleTests(folder);
         IndependentModuleTests(folder);
         IncomingStockTests(folder);
+        PartyIdentityTests(folder);
         ProductApplicationTests(folder);
         void Execute(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
         long Scalar(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
@@ -284,6 +286,57 @@ internal static class StagedProductTests
         session.Dispose();
         Check(ProductApplicationService.Search(session, scope, "").Error == ProductOperationError.AccessDenied,
             "Shared search rejects closed session");
+    }
+
+    private static void PartyIdentityTests(string folder)
+    {
+        string path = Path.Combine(folder, "party-identity.db");
+        const string dev = "Synthetic-Developer-123", pw = "Synthetic-Owner-456";
+        DeveloperSetup.Commission(path, "developer", "Developer", dev);
+        long a = DeveloperSetup.StageBusiness(path, "developer", dev, "A", "Retail",
+            ShopProfile.FullRetail, "owner", "Owner", pw);
+        long b = DeveloperSetup.StageBusiness(path, "developer", dev, "B", "Retail",
+            ShopProfile.BillingOnly, "owner", "", pw, true);
+        using var session = OwnerAccess.SignIn(path, "owner", pw);
+        var x = session.ListBusinesses().Single(v => v.BusinessId == a);
+        var y = session.ListBusinesses().Single(v => v.BusinessId == b);
+        var owner = session.SearchStagedParties(a, x.LocationId).Single();
+        var other = session.SearchStagedParties(b, y.LocationId).Single();
+        Check(owner.IsOwner && owner.LinkedOwner && owner.TradingRole == PartyTradingRole.None &&
+            other.IsOwner && owner.PublicId != other.PublicId && x.OwnerId == y.OwnerId,
+            "One owner account, distinct scoped party contacts");
+        var both = new PartyDraft("Owner", PartyTradingRole.Both, "5550100", null, "Shop");
+        Check(session.UpdateStagedParty(a, x.LocationId, x.SettingsRevision, owner.Id, owner.Revision, both) == owner.Id,
+            "Owner can be customer and supplier without duplicate contact");
+        var saved = session.SearchStagedParties(a, x.LocationId).Single();
+        Check(saved.IsOwner && saved.TradingRole == PartyTradingRole.Both &&
+            saved.PublicId == owner.PublicId && saved.Revision == owner.Revision + 1,
+            "Owner trading role changes preserve identity");
+        Reject<InvalidOperationException>(() => session.UpdateStagedParty(a, x.LocationId, x.SettingsRevision,
+            owner.Id, owner.Revision, both), "Stale contact revision denied");
+        Reject<ArgumentException>(() => session.CreateStagedParty(b, y.LocationId, y.SettingsRevision, both),
+            "Disabled contact modules reject writes");
+        Reject<ArgumentException>(() => session.CreateStagedParty(a, x.LocationId, x.SettingsRevision,
+            new("Fake owner", PartyTradingRole.None)), "Ordinary contact cannot create ownership");
+        Reject<ArgumentException>(() => session.CreateStagedParty(a, x.LocationId, x.SettingsRevision,
+            new("owner", PartyTradingRole.Supplier, "5550101")), "Duplicate supplier name denied");
+        long customer = session.CreateStagedParty(a, x.LocationId, x.SettingsRevision,
+            new("Owner", PartyTradingRole.Customer, "5550100"));
+        Check(customer != owner.Id && session.SearchStagedParties(a, x.LocationId, "5550100").Count == 2,
+            "Shared contact details never auto-merge");
+        Reject<InvalidOperationException>(() => session.UpdateStagedParty(b, y.LocationId, y.SettingsRevision,
+            customer, 0, new("Foreign", PartyTradingRole.None)), "Cross-business party edit denied");
+        Check(session.SearchStagedParties(b, y.LocationId).Single() == other, "Other business contact unchanged");
+        using var db = LocalDatabase.Open(path);
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = $"UPDATE Parties SET OwnerUserId={x.OwnerId} WHERE Id={customer};";
+        Reject<SqliteException>(() => cmd.ExecuteNonQuery(), "Contact cannot acquire ownership via SQL link edit");
+        cmd.CommandText = $"UPDATE Businesses SET PublicId=lower(hex(randomblob(16))) WHERE Id={a};";
+        Reject<SqliteException>(() => cmd.ExecuteNonQuery(), "Business public identity immutable");
+        cmd.CommandText = $"UPDATE Parties SET PublicId=lower(hex(randomblob(16))) WHERE Id={owner.Id};";
+        Reject<SqliteException>(() => cmd.ExecuteNonQuery(), "Party public identity immutable");
+        cmd.CommandText = "PRAGMA foreign_key_check;";
+        Check(cmd.ExecuteScalar() is null, "Party identity foreign keys");
     }
 
     private static void IncomingStockTests(string folder)

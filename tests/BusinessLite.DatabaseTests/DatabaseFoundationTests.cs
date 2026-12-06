@@ -56,7 +56,7 @@ public sealed class DatabaseFoundationTests
             Check(!File.Exists(path), "Missing DB not created");
             LocalDatabase.Create(path);
             using var connection = LocalDatabase.Open(path);
-            Check(Convert.ToInt64(Scalar("PRAGMA user_version;")) == 5, "Schema version");
+            Check(Convert.ToInt64(Scalar("PRAGMA user_version;")) == 6, "Schema version");
             Check(Convert.ToInt64(Scalar("PRAGMA foreign_keys;")) == 1, "Foreign keys enabled");
             Check(Convert.ToInt64(Scalar("PRAGMA synchronous;")) == 2, "FULL durability");
             Check((string?)Scalar("PRAGMA journal_mode;") == "wal", "WAL");
@@ -131,7 +131,7 @@ public sealed class DatabaseFoundationTests
             Reject<InvalidOperationException>("Unknown newer schema rejected", () => { using var db = LocalDatabase.Open(path); });
             Run("PRAGMA user_version=1;");
             Reject<InvalidOperationException>("Older schema requires controlled upgrade", () => { using var db = LocalDatabase.Open(path); });
-            Run("PRAGMA user_version=5;");
+            Run("PRAGMA user_version=6;");
             var foreign = Path.Combine(folder, "foreign.db");
             using (var db = new SqliteConnection($"Data Source={foreign};Pooling=False"))
             { db.Open(); }
