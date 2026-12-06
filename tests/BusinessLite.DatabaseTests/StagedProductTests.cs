@@ -285,6 +285,18 @@ internal static class StagedProductTests
 
     private static void BillingOnlyPostingTests(string folder)
     {
+        var beforeMidnight = new DateTime(2026, 12, 6, 18, 29, 59, DateTimeKind.Utc);
+        var midnight = beforeMidnight.AddSeconds(1);
+        foreach (string zone in new[] { "India Standard Time", "Asia/Kolkata", "Asia/Calcutta" })
+        {
+            Check(BusinessDate.FromUtc(beforeMidnight, zone) == new DateOnly(2026, 12, 6) &&
+                BusinessDate.FromUtc(midnight, zone) == new DateOnly(2026, 12, 7),
+                "Indian business midnight: " + zone);
+        }
+        Reject<TimeZoneNotFoundException>(() => BusinessDate.FromUtc(midnight, "Invalid/Unknown"),
+            "Unknown timezone fails closed");
+        Reject<ArgumentException>(() => BusinessDate.FromUtc(DateTime.SpecifyKind(midnight, DateTimeKind.Unspecified),
+            "India Standard Time"), "Ambiguous timestamp rejected");
         string path = Path.Combine(folder, "billing-post.db");
         const string dev = "Synthetic-Developer-123", pw = "Synthetic-Owner-456";
         DeveloperSetup.Commission(path, "developer", "Developer", dev);

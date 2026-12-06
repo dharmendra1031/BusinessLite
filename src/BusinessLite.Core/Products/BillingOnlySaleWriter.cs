@@ -93,8 +93,7 @@ internal static class BillingOnlySaleWriter
         string zone = (string)(cmd.ExecuteScalar() ?? throw new InvalidOperationException("Business timezone unavailable."));
         DateTime now = DateTime.UtcNow;
         string utc = now.ToString("O", CultureInfo.InvariantCulture);
-        string date = TimeZoneInfo.ConvertTimeFromUtc(now, TimeZoneInfo.FindSystemTimeZoneById(zone))
-            .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        string date = BusinessDate.FromUtc(now, zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         Set("SELECT Id FROM ReceiptProfiles WHERE BusinessId=$b ORDER BY Version DESC LIMIT 1;",
             ("$b", scope.BusinessId));
         long profile = Convert.ToInt64(cmd.ExecuteScalar() ?? throw new InvalidOperationException("Receipt profile unavailable."));

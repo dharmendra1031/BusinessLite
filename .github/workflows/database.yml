@@ -17,6 +17,15 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Ensure canonical timezone data on Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if [ ! -f /usr/share/zoneinfo/Asia/Kolkata ]; then
+            sudo apt-get update
+            sudo apt-get install -y tzdata
+          fi
+          test -f /usr/share/zoneinfo/Asia/Kolkata
       - name: Build database tests and Core with warnings as errors
         run: dotnet build tests/BusinessLite.DatabaseTests -c Release -warnaserror
       - name: Run actual SQLite integration tests
