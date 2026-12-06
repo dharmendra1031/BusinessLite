@@ -126,7 +126,10 @@ internal sealed partial class SetupWindow
                 businessSetupView.moduleCard.Visibility != Visibility.Collapsed ||
                 ownerPassword.DataContext is not null || password.DataContext is not null)
                 throw new InvalidOperationException("Business setup XAML layout or credential isolation is missing.");
-            AssertTab(business, type, true); AssertTab(type, business, false);
+            AssertTab(business, type, true);
+            AssertTab(type, business, false);
+            AssertTab(type, profile, true);
+            AssertTab(profile, type, false);
             if (!save.IsDefault || login.IsDefault) throw new Exception("Business default action missing");
             Click(save);
             if (invalidField != business || !status.Text.Contains("business name")) throw new Exception("Required business field not highlighted");
@@ -319,13 +322,20 @@ internal sealed partial class SetupWindow
 
     private static void AssertTab(Control from, Control to, bool forward)
     {
-        from.Focus();
+        bool focused = from.Focus();
         var request = new System.Windows.Input.TraversalRequest(forward ?
             System.Windows.Input.FocusNavigationDirection.Next : System.Windows.Input.FocusNavigationDirection.Previous);
-        if (!from.MoveFocus(request) || !to.IsKeyboardFocused)
+        bool moved = from.MoveFocus(request);
+        if (!focused || !moved || !to.IsKeyboardFocused)
+        {
+            var actual = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
             throw new Exception("Native tab traversal failed: " +
                 System.Windows.Automation.AutomationProperties.GetName(from) + " -> " +
-                System.Windows.Automation.AutomationProperties.GetName(to));
+                System.Windows.Automation.AutomationProperties.GetName(to) +
+                $"; initialFocus={focused}, moved={moved}, actual={actual?.Name ?? "(none)"}, " +
+                $"fromVisible={from.IsVisible}, toVisible={to.IsVisible}, " +
+                $"fromTab={from.TabIndex}, toTab={to.TabIndex}");
+        }
     }
 
 }

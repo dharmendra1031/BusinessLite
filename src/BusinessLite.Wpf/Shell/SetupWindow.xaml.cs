@@ -332,6 +332,10 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
 
     private static void OrderTabs(DependencyObject element, ref int index)
     {
+        // Hidden mode-specific fields must not participate in the active tab order.
+        if (element is UIElement { Visibility: not Visibility.Visible })
+            return;
+
         // Logical order follows the authored layout, not template visuals.
         // A UserControl is a container, not an individual input field.
         if (element is UserControl userControl)
@@ -343,7 +347,8 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
 
         if (element is Control control)
         {
-            control.TabIndex = index++;
+            if (control.IsTabStop && control.Focusable && control.IsEnabled)
+                control.TabIndex = index++;
             return;
         }
         foreach (object child in LogicalTreeHelper.GetChildren(element))
@@ -352,11 +357,25 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
 
     private void PrepareKeyboard(Control first)
     {
+        // A newly attached UserControl needs its template and layout before
+        // keyboard focus can move into the authored fields.
+        if (IsLoaded)
+        {
+            UpdateLayout();
+            FitPage();
+            UpdateLayout();
+        }
+
         int index = 0;
         OrderTabs(body, ref index);
         OrderTabs(footer, ref index);
         OrderTabs(navigation, ref index);
-        if (IsLoaded) first.Focus();
+
+        if (IsLoaded)
+        {
+            first.BringIntoView();
+            first.Focus();
+        }
     }
 
     private void BusinessPage() => businessFeature.Open();

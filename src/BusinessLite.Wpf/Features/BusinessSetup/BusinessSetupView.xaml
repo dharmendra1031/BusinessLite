@@ -11,7 +11,8 @@
              HorizontalContentAlignment="Stretch"
              VerticalContentAlignment="Stretch"
              Focusable="False"
-             IsTabStop="False">
+             IsTabStop="False"
+             KeyboardNavigation.TabNavigation="Continue">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
