@@ -10,6 +10,18 @@ namespace BusinessLite.Wpf;
 
 internal sealed partial class SetupWindow
 {
+    // Test convenience only: each view owns its own native password inputs.
+    private PasswordBox password => ActiveDeveloperInput() ?? authentication.View.Password;
+
+    private void AssertCredentialsCleared()
+    {
+        if (new[] { authentication.View.Password, businessSetupView.SetupDeveloperPassword,
+                businessSetupView.ModuleDeveloperPassword, businessSetupView.OwnerPassword,
+                licenceFeature.View.DeveloperPassword }
+            .Any(input => input.Password.Length != 0 || input.DataContext is not null))
+            throw new InvalidOperationException("A screen retained credential state after navigation.");
+    }
+
     private void VerifyXamlShell()
     {
         if (!ReferenceEquals(Content, feedbackRoot) ||
@@ -119,6 +131,11 @@ internal sealed partial class SetupWindow
             if (signedIn) throw new Exception("Wrong login accepted");
             password.Password = secret; Click(login);
             if (!signedIn) throw new Exception("Correct login denied");
+            AssertCredentialsCleared();
+            if (ReferenceEquals(password, authentication.View.Password) ||
+                !ReferenceEquals(password, businessSetupView.SetupDeveloperPassword) ||
+                !ReferenceEquals(authentication.View.Password.Parent, authentication.View.passwordHost))
+                throw new InvalidOperationException("Setup reused or detached the login password control.");
             if (businessSetupView.Parent != body ||
                 !ReferenceEquals(businessSetupView.FindName("BusinessName"), business) ||
                 !ReferenceEquals(businessSetupView.FindName("OwnerPassword"), ownerPassword) ||
@@ -163,6 +180,10 @@ internal sealed partial class SetupWindow
                 password.Password.Length != 0 || ownerPassword.Password.Length != 0)
                 throw new InvalidOperationException("Module configuration XAML layout or credential cleanup is missing.");
             if (!saveModules.IsDefault || save.IsDefault) throw new Exception("Module default action missing");
+            AssertCredentialsCleared();
+            if (!ReferenceEquals(password, businessSetupView.ModuleDeveloperPassword) ||
+                !ReferenceEquals(businessSetupView.SetupDeveloperPassword.Parent, businessSetupView.setupPasswordHost))
+                throw new InvalidOperationException("Module configuration moved the setup password control.");
             var discount = switches.Children.OfType<CheckBox>().Single(box => box.Tag is ShopModules flag && flag == ShopModules.Discount);
             discount.IsChecked = true; owner.SetCurrentValue(TextBox.TextProperty, "owner"); ownerPassword.Password = secret; password.Password = secret; Click(saveModules);
             if (!status.Text.Contains("Modules saved") || shops.SelectedItem is not StagedShop changed || !changed.Modules.HasFlag(ShopModules.Discount))
@@ -177,6 +198,10 @@ internal sealed partial class SetupWindow
                 !computerId.IsReadOnly || password.DataContext is not null ||
                 password.Password.Length != 0)
                 throw new InvalidOperationException("Licence XAML layout or credential isolation is missing.");
+            AssertCredentialsCleared();
+            if (!ReferenceEquals(password, licenceFeature.View.DeveloperPassword) ||
+                !ReferenceEquals(businessSetupView.ModuleDeveloperPassword.Parent, businessSetupView.modulePasswordHost))
+                throw new InvalidOperationException("Licence view reused the module password control.");
             Capture("05-licence");
             if (!licenceStatus.Text.Contains("StateMissing")) throw new Exception("Missing licence state not shown");
             if (!activateLicence.IsDefault || saveModules.IsDefault) throw new Exception("Licence default action missing");
@@ -191,6 +216,7 @@ internal sealed partial class SetupWindow
                 throw new Exception("Unprovisioned activation accepted");
             Click(logout);
             if (signedIn || password.Password.Length != 0) throw new Exception("Logout failed");
+            AssertCredentialsCleared();
             DeveloperSetup.StageBusiness(path, "developer", secret, "Other shop", "Retail", ShopProfile.FullRetail, "other", "Other", secret);
             DeveloperSetup.StageBusiness(path, "developer", secret, "Tea Shop", "Counter", ShopProfile.BillingOnly, "owner", "", secret, true);
             Click(ownerEntry);

@@ -12,20 +12,18 @@ internal sealed class LicenceFeature
     private readonly ISetupPageHost host;
     private readonly DevelopmentWorkspace workspace;
     private readonly OfflineLicense licence;
-    private readonly PasswordBox developerPassword;
-    private readonly PasswordBox ownerPassword;
+    private readonly Func<PasswordBox?> activeDeveloperInput;
     private readonly TextBlock status;
 
     internal LicenceView View { get; } = new();
 
     internal LicenceFeature(ISetupPageHost host, DevelopmentWorkspace workspace,
-        OfflineLicense licence, PasswordBox developerPassword, PasswordBox ownerPassword, TextBlock status)
+        OfflineLicense licence, Func<PasswordBox?> activeDeveloperInput, TextBlock status)
     {
         this.host = host;
         this.workspace = workspace;
         this.licence = licence;
-        this.developerPassword = developerPassword;
-        this.ownerPassword = ownerPassword;
+        this.activeDeveloperInput = activeDeveloperInput;
         this.status = status;
 
         View.LicencePage.Click += (_, _) => Open();
@@ -36,25 +34,27 @@ internal sealed class LicenceFeature
     private void Open()
     {
         if (!workspace.DeveloperSignedIn) return;
+        var developerPassword = activeDeveloperInput();
+        if (developerPassword is null)
+            return;
         if (developerPassword.Password.Length == 0)
         {
             host.ShowValidation(developerPassword, "Enter the developer password on this page to continue.");
             return;
         }
 
-        if (!ConfirmAccess()) return;
+        if (!ConfirmAccess(developerPassword)) return;
 
         var panel = host.OpenPage(SetupPage.Licence);
-        ownerPassword.Clear();
-        View.LicenceKey.Clear();
-        View.Render(panel, developerPassword);
+        View.ClearCredentials();
+        View.Render(panel);
         host.ShowActions(View.ActivateLicence, View.RefreshLicence, View.ActivateLicence, View.LicenceKey);
         View.Show(licence, licence.Check());
         host.RefreshLayout();
         host.FocusField(View.LicenceKey);
     }
 
-    private bool ConfirmAccess()
+    private bool ConfirmAccess(PasswordBox developerPassword)
     {
         try
         {
@@ -76,6 +76,9 @@ internal sealed class LicenceFeature
 
     private void Execute(bool activate)
     {
+        if (!workspace.DeveloperSignedIn || View.Parent is null)
+            return;
+        var developerPassword = View.DeveloperPassword;
         host.ClearValidation();
         if (developerPassword.Password.Length == 0)
         {
@@ -89,7 +92,7 @@ internal sealed class LicenceFeature
             return;
         }
 
-        if (!ConfirmAccess())
+        if (!ConfirmAccess(developerPassword))
         {
             View.LicenceKey.Clear();
             return;

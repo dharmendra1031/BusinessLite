@@ -1,5 +1,3 @@
-using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using BusinessLite.Licensing;
 
@@ -17,23 +15,16 @@ internal sealed partial class LicenceView : UserControl
         InitializeComponent();
     }
 
-    internal void Render(StackPanel body, PasswordBox developerPassword)
+    internal void Render(StackPanel body)
     {
-        // The native password input is still shared with the protected setup pages.
-        if (developerPassword.Parent is Panel previous)
-            previous.Children.Remove(developerPassword);
-
-        developerPassword.DataContext = null;
-        developerPassword.Width = double.NaN;
-        developerPassword.MaxWidth = 292;
-        developerPassword.Height = 36;
-        developerPassword.HorizontalAlignment = HorizontalAlignment.Stretch;
-        developerPassword.Margin = new Thickness(0, 0, 0, 4);
-        AutomationProperties.SetName(developerPassword, "Developer password");
-        passwordHost.Children.Add(developerPassword);
-
         ResizeFor(body);
         body.Children.Add(this);
+    }
+
+    internal void ClearCredentials()
+    {
+        DeveloperPassword.Clear();
+        LicenceKey.Clear();
     }
 
     internal void ResizeFor(StackPanel body)

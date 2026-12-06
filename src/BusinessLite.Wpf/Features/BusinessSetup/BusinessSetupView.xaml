@@ -118,6 +118,9 @@
                                  AutomationProperties.Name="Owner password" />
                     <StackPanel x:Name="modulePasswordHost" Visibility="Collapsed">
                         <TextBlock Text="Developer password" Style="{StaticResource SetupLabel}" />
+                    <PasswordBox x:Name="ModuleDeveloperPassword" DataContext="{x:Null}"
+                                 Style="{StaticResource SetupField}" MaxLength="256"
+                                 AutomationProperties.Name="Developer password" />
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -130,6 +133,9 @@
                            Style="{StaticResource CardDescription}" />
                 <StackPanel x:Name="setupPasswordHost">
                     <TextBlock Text="Developer password" Style="{StaticResource SetupLabel}" />
+                    <PasswordBox x:Name="SetupDeveloperPassword" DataContext="{x:Null}"
+                                 Style="{StaticResource SetupField}" MaxLength="256"
+                                 AutomationProperties.Name="Developer password" />
                 </StackPanel>
             </StackPanel>
         </Border>

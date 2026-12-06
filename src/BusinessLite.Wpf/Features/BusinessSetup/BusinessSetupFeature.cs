@@ -13,9 +13,8 @@ internal sealed class BusinessSetupFeature
     private readonly ISetupPageHost host;
     private readonly DevelopmentWorkspace workspace;
     private readonly BusinessSetupView businessSetupView;
-    private readonly PasswordBox password;
+    private readonly Func<PasswordBox?> activeDeveloperInput;
     private readonly TextBlock status;
-    private readonly Action clearLicenceKey;
     private readonly Action returnToLogin;
 
     private TextBox business => businessSetupView.BusinessName;
@@ -32,15 +31,14 @@ internal sealed class BusinessSetupFeature
     private static Brush Ink => ThemePalette.Get("Ink");
 
     internal BusinessSetupFeature(ISetupPageHost host, DevelopmentWorkspace workspace,
-        BusinessSetupView view, PasswordBox password, TextBlock status,
-        Action clearLicenceKey, Action returnToLogin)
+        BusinessSetupView view, Func<PasswordBox?> activeDeveloperInput, TextBlock status,
+        Action returnToLogin)
     {
         this.host = host;
         this.workspace = workspace;
         businessSetupView = view;
-        this.password = password;
+        this.activeDeveloperInput = activeDeveloperInput;
         this.status = status;
-        this.clearLicenceKey = clearLicenceKey;
         this.returnToLogin = returnToLogin;
 
         save.Click += (_, _) => CreateStagedBusiness();
@@ -55,7 +53,7 @@ internal sealed class BusinessSetupFeature
     private bool ValidateBusiness()
     {
         host.ClearValidation();
-        return businessSetupView.Validate(password, Invalid);
+        return businessSetupView.Validate(Invalid);
     }
 
     private bool Invalid(Control field, string message)
@@ -68,16 +66,15 @@ internal sealed class BusinessSetupFeature
     {
         var body = host.OpenPage(SetupPage.BusinessSetup);
         businessSetupView.ResetDraft();
-        ownerPassword.Clear();
-        password.Clear();
-        clearLicenceKey();
-        businessSetupView.Render(body, password, configureModules: false);
+        businessSetupView.ClearCredentials();
+        businessSetupView.Render(body, configureModules: false);
         host.ShowSingleAction(save, business);
     }
 
     private void CreateStagedBusiness()
     {
         if (!workspace.DeveloperSignedIn || !ValidateBusiness()) return;
+        var password = businessSetupView.SetupDeveloperPassword;
         try
         {
             long id = workspace.StageBusiness(password.Password, businessSetupView.BusinessNameValue, businessSetupView.BusinessTypeValue,
@@ -105,12 +102,19 @@ internal sealed class BusinessSetupFeature
     private void ShowBusinessModules()
     {
         if (!workspace.DeveloperSignedIn) return;
-        if (!RequirePasswordInput()) return;
+        var password = activeDeveloperInput();
+        if (password is null)
+            return;
+        if (password.Password.Length == 0)
+        {
+            Invalid(password, "Enter the developer password on this page to continue.");
+            return;
+        }
         try
         {
             var rows = workspace.ListStagedBusinesses(password.Password);
             var body = host.OpenPage(SetupPage.BusinessModules);
-            businessSetupView.Render(body, password, configureModules: true);
+            businessSetupView.Render(body, configureModules: true);
             shops.ItemsSource = rows;
             shops.SelectedIndex = rows.Count > 0 ? 0 : -1;
             LoadModules();
@@ -152,6 +156,7 @@ internal sealed class BusinessSetupFeature
     private void SaveBusinessModules()
     {
         if (!workspace.DeveloperSignedIn) return;
+        var password = businessSetupView.ModuleDeveloperPassword;
         host.ClearValidation();
         if (shops.SelectedItem is not StagedShop shop)
         {
@@ -197,11 +202,5 @@ internal sealed class BusinessSetupFeature
             password.Clear();
             ownerPassword.Clear();
         }
-    }
-
-    private bool RequirePasswordInput()
-    {
-        if (password.Password.Length > 0) return true;
-        return Invalid(password, "Enter the developer password on this page to continue.");
     }
 }

@@ -37,12 +37,7 @@ internal sealed partial class LoginView : UserControl
         Login.IsDefault = !fresh && !ownerMode;
         OwnerLogin.IsDefault = ownerMode;
 
-        // These two controls are intentionally shared with existing setup pages.
-        // The host detaches them before opening a different page.
-        if (Password.Parent is null)
-            passwordHost.Children.Add(Password);
-        Password.DataContext = null;
-        Password.MaxWidth = 400;
+        // The status label is still supplied by the common page host.
         statusHost.Children.Add(status);
 
         Width = NativeLayout.FitWidth(body, 440);

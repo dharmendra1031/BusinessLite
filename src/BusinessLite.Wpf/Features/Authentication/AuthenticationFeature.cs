@@ -12,7 +12,6 @@ internal sealed class AuthenticationFeature
     private readonly ISetupPageHost host;
     private readonly DevelopmentWorkspace workspace;
     private readonly TextBlock status;
-    private readonly Action clearOtherSecrets;
     private readonly Action showBusinessPage;
     private readonly Action<OwnerBusinessPreview> showDashboard;
 
@@ -36,13 +35,12 @@ internal sealed class AuthenticationFeature
     private ComboBox ownerBusinesses => OwnerBusinesses;
 
     internal AuthenticationFeature(ISetupPageHost host, DevelopmentWorkspace workspace,
-        TextBlock status, Action clearOtherSecrets, Action showBusinessPage,
+        TextBlock status, Action showBusinessPage,
         Action<OwnerBusinessPreview> showDashboard)
     {
         this.host = host;
         this.workspace = workspace;
         this.status = status;
-        this.clearOtherSecrets = clearOtherSecrets;
         this.showBusinessPage = showBusinessPage;
         this.showDashboard = showDashboard;
 
@@ -71,7 +69,6 @@ internal sealed class AuthenticationFeature
         workspace.Reset();
         ownerBusinesses.ItemsSource = null;
         password.Clear();
-        clearOtherSecrets();
 
         bool fresh = !File.Exists(workspace.DatabasePath);
         var body = host.OpenPage(fresh ? SetupPage.Commission : SetupPage.DeveloperLogin);
@@ -87,7 +84,6 @@ internal sealed class AuthenticationFeature
         ownerBusinesses.ItemsSource = null;
         loginView.ClearUsername();
         password.Clear();
-        clearOtherSecrets();
 
         var body = host.OpenPage(SetupPage.OwnerLogin);
         View.Render(body, status, fresh: false, ownerMode: true);

@@ -80,6 +80,10 @@
                          VerticalScrollBarVisibility="Auto" MaxLength="65536" />
                 <StackPanel x:Name="passwordHost">
                     <TextBlock Text="Developer password" Style="{StaticResource FieldLabel}" />
+                    <PasswordBox x:Name="DeveloperPassword" DataContext="{x:Null}"
+                                 MaxLength="256" MaxWidth="292" Height="36"
+                                 HorizontalAlignment="Stretch" Margin="0,0,0,4"
+                                 AutomationProperties.Name="Developer password" />
                 </StackPanel>
             </StackPanel>
         </Border>

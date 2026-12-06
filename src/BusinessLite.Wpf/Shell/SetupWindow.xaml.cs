@@ -21,7 +21,14 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private string path => workspaceState.DatabasePath;
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private TextBox username => authentication.View.Username;
-    private PasswordBox password => authentication.View.Password;
+    private SetupPage currentPage;
+    private PasswordBox? ActiveDeveloperInput() => currentPage switch
+    {
+        SetupPage.BusinessSetup => businessSetupView.SetupDeveloperPassword,
+        SetupPage.BusinessModules => businessSetupView.ModuleDeveloperPassword,
+        SetupPage.Licence => licenceFeature.View.DeveloperPassword,
+        _ => null
+    };
     private TextBox developerName => authentication.View.DeveloperName;
     private TextBox business => businessSetupView.BusinessName;
     private TextBox type => businessSetupView.BusinessType;
@@ -68,11 +75,10 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
             busyTitle, busyDetail, busyProgress, status, test);
         productFeature = new ProductFeature(this, workspaceState, feedback, status, test);
         authentication = new AuthenticationFeature(this, workspaceState, status,
-            () => { ownerPassword.Clear(); licenceKey.Clear(); },
             BusinessPage, ShowDashboard);
-        licenceFeature = new LicenceFeature(this, workspaceState, licence, password, ownerPassword, status);
-        businessFeature = new BusinessSetupFeature(this, workspaceState, businessSetupView, password, status,
-            () => licenceKey.Clear(), authentication.LoginPage);
+        licenceFeature = new LicenceFeature(this, workspaceState, licence, ActiveDeveloperInput, status);
+        businessFeature = new BusinessSetupFeature(this, workspaceState, businessSetupView, ActiveDeveloperInput, status,
+            authentication.LoginPage);
         body.SizeChanged += (_, _) => FitPage();
         ApplyStyle();
         var sessionTimer = new System.Windows.Threading.DispatcherTimer
@@ -119,7 +125,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
 
     private FrameworkElement[] SharedPageControls() =>
     [
-        password, save, logout, listShops, saveModules, newShop,
+        save, logout, listShops, saveModules, newShop,
         licencePage, activateLicence,
         refreshLicence, status, ownerSelect, ownerBack, ownerSwitch
     ];
@@ -129,7 +135,9 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         .. SharedPageControls(),
         username, developerName, commission, login, ownerEntry, ownerLogin, ownerBusinesses,
         business, type, owner, ownerName, ownerPassword, profile, modules, existingOwner, shops, switches,
-        computerId, licenceKey, licenceStatus,
+        computerId, licenceKey, licenceStatus, authentication.View.Password,
+        businessSetupView.SetupDeveloperPassword, businessSetupView.ModuleDeveloperPassword,
+        licenceFeature.View.DeveloperPassword,
         .. productFeature.ReusableControls
     ];
 
@@ -210,6 +218,11 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     {
         string title = SetupNavigation.Title(page);
         ClearFieldError();
+        // Clear every screen-owned credential when leaving or reopening a page.
+        authentication.View.Password.Clear();
+        businessSetupView.ClearCredentials();
+        licenceFeature.View.ClearCredentials();
+        currentPage = page;
         ownerLogin.IsDefault = false;
         ownerSelect.IsDefault = false;
         productFeature.Reset();

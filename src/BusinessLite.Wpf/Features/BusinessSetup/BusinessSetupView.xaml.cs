@@ -20,7 +20,7 @@ internal sealed partial class BusinessSetupView : UserControl
         DataContext = viewModel;
     }
 
-    internal void Render(StackPanel body, PasswordBox developerPassword, bool configureModules)
+    internal void Render(StackPanel body, bool configureModules)
     {
         businessCard.Visibility = configureModules ? Visibility.Collapsed : Visibility.Visible;
         moduleCard.Visibility = configureModules ? Visibility.Visible : Visibility.Collapsed;
@@ -35,21 +35,15 @@ internal sealed partial class BusinessSetupView : UserControl
         ownerPasswordLabel.Text = configureModules ? "Owner password" : "Owner password (12+ characters)";
         System.Windows.Automation.AutomationProperties.SetName(OwnerPassword, ownerPasswordLabel.Text);
 
-        // The protected developer input is still shared with login and licensing.
-        var passwordHost = configureModules ? modulePasswordHost : setupPasswordHost;
-        if (developerPassword.Parent is Panel previous)
-            previous.Children.Remove(developerPassword);
-        developerPassword.DataContext = null;
-        developerPassword.Width = double.NaN;
-        developerPassword.MaxWidth = 292;
-        developerPassword.Height = 36;
-        developerPassword.HorizontalAlignment = HorizontalAlignment.Stretch;
-        developerPassword.Margin = new Thickness(0, 0, 0, 4);
-        System.Windows.Automation.AutomationProperties.SetName(developerPassword, "Developer password");
-        passwordHost.Children.Add(developerPassword);
-
         ResizeFor(body);
         body.Children.Add(this);
+    }
+
+    internal void ClearCredentials()
+    {
+        SetupDeveloperPassword.Clear();
+        ModuleDeveloperPassword.Clear();
+        OwnerPassword.Clear();
     }
 
     internal void ResizeFor(StackPanel body)
@@ -69,12 +63,12 @@ internal sealed partial class BusinessSetupView : UserControl
     internal bool UseExistingOwner => viewModel.ExistingOwner;
     internal void ResetDraft() => viewModel.ResetDraft();
 
-    internal bool Validate(PasswordBox developerPassword, Func<Control, string, bool> invalid)
+    internal bool Validate(Func<Control, string, bool> invalid)
     {
         var result = SetupValidation.ValidateBusiness(
             viewModel.BusinessName, viewModel.BusinessType, viewModel.SelectedProfile,
             viewModel.OwnerUsername, viewModel.OwnerName, viewModel.ExistingOwner,
-            OwnerPassword.Password.Length, developerPassword.Password.Length);
+            OwnerPassword.Password.Length, SetupDeveloperPassword.Password.Length);
 
         if (result.IsValid)
             return true;
@@ -87,7 +81,7 @@ internal sealed partial class BusinessSetupView : UserControl
             SetupField.OwnerUsername => OwnerUsername,
             SetupField.OwnerName => OwnerName,
             SetupField.OwnerPassword => OwnerPassword,
-            SetupField.DeveloperPassword => developerPassword,
+            SetupField.DeveloperPassword => SetupDeveloperPassword,
             _ => throw new InvalidOperationException("Unexpected business validation field.")
         };
 
