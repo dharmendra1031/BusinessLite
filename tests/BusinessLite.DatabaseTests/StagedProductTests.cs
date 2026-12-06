@@ -691,6 +691,10 @@ internal static class StagedProductTests
         Check(restarted.PostOperationalSale(refreshed, cart.Lines, 2000, 2000, 0, 2000, false) == saved &&
             Count("SELECT COUNT(*) FROM Documents;") == 1 && Count("SELECT COUNT(*) FROM Payments;") == 1,
             "Pending success never produces duplicate invoice or payment");
+        Reject<InvalidOperationException>(() => restarted.PostOperationalSale(refreshed, cart.Lines,
+            2000, 2000, 0, 2000, false, rejectPending: true),
+            "Fresh checkout cannot mistake recovered invoice for a newly posted sale");
+        Check(Count("SELECT COUNT(*) FROM Documents;") == 1, "Fresh-only rejection leaves committed invoice unchanged");
         restarted.AcknowledgePendingSale(refreshed, saved);
         Check(restarted.ResolvePendingSale(refreshed) is null, "Acknowledged request cleared");
         var second = restarted.PostOperationalSale(refreshed, cart.Lines, 2000, 0, 2000, 0, true);

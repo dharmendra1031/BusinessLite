@@ -23,14 +23,19 @@ public sealed partial class OwnerPreviewSession
     }
 
     internal PendingSale PostOperationalSale(OwnerBusinessPreview expected, IReadOnlyList<PosPreviewLine> lines,
-        long total, long cash, long upi, long tender, bool confirmed, long? customerId = null, DateOnly? dueDate = null)
+        long total, long cash, long upi, long tender, bool confirmed, long? customerId = null, DateOnly? dueDate = null, bool rejectPending = false)
     {
         lock (gate)
         {
             var scope = OperationalScope(expected);
             string marker = SaleMarker(scope);
             using var fileLock = LockSaleMarker(marker);
-            if (ReadPending(scope, marker) is { } pending) return pending;
+            if (ReadPending(scope, marker) is { } pending)
+            {
+                if (rejectPending)
+                    throw new InvalidOperationException("Resolve the existing checkout before posting or printing another invoice.");
+                return pending;
+            }
             // Fail known cart validation before reserving a request. The writer
             // repeats these checks atomically; a late failure leaves the marker.
             ValidatePosPreviewCheckout(scope.BusinessId, scope.LocationId, scope.SettingsRevision,

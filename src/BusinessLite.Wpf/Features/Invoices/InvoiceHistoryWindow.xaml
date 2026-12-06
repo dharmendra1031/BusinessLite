@@ -24,6 +24,7 @@
                 <ComboBox x:Name="printerPaper" Width="180" Margin="6,0" DisplayMemberPath="Label" AutomationProperties.Name="Printer paper" />
                 <Button x:Name="refreshPrinters" Content="Refresh printers" Click="RefreshPrintersClick" Padding="8,5" />
                 <Button x:Name="print" Content="Print" Click="PrintClick" Padding="12,7" Margin="6,0" Background="#19488F" Foreground="White" />
+                <Button x:Name="useAutoPrint" Content="Use for auto-print" Click="UseAutoPrintClick" Padding="8,5" Margin="6,0" />
             </WrapPanel>
             <TextBlock x:Name="status" TextWrapping="Wrap" Margin="0,8,0,0" />
         </StackPanel>

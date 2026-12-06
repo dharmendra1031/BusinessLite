@@ -214,7 +214,7 @@ public sealed class DevelopmentWorkspace : IDisposable
                 "Business selection changed."));
         var snapshot = lines.ToArray();
         return Task.Run(() => CheckoutOperation<PendingSale?>(() =>
-            session.PostOperationalSale(scope, snapshot, total, cash, upi, tender, confirmed, customerId, dueDate), null));
+            session.PostOperationalSale(scope, snapshot, total, cash, upi, tender, confirmed, customerId, dueDate, rejectPending: true), null));
     }
 
     internal Task<ProductOperationResult<bool>> AcknowledgeSaleAsync(OwnerBusinessPreview expected, PendingSale pending)

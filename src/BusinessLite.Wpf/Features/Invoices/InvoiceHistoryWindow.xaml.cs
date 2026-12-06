@@ -15,6 +15,8 @@ internal sealed partial class InvoiceHistoryWindow : Window
     private long cursor = long.MaxValue;
     private bool hasOlder;
     internal bool AccessDenied { get; private set; }
+    internal sealed record PrintChoice(string Printer, string Layout, InvoicePrinter.PaperChoice Paper);
+    internal PrintChoice? AutoPrintChoice { get; private set; }
 
     internal InvoiceHistoryWindow(DevelopmentWorkspace workspace, OwnerBusinessPreview scope)
     {
@@ -34,7 +36,7 @@ internal sealed partial class InvoiceHistoryWindow : Window
     {
         busy = value;
         refresh.IsEnabled = export.IsEnabled = register.IsEnabled = paper.IsEnabled =
-            printer.IsEnabled = printerPaper.IsEnabled = refreshPrinters.IsEnabled = print.IsEnabled = !value;
+            printer.IsEnabled = printerPaper.IsEnabled = refreshPrinters.IsEnabled = print.IsEnabled = useAutoPrint.IsEnabled = !value;
         older.IsEnabled = !value && hasOlder;
     }
 
@@ -99,6 +101,38 @@ internal sealed partial class InvoiceHistoryWindow : Window
     private async void PrinterChanged(object sender, SelectionChangedEventArgs e)
     {
         if (printerPaper is not null && IsLoaded) await LoadPapersAsync();
+    }
+
+    private async void UseAutoPrintClick(object sender, RoutedEventArgs e)
+    {
+        if (busy || printer.SelectedItem is not string name ||
+            paper.SelectedItem is not ComboBoxItem { Tag: string layout } ||
+            printerPaper.SelectedItem is not InvoicePrinter.PaperChoice size)
+        {
+            status.Text = "Select printer and compatible paper first.";
+            return;
+        }
+        SetBusy(true);
+        try
+        {
+            // Revalidate exact selection against the current driver before saving.
+            if (!(await Task.Run(() => InvoicePrinter.Papers(name, layout))).Contains(size))
+            {
+                status.Text = "Selected paper is no longer available.";
+                return;
+            }
+            var saved = await workspace.SavePrinterAsync(scope, name);
+            AccessDenied = saved.Error == BusinessLite.Core.Products.ProductOperationError.AccessDenied;
+            if (!saved.Succeeded) { status.Text = saved.Message ?? "Printer setting not saved."; return; }
+            AutoPrintChoice = new(name, layout, size);
+        }
+        catch (Exception ex)
+        {
+            BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(
+                BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave, ex);
+            status.Text = "Unable to configure auto-print. No receipt submitted.";
+        }
+        finally { SetBusy(false); if (AccessDenied || AutoPrintChoice is not null) Close(); }
     }
 
     private async void PrintClick(object sender, RoutedEventArgs e)

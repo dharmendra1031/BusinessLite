@@ -16,6 +16,7 @@ internal sealed partial class PosPreviewWindow : Window
     private PosPreviewProduct? selected;
     private bool busy;
     private bool binding;
+    private InvoiceHistoryWindow.PrintChoice? printChoice;
     private bool Operational => scope.InstallationSetupComplete && scope.BusinessSetupComplete;
     internal bool AccessDenied { get; private set; }
 
@@ -32,7 +33,7 @@ internal sealed partial class PosPreviewWindow : Window
             Title = "BusinessLite — POS billing";
             billingMode.Text = "Licensed checkout • Invoice saved atomically";
             paymentButton.Content = "Save invoice (F8)";
-            invoiceHistory.Visibility = Visibility.Visible;
+            invoiceHistory.Visibility = autoPrint.Visibility = Visibility.Visible;
         }
         Loaded += async (_, _) =>
         {
@@ -210,7 +211,7 @@ internal sealed partial class PosPreviewWindow : Window
     {
         if (!Ready) return;
         busy = true;
-        cash.IsEnabled = upi.IsEnabled = tender.IsEnabled = upiConfirmed.IsEnabled = customerPanel.IsEnabled = false;
+        cash.IsEnabled = upi.IsEnabled = tender.IsEnabled = upiConfirmed.IsEnabled = customerPanel.IsEnabled = autoPrint.IsEnabled = false;
         try
         {
             if (Operational)
@@ -258,13 +259,14 @@ internal sealed partial class PosPreviewWindow : Window
             var posted = await workspace.PostSaleAsync(scope, cart.Lines, cart.TotalPaise, cashAmount,
                 upiAmount, received, confirmed, customer?.Id, due);
             if (Accepted(posted) && posted.Value is { } outcome)
-                await ConfirmOutcomeAsync(outcome);
+                await ConfirmOutcomeAsync(outcome, freshSale: true);
             else settlement.Text = posted.Message ?? "Checkout not confirmed. Press F8 to resolve.";
         }
         catch (ArgumentException ex) { settlement.Text = ex.Message; }
         finally
         {
             cash.IsEnabled = upi.IsEnabled = tender.IsEnabled = upiConfirmed.IsEnabled = customerPanel.IsEnabled = true;
+            autoPrint.IsEnabled = printChoice is not null;
             busy = false;
             if (AccessDenied) Close();
         }
@@ -283,17 +285,52 @@ internal sealed partial class PosPreviewWindow : Window
         finally { busy = false; if (AccessDenied) Close(); }
     }
 
-    private async Task ConfirmOutcomeAsync(PendingSale pending)
+    private async Task ConfirmOutcomeAsync(PendingSale pending, bool freshSale = false)
     {
         string text = pending.Receipt is { } receipt
             ? $"Invoice {receipt.Series}-{receipt.Number} saved: {scope.Currency} {Money(receipt.TotalPaise)}."
             : "No invoice was committed for the pending request. Review the cart before starting another sale.";
-        MessageBox.Show(this, text, "Checkout result", MessageBoxButton.OK, MessageBoxImage.Information);
+        // A recovered request may already have printed before a crash. Never auto-print it.
+        bool printNow = freshSale && pending.Receipt is not null && autoPrint.IsChecked == true && printChoice is not null;
+        if (!printNow)
+            MessageBox.Show(this, text, "Checkout result", MessageBoxButton.OK, MessageBoxImage.Information);
         var acknowledged = await workspace.AcknowledgeSaleAsync(scope, pending);
         if (Accepted(acknowledged))
         {
             if (pending.Receipt is not null) { cart.Clear(); ResetCustomer(); RefreshCart(); }
             settlement.Text = text;
+            if (printNow && pending.Receipt is { } committed && printChoice is { } choice)
+                await PrintCommittedAsync(committed.Id, choice, text);
+        }
+    }
+
+    private async Task PrintCommittedAsync(long id, InvoiceHistoryWindow.PrintChoice choice, string savedMessage)
+    {
+        // Invoice already committed and pending request acknowledged. A failed print
+        // cannot post, reverse or retry the sale. No automatic retry of print jobs.
+        try
+        {
+            var printerResult = await workspace.ReadPrinterAsync(scope);
+            AccessDenied = printerResult.Error == ProductOperationError.AccessDenied;
+            if (!printerResult.Succeeded || !string.Equals(printerResult.Value, choice.Printer, StringComparison.Ordinal))
+                throw new InvalidOperationException("Configured printer changed or is unavailable.");
+            var result = await workspace.ReadPostedInvoiceAsync(scope, id);
+            AccessDenied = result.Error == ProductOperationError.AccessDenied;
+            if (!result.Succeeded || result.Value is not { } invoice)
+                throw new InvalidOperationException("Posted receipt unavailable.");
+            await Task.Run(() => InvoicePrinter.Print(invoice, choice.Layout, choice.Printer, choice.Paper));
+            settlement.Text = savedMessage + " Print job submitted to Windows.";
+        }
+        catch (Exception ex)
+        {
+            BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(
+                BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave, ex);
+            autoPrint.IsChecked = false;
+            printChoice = null;
+            autoPrint.Content = "Auto-print off (configure in Invoice history)";
+            settlement.Text = savedMessage + " Printing failed or is uncertain. Check printer; reprint from history.";
+            MessageBox.Show(this, settlement.Text, "Invoice saved — print not confirmed",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -302,7 +339,14 @@ internal sealed partial class PosPreviewWindow : Window
         if (!Ready || !Operational) return;
         var window = new InvoiceHistoryWindow(workspace, scope) { Owner = this };
         window.ShowDialog();
-        if (window.AccessDenied) { AccessDenied = true; Close(); }
+        if (window.AccessDenied) { AccessDenied = true; Close(); return; }
+        if (window.AutoPrintChoice is { } choice)
+        {
+            printChoice = choice;
+            autoPrint.Content = "Auto-print: " + choice.Printer + " • " + choice.Layout;
+            autoPrint.IsEnabled = true;
+            autoPrint.IsChecked = true;
+        }
     }
 
     private async void PaymentClick(object sender, RoutedEventArgs e) => await ShowPaymentAsync();

@@ -23,6 +23,7 @@
                 <StackPanel>
                     <TextBlock x:Name="identity" Foreground="White" FontSize="20" FontWeight="SemiBold" />
                     <TextBlock x:Name="billingMode" Text="Development preview • no invoice, payment or stock posting" Foreground="#D4E3F6" />
+                    <CheckBox x:Name="autoPrint" Visibility="Collapsed" Foreground="White" Margin="0,5,0,0" Content="Auto-print after billing (configure in Invoice history)" IsEnabled="False" />
                 </StackPanel>
             </DockPanel>
         </Border>
