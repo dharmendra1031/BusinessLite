@@ -31,7 +31,7 @@ public static class ProductApplicationService
                 return new(ProductField.Name, "Enter the product name.", null);
             if (unit is null)
                 return new(ProductField.Unit, "Select a base unit.", null);
-            try { OwnerPreviewSession.NormalizeBarcode(barcode); }
+            try { BarcodeNormalizer.Normalize(barcode); }
             catch (ArgumentException ex)
             {
                 return new(ProductField.Barcode, ex.Message, null);
