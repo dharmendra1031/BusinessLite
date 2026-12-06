@@ -13,7 +13,7 @@ internal sealed record SaleReceipt(long Id, string Series, long Number, long Tot
 // Internal transaction foundation. Not exposed through the preview session or UI.
 // A future operational entry point must enforce signed licence and live session
 // authorization before calling this writer. Tests use a disposable completed fixture.
-internal static class BillingOnlySaleWriter
+internal static class SaleWriter
 {
     internal static SaleReceipt Post(string path, OwnerBusinessPreview identity, string requestKey,
         IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender, bool upiConfirmed)
@@ -76,18 +76,11 @@ internal static class BillingOnlySaleWriter
 
         if (scope.SettingsRevision != identity.SettingsRevision)
             throw new InvalidOperationException("Business settings changed; reload.");
-        if (scope.Modules.HasFlag(ShopModules.Inventory) || scope.Modules.HasFlag(ShopModules.CashRegister))
-            throw new InvalidOperationException("Inventory and cash-register posting are not implemented by this writer.");
+        if (scope.Modules.HasFlag(ShopModules.CashRegister))
+            throw new InvalidOperationException("Cash-register posting is not implemented by this writer.");
         var payment = ProductRepository.ValidatePosPreviewCheckout(db, tx, scope, snapshot,
             expectedTotal, cash, upi, tender, upiConfirmed);
-        // Reject inconsistent tracked items even if an inventory switch was changed directly.
-        foreach (var line in snapshot)
-        {
-            Set("SELECT TrackStock FROM BusinessProducts WHERE BusinessId=$b AND Id=$p;",
-                ("$b", scope.BusinessId), ("$p", line.Match.ProductId));
-            if (Convert.ToInt64(cmd.ExecuteScalar()) != 0)
-                throw new InvalidOperationException("Tracked item requires inventory posting.");
-        }
+        var stock = SaleStockPosting.Prepare(db, tx, scope, snapshot);
 
         Set("SELECT TimeZoneId FROM Businesses WHERE Id=$b;", ("$b", scope.BusinessId));
         string zone = (string)(cmd.ExecuteScalar() ?? throw new InvalidOperationException("Business timezone unavailable."));
@@ -106,11 +99,12 @@ internal static class BillingOnlySaleWriter
 
         Set("""
             INSERT INTO Documents(BusinessId,LocationId,Type,State,Series,Currency,BusinessDate,
-                CreatedUtc,ActorUserId,SubtotalPaise,DiscountPaise,TotalPaise,ReceiptProfileId)
-            VALUES($b,$l,'Sale','Draft','S',$currency,$date,$utc,$actor,$total,0,$total,$profile)
+                CreatedUtc,ActorUserId,SubtotalPaise,DiscountPaise,TotalPaise,ReceiptProfileId,InventoryTracked)
+            VALUES($b,$l,'Sale','Draft','S',$currency,$date,$utc,$actor,$total,0,$total,$profile,$tracked)
             RETURNING Id;
             """, ("$b", scope.BusinessId), ("$l", scope.LocationId), ("$currency", scope.Currency),
-            ("$date", date), ("$utc", utc), ("$actor", scope.OwnerId), ("$total", expectedTotal), ("$profile", profile));
+            ("$date", date), ("$utc", utc), ("$actor", scope.OwnerId), ("$total", expectedTotal), ("$profile", profile),
+            ("$tracked", stock.Count > 0 ? 1 : 0));
         long id = Convert.ToInt64(cmd.ExecuteScalar());
         int lineNo = 0;
         foreach (var line in snapshot)
@@ -120,16 +114,22 @@ internal static class BillingOnlySaleWriter
                 ?? throw new InvalidOperationException("Unit price unavailable.");
             if (rate > 100_000_000_000)
                 throw new ArgumentException("Selected-unit rate exceeds the document storage limit.");
+            bool tracked = stock.TryGetValue(line.Match.ProductId, out var balance);
+            long? cost = balance?.AllocateCost(line.BaseTicks);
             Set("""
                 INSERT INTO DocumentLines(BusinessId,DocumentId,LineNo,BusinessProductId,ProductUnitId,
                     ProductNameSnapshot,UnitCodeSnapshot,QuantityTicks,BaseQuantityTicks,
-                    ConversionNumerator,ConversionDenominator,RatePaise,GrossPaise,DiscountPaise,NetPaise,StockApplicable)
-                VALUES($b,$doc,$line,$p,$unit,$name,$code,$qty,$base,$n,$d,$rate,$gross,0,$gross,0);
+                    ConversionNumerator,ConversionDenominator,RatePaise,GrossPaise,DiscountPaise,NetPaise,StockApplicable,CostPaise)
+                VALUES($b,$doc,$line,$p,$unit,$name,$code,$qty,$base,$n,$d,$rate,$gross,0,$gross,$tracked,$cost)
+                RETURNING Id;
                 """, ("$b", scope.BusinessId), ("$doc", id), ("$line", ++lineNo),
                 ("$p", line.Match.ProductId), ("$unit", unit.Id), ("$name", line.Match.ProductName),
                 ("$code", unit.UnitCode), ("$qty", line.QuantityTicks), ("$base", line.BaseTicks),
-                ("$n", unit.Numerator), ("$d", unit.Denominator), ("$rate", rate), ("$gross", line.GrossPaise));
-            cmd.ExecuteNonQuery();
+                ("$n", unit.Numerator), ("$d", unit.Denominator), ("$rate", rate), ("$gross", line.GrossPaise),
+                ("$tracked", tracked ? 1 : 0), ("$cost", cost));
+            long sourceLineId = Convert.ToInt64(cmd.ExecuteScalar());
+            if (balance is not null)
+                SaleStockPosting.Deduct(db, tx, scope, balance, sourceLineId, line.BaseTicks, cost, utc);
         }
 
         void WritePayment(string method, long amount, long? cashTender, long? change)

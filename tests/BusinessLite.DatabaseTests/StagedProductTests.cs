@@ -67,6 +67,7 @@ internal static class StagedProductTests
         UnitBarcodeTests(folder);
         UnitPriceTests(folder);
         BillingOnlyPostingTests(folder);
+        InventorySaleTests(folder);
         ProductApplicationTests(folder);
         void Execute(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
         long Scalar(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
@@ -283,6 +284,67 @@ internal static class StagedProductTests
             "Shared search rejects closed session");
     }
 
+    private static void InventorySaleTests(string folder)
+    {
+        string path = Path.Combine(folder, "inventory-sale.db");
+        const string dev = "Synthetic-Developer-123", pw = "Synthetic-Owner-456";
+        DeveloperSetup.Commission(path, "developer", "Developer", dev);
+        long a = DeveloperSetup.StageBusiness(path, "developer", dev, "A", "Retail",
+            ShopProfile.BillingInventory, "owner", "Owner", pw);
+        using var session = OwnerAccess.SignIn(path, "owner", pw);
+        var x = session.ListBusinesses().Single();
+        long rice = session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision,
+            new("Rice", "KG", 6000, true, AlternateUnits: [new("BAG", 50)]));
+        long service = session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision, new("Service", "PCS", 1000));
+        long unknown = session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision, new("Unknown cost", "PCS", 100, true));
+        var product = session.ReadPosPreviewProduct(a, x.LocationId, rice);
+        var cart = new PosPreviewCart();
+        cart.Add(product.Select(product.Units.Single(u => !u.IsBase).Id), 1);
+        cart.Add(product.Select(product.Units.Single(u => u.IsBase).Id), 2250);
+        var untracked = session.ReadPosPreviewProduct(a, x.LocationId, service);
+        cart.Add(untracked.Select(untracked.Units.Single().Id), 1);
+        var unknownCost = session.ReadPosPreviewProduct(a, x.LocationId, unknown);
+        cart.Add(unknownCost.Select(unknownCost.Units.Single().Id), 1);
+        using var db = LocalDatabase.Open(path);
+        using var cmd = db.CreateCommand();
+        void Execute(string sql) { cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
+        long Count(string sql) { cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
+        Execute("UPDATE InstallationSettings SET SetupComplete=1; UPDATE Businesses SET SetupComplete=1;");
+        Execute($"INSERT INTO StockBalances(BusinessId,LocationId,BusinessProductId,Epoch,BaseTicks,ValuePaise) VALUES({a},{x.LocationId},{rice},1,50000,200000),({a},{x.LocationId},{unknown},1,1,NULL);");
+        string key = Guid.NewGuid().ToString("N");
+        SaleReceipt Post(string request) => SaleWriter.Post(path, x, request, cart.Lines,
+            314600, 314600, 0, 314600, false);
+        Reject<InvalidOperationException>(() => Post(key), "Mixed-unit aggregate oversell blocked");
+        Check(Count("SELECT COUNT(*) FROM Documents;") == 0, "Oversell creates no invoice");
+        Execute($"UPDATE StockBalances SET BaseTicks=60000,ValuePaise=240000 WHERE BusinessProductId={rice};");
+        Execute("""
+            CREATE TRIGGER TestRejectStockMovement BEFORE INSERT ON StockMovements
+            WHEN NEW.Leg='Sale' BEGIN SELECT RAISE(ABORT,'Synthetic movement failure'); END;
+            """);
+        Reject<SqliteException>(() => Post(key), "Stock ledger failure rolls back sale");
+        Check(Count($"SELECT BaseTicks FROM StockBalances WHERE BusinessProductId={rice};") == 60000 &&
+            Count("SELECT COUNT(*) FROM Documents;") == 0 && Count("SELECT COUNT(*) FROM Payments;") == 0 &&
+            Count("SELECT MIN(NextNumber) FROM NumberSequences;") == 1, "Stock and financial rollback");
+        Execute("DROP TRIGGER TestRejectStockMovement;");
+        var receipt = Post(key);
+        Check(receipt.Number == 1 && Post(key) == receipt, "Tracked invoice retry returns original");
+        Check(Count($"SELECT BaseTicks FROM StockBalances WHERE BusinessProductId={rice};") == 7750 &&
+            Count($"SELECT ValuePaise FROM StockBalances WHERE BusinessProductId={rice};") == 31000 &&
+            Count("SELECT SUM(CostPaise) FROM DocumentLines;") == 209000 &&
+            Count("SELECT SUM(DeltaValuePaise) FROM StockMovements;") == -209000,
+            "Mixed-unit deduction and weighted valuation reconcile");
+        Check(Count("SELECT COUNT(*) FROM StockMovements;") == 3 &&
+            Count($"SELECT COUNT(*) FROM StockMovements WHERE BusinessProductId={service};") == 0 &&
+            Count($"SELECT COUNT(*) FROM DocumentLines WHERE BusinessProductId={unknown} AND CostPaise IS NULL;") == 1 &&
+            Count($"SELECT ValuePaise FROM StockBalances WHERE BusinessProductId={unknown};") == 0,
+            "Untracked item excluded; unknown cost retained and zero balance cleared");
+        Reject<InvalidOperationException>(() => Post(Guid.NewGuid().ToString("N")), "Repeated distinct sale cannot oversell");
+        Check(new SaleStockBalance(1, 1, 3, 100, 0).AllocateCost(1) == 33 &&
+            new SaleStockBalance(1, 1, 1, 34, 0).AllocateCost(1) == 34, "Last unit consumes exact residual value");
+        cmd.CommandText = "PRAGMA foreign_key_check;";
+        Check(cmd.ExecuteScalar() is null, "Tracked sale foreign keys");
+    }
+
     private static void BillingOnlyPostingTests(string folder)
     {
         var beforeMidnight = new DateTime(2026, 12, 6, 18, 29, 59, DateTimeKind.Utc);
@@ -315,7 +377,7 @@ internal static class StagedProductTests
         cart.Add(product.Select(product.Units.Single(u => u.IsBase).Id), 2250);
         string key = Guid.NewGuid().ToString("N");
         SaleReceipt Post(string request, long cash = 100000, long upi = 213500)
-            => BillingOnlySaleWriter.Post(path, x, request, cart.Lines, 313500, cash, upi, cash + 20000, true);
+            => SaleWriter.Post(path, x, request, cart.Lines, 313500, cash, upi, cash + 20000, true);
         Reject<InvalidOperationException>(() => Post(key), "Unfinished setup cannot post");
         using var db = LocalDatabase.Open(path);
         using var cmd = db.CreateCommand();
@@ -323,7 +385,7 @@ internal static class StagedProductTests
         long Count(string sql) { cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
         // Synthetic completed fixture only; this is not an installer or licence activation API.
         Execute("UPDATE InstallationSettings SET SetupComplete=1; UPDATE Businesses SET SetupComplete=1;");
-        Reject<InvalidOperationException>(() => BillingOnlySaleWriter.Post(path, y, key, cart.Lines,
+        Reject<InvalidOperationException>(() => SaleWriter.Post(path, y, key, cart.Lines,
             313500, 100000, 213500, 120000, true), "Inventory/register mode rejected without posting support");
         Execute("""
             CREATE TRIGGER TestRejectSaleAudit BEFORE INSERT ON AuditEvents
