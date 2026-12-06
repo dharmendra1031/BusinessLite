@@ -19,40 +19,40 @@ public static class OwnerAccess
     // Development-only setup preview. A real operational session must separately
     // enforce licence, completed setup and current permission on every operation.
     public static IReadOnlyList<OwnerBusinessPreview> ListBusinesses(
-        string path,string username,string password)
-        => Read(path,username,password,null,null);
+        string path, string username, string password)
+        => Read(path, username, password, null, null);
 
     // Reauthenticate and re-read the exact selected scope rather than trusting UI values.
     public static OwnerBusinessPreview SelectBusiness(
-        string path,string username,string password,long businessId,long locationId)
+        string path, string username, string password, long businessId, long locationId)
     {
-        if(businessId<=0 || locationId<=0) throw new ArgumentOutOfRangeException(nameof(businessId));
-        return Read(path,username,password,businessId,locationId).Single();
+        if (businessId <= 0 || locationId <= 0) throw new ArgumentOutOfRangeException(nameof(businessId));
+        return Read(path, username, password, businessId, locationId).Single();
     }
 
     private static IReadOnlyList<OwnerBusinessPreview> Read(
-        string path,string username,string password,long? businessId,long? locationId)
+        string path, string username, string password, long? businessId, long? locationId)
     {
-        using var db=LocalDatabase.Open(path);
-        using var tx=db.BeginTransaction(deferred:false);
-        long? owner=CredentialAuthenticator.Authenticate(db, tx, CredentialAuthenticator.UsernameKey(username), password, "Normal");
-        if(!owner.HasValue)
+        using var db = LocalDatabase.Open(path);
+        using var tx = db.BeginTransaction(deferred: false);
+        long? owner = CredentialAuthenticator.Authenticate(db, tx, CredentialAuthenticator.UsernameKey(username), password, "Normal");
+        if (!owner.HasValue)
         {
             tx.Commit(); // Persist existing failed-attempt throttling.
             throw new UnauthorizedAccessException("Owner access denied.");
         }
 
-        var result=ReadScopes(db,tx,owner.Value,businessId,locationId,null,null);
+        var result = ReadScopes(db, tx, owner.Value, businessId, locationId, null, null);
         tx.Commit();
-        if(result.Count==0) throw new UnauthorizedAccessException("Owner access denied.");
+        if (result.Count == 0) throw new UnauthorizedAccessException("Owner access denied.");
         return result;
     }
 
-    public static OwnerPreviewSession SignIn(string path,string username,string password)
+    public static OwnerPreviewSession SignIn(string path, string username, string password)
     {
-        path=Path.GetFullPath(path);
-        var rows=Read(path,username,password,null,null);
-        return new OwnerPreviewSession(path,rows[0]);
+        path = Path.GetFullPath(path);
+        var rows = Read(path, username, password, null, null);
+        return new OwnerPreviewSession(path, rows[0]);
     }
 
     internal static IReadOnlyList<OwnerBusinessPreview> ReadScopes(

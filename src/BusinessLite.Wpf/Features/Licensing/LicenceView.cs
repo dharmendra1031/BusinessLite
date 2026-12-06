@@ -32,9 +32,9 @@ internal sealed class LicenceView
 
     internal void Show(OfflineLicense licence, BusinessLite.Licensing.LicenceStatus result)
     {
-        try { ComputerId.Text=licence.ComputerId; }
-        catch { ComputerId.Text="Device not provisioned"; }
-        LicenceStatus.Text="Status: "+result.Status+" | Expiry (UTC): "+
+        try { ComputerId.Text = licence.ComputerId; }
+        catch { ComputerId.Text = "Device not provisioned"; }
+        LicenceStatus.Text = "Status: " + result.Status + " | Expiry (UTC): " +
             (result.ExpiresUtc?.ToString("yyyy-MM-dd HH:mm:ss") ?? "—");
     }
 }

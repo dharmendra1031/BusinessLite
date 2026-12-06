@@ -31,19 +31,19 @@ internal sealed partial class SetupWindow
 
     private void AnimateHeading(TextBlock heading)
     {
-        if(uiTest || !IsLoaded || !SystemParameters.MenuAnimation) return;
-        heading.BeginAnimation(OpacityProperty,new DoubleAnimation(0.78,1,TimeSpan.FromMilliseconds(180))
-            {FillBehavior=FillBehavior.Stop,EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}});
+        if (uiTest || !IsLoaded || !SystemParameters.MenuAnimation) return;
+        heading.BeginAnimation(OpacityProperty, new DoubleAnimation(0.78, 1, TimeSpan.FromMilliseconds(180))
+        { FillBehavior = FillBehavior.Stop, EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
     }
 
-    private void AnimateButton(Button button,bool hover)
+    private void AnimateButton(Button button, bool hover)
     {
-        if(uiTest || !SystemParameters.MenuAnimation || button.Background is not SolidColorBrush brush || brush.IsFrozen) return;
-        var original=(Color)brush.GetAnimationBaseValue(SolidColorBrush.ColorProperty);
-        var target=hover?Color.FromRgb((byte)(original.R+(255-original.R)*0.06),
-            (byte)(original.G+(255-original.G)*0.06),(byte)(original.B+(255-original.B)*0.06)):original;
-        brush.BeginAnimation(SolidColorBrush.ColorProperty,new ColorAnimation(brush.Color,target,TimeSpan.FromMilliseconds(150))
-            {FillBehavior=FillBehavior.HoldEnd});
+        if (uiTest || !SystemParameters.MenuAnimation || button.Background is not SolidColorBrush brush || brush.IsFrozen) return;
+        var original = (Color)brush.GetAnimationBaseValue(SolidColorBrush.ColorProperty);
+        var target = hover ? Color.FromRgb((byte)(original.R + (255 - original.R) * 0.06),
+            (byte)(original.G + (255 - original.G) * 0.06), (byte)(original.B + (255 - original.B) * 0.06)) : original;
+        brush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(brush.Color, target, TimeSpan.FromMilliseconds(150))
+        { FillBehavior = FillBehavior.HoldEnd });
     }
 
     private void WireProducts()
@@ -78,13 +78,13 @@ internal sealed partial class SetupWindow
     private bool HasProductScope() => workspaceState.HasProductScope;
     private void ProductsPage(bool afterSave = false)
     {
-        if(!HasProductScope()) return;
+        if (!HasProductScope()) return;
         Page(SetupPage.Products);
-        var card=Card(body,"My products","Catalogue staging • Up to 100 matches • Billing not enabled",1200);
-        Field(card,"Search name, SKU or barcode",productSearch,1200);
-        Primary(card,productFind);productFind.MinWidth=112;productFind.Margin=new Thickness(0,0,0,10);
-        card.Children.Add(productGrid);Actions(productAdd,productEdit);
-        productFind.IsDefault=true;PrepareKeyboard(productSearch);RefreshProducts(afterSave);
+        var card = Card(body, "My products", "Catalogue staging • Up to 100 matches • Billing not enabled", 1200);
+        Field(card, "Search name, SKU or barcode", productSearch, 1200);
+        Primary(card, productFind); productFind.MinWidth = 112; productFind.Margin = new Thickness(0, 0, 0, 10);
+        card.Children.Add(productGrid); Actions(productAdd, productEdit);
+        productFind.IsDefault = true; PrepareKeyboard(productSearch); RefreshProducts(afterSave);
     }
 
     private void RefreshProducts(bool afterSave)
@@ -118,28 +118,28 @@ internal sealed partial class SetupWindow
 
     private void ProductEditor(StagedProduct? row)
     {
-        if(!HasProductScope()) return;
+        if (!HasProductScope()) return;
         Page(row is null ? SetupPage.ProductCreate : SetupPage.ProductPrice);
         bool allowInventory = preview!.Modules.HasFlag(ShopModules.Inventory);
         productEditor.Begin(row, allowInventory);
-        if(row is null)
+        if (row is null)
         {
-            var fields=new WrapPanel {Orientation=Orientation.Horizontal};body.Children.Add(fields);
-            var identity=Card(fields,"Product details","Name and base unit are required.",330);
-            Field(identity,"Product name *",productName,294);Field(identity,"Base stock unit *",productUnit,294);
-            Field(identity,"Item code / SKU (optional)",productSku,294);
-            Field(identity,"Barcode (optional)",productBarcode,294);
-            var pricing=Card(fields,"Pricing & inventory","Set a price per base unit, not per pack.",330);
-            Field(pricing,"Selling price ("+preview!.Currency+", optional)",productPrice,294);
-            pricing.Children.Add(Copy("Leave blank if the item is not priced yet.",12,Muted));
-            if(allowInventory) pricing.Children.Add(productTrack);
+            var fields = new WrapPanel { Orientation = Orientation.Horizontal }; body.Children.Add(fields);
+            var identity = Card(fields, "Product details", "Name and base unit are required.", 330);
+            Field(identity, "Product name *", productName, 294); Field(identity, "Base stock unit *", productUnit, 294);
+            Field(identity, "Item code / SKU (optional)", productSku, 294);
+            Field(identity, "Barcode (optional)", productBarcode, 294);
+            var pricing = Card(fields, "Pricing & inventory", "Set a price per base unit, not per pack.", 330);
+            Field(pricing, "Selling price (" + preview!.Currency + ", optional)", productPrice, 294);
+            pricing.Children.Add(Copy("Leave blank if the item is not priced yet.", 12, Muted));
+            if (allowInventory) pricing.Children.Add(productTrack);
         }
         else
         {
-            var card=Card(body,"Selling price",row.Name+" • "+row.BaseUnitCode,550);
-            Field(card,"Price per "+row.BaseUnitCode+" ("+preview!.Currency+", optional)",productPrice,500);
+            var card = Card(body, "Selling price", row.Name + " • " + row.BaseUnitCode, 550);
+            Field(card, "Price per " + row.BaseUnitCode + " (" + preview!.Currency + ", optional)", productPrice, 500);
         }
-        Actions(productSave,productCancel);productSave.IsDefault=true;PrepareKeyboard(row is null?productName:productPrice);
+        Actions(productSave, productCancel); productSave.IsDefault = true; PrepareKeyboard(row is null ? productName : productPrice);
     }
 
     private async Task SaveProductAsync()

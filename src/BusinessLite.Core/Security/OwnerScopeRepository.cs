@@ -35,21 +35,21 @@ internal static class OwnerScopeRepository
               AND ($location IS NULL OR l.Id=$location)
             ORDER BY b.Name,b.Id,l.IsDefault DESC,l.Name,l.Id;
             """;
-        command.Parameters.AddWithValue("$owner",owner);
-        command.Parameters.AddWithValue("$installation",(object?)installationId ?? DBNull.Value);
-        command.Parameters.AddWithValue("$revision",(object?)securityRevision ?? DBNull.Value);
-        command.Parameters.AddWithValue("$business",(object?)businessId ?? DBNull.Value);
-        command.Parameters.AddWithValue("$location",(object?)locationId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$owner", owner);
+        command.Parameters.AddWithValue("$installation", (object?)installationId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$revision", (object?)securityRevision ?? DBNull.Value);
+        command.Parameters.AddWithValue("$business", (object?)businessId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$location", (object?)locationId ?? DBNull.Value);
         var result = new List<OwnerBusinessPreview>();
         using (var row = command.ExecuteReader())
         {
             while (row.Read())
             {
                 ShopModules modules = ShopModuleColumns.Read(row, 13);
-                result.Add(new OwnerBusinessPreview(row.GetString(0),row.GetInt64(1),
-                    row.GetInt64(2),row.GetString(3),row.GetInt64(4),row.GetString(5),
-                    row.GetString(6),row.GetString(7),row.GetInt64(8),row.GetString(9),
-                    row.GetInt64(10),modules,row.GetInt64(11) == 1,row.GetInt64(12) == 1));
+                result.Add(new OwnerBusinessPreview(row.GetString(0), row.GetInt64(1),
+                    row.GetInt64(2), row.GetString(3), row.GetInt64(4), row.GetString(5),
+                    row.GetString(6), row.GetString(7), row.GetInt64(8), row.GetString(9),
+                    row.GetInt64(10), modules, row.GetInt64(11) == 1, row.GetInt64(12) == 1));
             }
         }
         return result.AsReadOnly();

@@ -16,7 +16,9 @@ public sealed class Store : IDisposable
     {
         connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            DataSource = path, ForeignKeys = true, Pooling = false
+            DataSource = path,
+            ForeignKeys = true,
+            Pooling = false
         }.ToString());
         connection.Open();
         using var command = connection.CreateCommand();
@@ -111,9 +113,9 @@ public sealed class Store : IDisposable
         var number = command.Parameters.Add("$number", SqliteType.Integer);
         product = command.Parameters.Add("$product", SqliteType.Integer);
         price = command.Parameters.Add("$price", SqliteType.Integer);
-        for (int i=0; i<cart.Count; i++)
+        for (int i = 0; i < cart.Count; i++)
         {
-            number.Value=i+1; product.Value=cart[i].Id; price.Value=cart[i].Price;
+            number.Value = i + 1; product.Value = cart[i].Id; price.Value = cart[i].Price;
             command.ExecuteNonQuery();
         }
         transaction.Commit();
@@ -132,7 +134,7 @@ public sealed class Store : IDisposable
     {
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT Stock FROM Product WHERE Id=$id";
-        command.Parameters.AddWithValue("$id",id);
+        command.Parameters.AddWithValue("$id", id);
         return Convert.ToInt64(command.ExecuteScalar());
     }
 
@@ -144,7 +146,7 @@ public sealed class Store : IDisposable
     private long Scalar(string sql)
     {
         using var command = connection.CreateCommand();
-        command.CommandText=sql;
+        command.CommandText = sql;
         return Convert.ToInt64(command.ExecuteScalar());
     }
 

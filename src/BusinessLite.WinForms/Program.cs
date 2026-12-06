@@ -18,7 +18,7 @@ internal static class Program
 #else
         const bool test = false;
 #endif
-        if (!test && !args.SequenceEqual(new[] {"--development"})) return 2;
+        if (!test && !args.SequenceEqual(new[] { "--development" })) return 2;
         string folder = test
             ? Path.Combine(Path.GetTempPath(), "BusinessLite-WinForms-" + Guid.NewGuid())
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BusinessLite-Development", "WinForms");

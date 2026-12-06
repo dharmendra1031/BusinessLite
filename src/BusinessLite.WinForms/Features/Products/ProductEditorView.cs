@@ -6,14 +6,14 @@ namespace BusinessLite.WinForms;
 // Owns editor controls and draft state; no navigation or database operations.
 internal sealed class ProductEditorView
 {
-    internal readonly TextBox productName=new(){MaxLength=300};
-    internal readonly ComboBox productUnit=new(){DropDownStyle=ComboBoxStyle.DropDownList};
-    internal readonly TextBox productPrice=new(){MaxLength=16};
-    internal readonly TextBox productSku=new(){MaxLength=128};
-    internal readonly TextBox productBarcode=new(){MaxLength=128};
-    internal readonly CheckBox productTrack=new(){Text="Track inventory",AutoSize=true};
-    internal readonly Button productSave=new(){Text="Save product"};
-    internal readonly Button productCancel=new(){Text="Cancel"};
+    internal readonly TextBox productName = new() { MaxLength = 300 };
+    internal readonly ComboBox productUnit = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    internal readonly TextBox productPrice = new() { MaxLength = 16 };
+    internal readonly TextBox productSku = new() { MaxLength = 128 };
+    internal readonly TextBox productBarcode = new() { MaxLength = 128 };
+    internal readonly CheckBox productTrack = new() { Text = "Track inventory", AutoSize = true };
+    internal readonly Button productSave = new() { Text = "Save product" };
+    internal readonly Button productCancel = new() { Text = "Cancel" };
     internal StagedProduct? EditingProduct { get; set; }
 
     internal ProductEditorView()

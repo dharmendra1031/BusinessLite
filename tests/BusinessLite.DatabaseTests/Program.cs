@@ -150,9 +150,9 @@ try
         VALUES(1,1,1,1,1000,'Payment','2026-12-05T00:00:00Z',1,'drawer-1');
         INSERT INTO StockBalances(BusinessId,LocationId,BusinessProductId,Epoch,BaseTicks,ValuePaise) VALUES(2,2,2,1,100,NULL);
         """);
-    Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM Documents WHERE Number=1 AND State='Posted';"))==2, "Independent invoice numbers");
-    Check(Convert.ToInt64(Scalar("SELECT SUM(AppliedPaise) FROM PaymentAllocations WHERE BusinessId=1;"))==1000, "Payment fixture");
-    Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM StockMovements;"))==0, "Billing-only fixture has no movements");
+    Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM Documents WHERE Number=1 AND State='Posted';")) == 2, "Independent invoice numbers");
+    Check(Convert.ToInt64(Scalar("SELECT SUM(AppliedPaise) FROM PaymentAllocations WHERE BusinessId=1;")) == 1000, "Payment fixture");
+    Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM StockMovements;")) == 0, "Billing-only fixture has no movements");
     Constraint("Cross-business document link", "INSERT INTO DocumentLinks(BusinessId,FromDocumentId,ToDocumentId,Kind) VALUES(1,1,2,'Exchange');");
     Constraint("Cross-business line link", "INSERT INTO DocumentLineLinks(BusinessId,FromLineId,ToLineId,Kind,AppliedBaseTicks) VALUES(1,1,2,'ReturnAgainstInvoice',1);");
     Constraint("Cross-business payment allocation", "INSERT INTO PaymentAllocations(BusinessId,PaymentId,DocumentId,Currency,AppliedPaise) VALUES(1,1,2,'INR',1);");
@@ -168,8 +168,8 @@ try
     Constraint("UPI cannot enter drawer", "INSERT INTO CashRegisterMovements(BusinessId,LocationId,SessionId,PaymentId,DeltaPaise,Kind,CreatedUtc,ActorUserId,RequestKey) VALUES(2,2,2,2,1500,'Payment','2026-12-05T00:00:00Z',1,'upi-drawer');");
     Constraint("Duplicate open drawer", "INSERT INTO CashRegisterSessions(BusinessId,LocationId,RegisterCode,State,OpenedUtc,OpenedBy,OpeningPaise) VALUES(1,1,'MAIN','Open','2026-12-05T00:00:00Z',1,0);");
     Constraint("Duplicate payment drawer movement", "INSERT INTO CashRegisterMovements(BusinessId,LocationId,SessionId,PaymentId,DeltaPaise,Kind,CreatedUtc,ActorUserId,RequestKey) VALUES(1,1,1,1,1000,'Payment','2026-12-05T00:00:00Z',1,'drawer-2');");
-    Check((string?)Scalar("PRAGMA integrity_check;")=="ok","Transaction schema integrity");
-    Check(Scalar("PRAGMA foreign_key_check;") is null,"Transaction schema foreign keys");
+    Check((string?)Scalar("PRAGMA integrity_check;") == "ok", "Transaction schema integrity");
+    Check(Scalar("PRAGMA foreign_key_check;") is null, "Transaction schema foreign keys");
     SetupValidationTests.Run();
     SetupTests.Run(folder);
     OwnerAccessTests.Run(folder);

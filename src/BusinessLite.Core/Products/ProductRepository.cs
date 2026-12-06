@@ -9,12 +9,12 @@ internal static class ProductRepository
 {
     internal static bool HasPostedTransactions(SqliteConnection db, SqliteTransaction tx, long businessId)
     {
-        using var guard=db.CreateCommand();guard.Transaction=tx;
-        guard.CommandText="""
+        using var guard = db.CreateCommand(); guard.Transaction = tx;
+        guard.CommandText = """
             SELECT EXISTS(SELECT 1 FROM Documents WHERE BusinessId=$b)
                 OR EXISTS(SELECT 1 FROM Payments WHERE BusinessId=$b);
             """;
-        guard.Parameters.AddWithValue("$b",businessId);
+        guard.Parameters.AddWithValue("$b", businessId);
         return Convert.ToInt64(guard.ExecuteScalar()) != 0;
     }
 
@@ -22,62 +22,62 @@ internal static class ProductRepository
         NewStagedProduct input, StandardUnit unit, string name, string? sku, string? barcode)
     {
         long businessId = scope.BusinessId;
-        CheckCodeAvailability(db,tx,businessId,sku,barcode);
-        using var cmd=db.CreateCommand();cmd.Transaction=tx;
-        cmd.CommandText="""
+        CheckCodeAvailability(db, tx, businessId, sku, barcode);
+        using var cmd = db.CreateCommand(); cmd.Transaction = tx;
+        cmd.CommandText = """
             INSERT INTO Units(Code,Name,Dimension,TicksPerUnit)
             VALUES($code,$name,$dimension,$ticks) ON CONFLICT(Code) DO NOTHING;
             """;
-        cmd.Parameters.AddWithValue("$code",unit.Code);cmd.Parameters.AddWithValue("$name",unit.Name);
-        cmd.Parameters.AddWithValue("$dimension",unit.Dimension);cmd.Parameters.AddWithValue("$ticks",unit.TicksPerUnit);
+        cmd.Parameters.AddWithValue("$code", unit.Code); cmd.Parameters.AddWithValue("$name", unit.Name);
+        cmd.Parameters.AddWithValue("$dimension", unit.Dimension); cmd.Parameters.AddWithValue("$ticks", unit.TicksPerUnit);
         cmd.ExecuteNonQuery();
-        cmd.CommandText="SELECT Id FROM Units WHERE Code=$code AND Name=$name AND Dimension=$dimension AND TicksPerUnit=$ticks AND Active=1;";
-        object? unitId=cmd.ExecuteScalar();
-        if(unitId is null) throw new InvalidOperationException("Standard unit definition conflicts with stored data.");
+        cmd.CommandText = "SELECT Id FROM Units WHERE Code=$code AND Name=$name AND Dimension=$dimension AND TicksPerUnit=$ticks AND Active=1;";
+        object? unitId = cmd.ExecuteScalar();
+        if (unitId is null) throw new InvalidOperationException("Standard unit definition conflicts with stored data.");
         cmd.Parameters.Clear();
-        cmd.CommandText="INSERT INTO Products(Name,BaseUnitId) VALUES($name,$unit) RETURNING Id;";
-        cmd.Parameters.AddWithValue("$name",name);cmd.Parameters.AddWithValue("$unit",Convert.ToInt64(unitId));
-        long productId=Convert.ToInt64(cmd.ExecuteScalar());
+        cmd.CommandText = "INSERT INTO Products(Name,BaseUnitId) VALUES($name,$unit) RETURNING Id;";
+        cmd.Parameters.AddWithValue("$name", name); cmd.Parameters.AddWithValue("$unit", Convert.ToInt64(unitId));
+        long productId = Convert.ToInt64(cmd.ExecuteScalar());
         cmd.Parameters.Clear();
-        cmd.CommandText="""
+        cmd.CommandText = """
             INSERT INTO BusinessProducts(BusinessId,ProductId,DisplayName,SearchKey,SkuKey,SellingPricePaise,TrackStock)
             VALUES($business,$product,$name,$key,$sku,$price,$track) RETURNING Id;
             """;
-        cmd.Parameters.AddWithValue("$business",businessId);cmd.Parameters.AddWithValue("$product",productId);
-        cmd.Parameters.AddWithValue("$name",name);cmd.Parameters.AddWithValue("$key",name.ToUpperInvariant());
-        cmd.Parameters.AddWithValue("$sku",(object?)sku??DBNull.Value);
-        cmd.Parameters.AddWithValue("$price",(object?)input.SellingPricePaise??DBNull.Value);
-        cmd.Parameters.AddWithValue("$track",input.TrackStock?1:0);
-        long listingId=Convert.ToInt64(cmd.ExecuteScalar());
+        cmd.Parameters.AddWithValue("$business", businessId); cmd.Parameters.AddWithValue("$product", productId);
+        cmd.Parameters.AddWithValue("$name", name); cmd.Parameters.AddWithValue("$key", name.ToUpperInvariant());
+        cmd.Parameters.AddWithValue("$sku", (object?)sku ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$price", (object?)input.SellingPricePaise ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$track", input.TrackStock ? 1 : 0);
+        long listingId = Convert.ToInt64(cmd.ExecuteScalar());
         cmd.Parameters.Clear();
-        cmd.CommandText="""
+        cmd.CommandText = """
             INSERT INTO ProductUnits(BusinessId,BusinessProductId,UnitId,Numerator,Denominator,IsBase)
             VALUES($business,$listing,$unit,1,1,1);
             """;
-        cmd.Parameters.AddWithValue("$business",businessId);cmd.Parameters.AddWithValue("$listing",listingId);
-        cmd.Parameters.AddWithValue("$unit",Convert.ToInt64(unitId));cmd.ExecuteNonQuery();
-        if(barcode is not null)
+        cmd.Parameters.AddWithValue("$business", businessId); cmd.Parameters.AddWithValue("$listing", listingId);
+        cmd.Parameters.AddWithValue("$unit", Convert.ToInt64(unitId)); cmd.ExecuteNonQuery();
+        if (barcode is not null)
         {
             cmd.Parameters.Clear();
-            cmd.CommandText="""
+            cmd.CommandText = """
                 INSERT INTO ProductCodes(BusinessId,BusinessProductId,ProductUnitId,CodeKey)
                 SELECT $business,$listing,Id,$code FROM ProductUnits
                 WHERE BusinessId=$business AND BusinessProductId=$listing AND IsBase=1;
                 """;
-            cmd.Parameters.AddWithValue("$business",businessId);
-            cmd.Parameters.AddWithValue("$listing",listingId);
-            cmd.Parameters.AddWithValue("$code",barcode);
-            if(cmd.ExecuteNonQuery()!=1) throw new InvalidOperationException("Base barcode could not be attached.");
+            cmd.Parameters.AddWithValue("$business", businessId);
+            cmd.Parameters.AddWithValue("$listing", listingId);
+            cmd.Parameters.AddWithValue("$code", barcode);
+            if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Base barcode could not be attached.");
         }
-        WriteCatalogueAudit(db,tx,scope,"StageProduct",listingId);
+        WriteCatalogueAudit(db, tx, scope, "StageProduct", listingId);
         return listingId;
     }
 
     internal static IReadOnlyList<StagedProduct> Search(SqliteConnection db, SqliteTransaction tx,
         OwnerBusinessPreview scope, string key, string exactCode, string prefix, int limit)
     {
-        using var cmd=db.CreateCommand();cmd.Transaction=tx;
-        cmd.CommandText="""
+        using var cmd = db.CreateCommand(); cmd.Transaction = tx;
+        cmd.CommandText = """
             SELECT bp.Id,bp.DisplayName,u.Code,bp.SellingPricePaise,bp.TrackStock,bp.SkuKey,bp.Revision,
                 (SELECT pc.CodeKey FROM ProductCodes pc WHERE pc.BusinessId=bp.BusinessId AND pc.BusinessProductId=bp.Id ORDER BY pc.Id LIMIT 1)
             FROM BusinessProducts bp JOIN Products p ON p.Id=bp.ProductId
@@ -90,74 +90,74 @@ internal static class ProductRepository
                 SELECT 1 FROM ProductCodes pc WHERE pc.BusinessId=bp.BusinessId AND pc.BusinessProductId=bp.Id AND pc.CodeKey=$code)
                 THEN 0 ELSE 1 END,bp.SearchKey,bp.Id LIMIT $limit;
             """;
-        cmd.Parameters.AddWithValue("$b",scope.BusinessId);cmd.Parameters.AddWithValue("$key",key);
-        cmd.Parameters.AddWithValue("$code",exactCode);cmd.Parameters.AddWithValue("$prefix",prefix);cmd.Parameters.AddWithValue("$limit",limit);
-        var result=new List<StagedProduct>();
-        using var row=cmd.ExecuteReader();
-        while(row.Read()) result.Add(new StagedProduct(row.GetInt64(0),row.GetString(1),row.GetString(2),
-            row.IsDBNull(3)?null:row.GetInt64(3),row.GetInt64(4)==1,row.IsDBNull(5)?null:row.GetString(5),row.GetInt64(6),row.IsDBNull(7)?null:row.GetString(7)));
+        cmd.Parameters.AddWithValue("$b", scope.BusinessId); cmd.Parameters.AddWithValue("$key", key);
+        cmd.Parameters.AddWithValue("$code", exactCode); cmd.Parameters.AddWithValue("$prefix", prefix); cmd.Parameters.AddWithValue("$limit", limit);
+        var result = new List<StagedProduct>();
+        using var row = cmd.ExecuteReader();
+        while (row.Read()) result.Add(new StagedProduct(row.GetInt64(0), row.GetString(1), row.GetString(2),
+            row.IsDBNull(3) ? null : row.GetInt64(3), row.GetInt64(4) == 1, row.IsDBNull(5) ? null : row.GetString(5), row.GetInt64(6), row.IsDBNull(7) ? null : row.GetString(7)));
         return result.AsReadOnly();
     }
 
     internal static long UpdatePrice(SqliteConnection db, SqliteTransaction tx, OwnerBusinessPreview scope,
         long listingId, long expectedProductRevision, long? sellingPricePaise)
     {
-        using var cmd=db.CreateCommand();cmd.Transaction=tx;
-        cmd.CommandText="""
+        using var cmd = db.CreateCommand(); cmd.Transaction = tx;
+        cmd.CommandText = """
             UPDATE BusinessProducts SET SellingPricePaise=$price,Revision=Revision+1
             WHERE BusinessId=$business AND Id=$id AND Active=1 AND Revision=$revision
             RETURNING Revision;
             """;
-        cmd.Parameters.AddWithValue("$price",(object?)sellingPricePaise??DBNull.Value);
-        cmd.Parameters.AddWithValue("$business",scope.BusinessId);cmd.Parameters.AddWithValue("$id",listingId);
-        cmd.Parameters.AddWithValue("$revision",expectedProductRevision);
-        object? result=cmd.ExecuteScalar();
-        if(result is null) throw new InvalidOperationException("Product unavailable or changed; reload.");
-        WriteCatalogueAudit(db,tx,scope,"StageProductPrice",listingId);
+        cmd.Parameters.AddWithValue("$price", (object?)sellingPricePaise ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$business", scope.BusinessId); cmd.Parameters.AddWithValue("$id", listingId);
+        cmd.Parameters.AddWithValue("$revision", expectedProductRevision);
+        object? result = cmd.ExecuteScalar();
+        if (result is null) throw new InvalidOperationException("Product unavailable or changed; reload.");
+        WriteCatalogueAudit(db, tx, scope, "StageProductPrice", listingId);
         return Convert.ToInt64(result);
     }
 
-    private static void CheckCodeAvailability(SqliteConnection db,SqliteTransaction tx,long businessId,string? sku,string? barcode)
+    private static void CheckCodeAvailability(SqliteConnection db, SqliteTransaction tx, long businessId, string? sku, string? barcode)
     {
-        using var cmd=db.CreateCommand();cmd.Transaction=tx;
-        cmd.Parameters.AddWithValue("$b",businessId);
-        if(sku is not null)
+        using var cmd = db.CreateCommand(); cmd.Transaction = tx;
+        cmd.Parameters.AddWithValue("$b", businessId);
+        if (sku is not null)
         {
-            cmd.CommandText="SELECT EXISTS(SELECT 1 FROM ProductCodes WHERE BusinessId=$b AND CodeKey IN ($raw,$canonical));";
-            cmd.Parameters.AddWithValue("$raw",sku);
-            cmd.Parameters.AddWithValue("$canonical",BarcodeNormalizer.TryCanonicalGtin(sku)??sku);
-            if(Convert.ToInt64(cmd.ExecuteScalar())!=0)
+            cmd.CommandText = "SELECT EXISTS(SELECT 1 FROM ProductCodes WHERE BusinessId=$b AND CodeKey IN ($raw,$canonical));";
+            cmd.Parameters.AddWithValue("$raw", sku);
+            cmd.Parameters.AddWithValue("$canonical", BarcodeNormalizer.TryCanonicalGtin(sku) ?? sku);
+            if (Convert.ToInt64(cmd.ExecuteScalar()) != 0)
                 throw new ArgumentException("SKU conflicts with an existing barcode.");
         }
-        if(barcode is null) return;
-        cmd.Parameters.Clear();cmd.Parameters.AddWithValue("$b",businessId);
+        if (barcode is null) return;
+        cmd.Parameters.Clear(); cmd.Parameters.AddWithValue("$b", businessId);
         // Check equivalent SKU spellings without scanning the catalogue.
-        var candidates=new HashSet<string>(StringComparer.Ordinal){barcode};
-        if(BarcodeNormalizer.TryCanonicalGtin(barcode)==barcode)
-            foreach(int length in new[]{8,12,13})
-                if(barcode[..(14-length)].All(c=>c=='0')) candidates.Add(barcode[^length..]);
-        var names=new List<string>();int index=0;
-        foreach(string candidate in candidates)
+        var candidates = new HashSet<string>(StringComparer.Ordinal) { barcode };
+        if (BarcodeNormalizer.TryCanonicalGtin(barcode) == barcode)
+            foreach (int length in new[] { 8, 12, 13 })
+                if (barcode[..(14 - length)].All(c => c == '0')) candidates.Add(barcode[^length..]);
+        var names = new List<string>(); int index = 0;
+        foreach (string candidate in candidates)
         {
-            string param="$c"+index++;names.Add(param);cmd.Parameters.AddWithValue(param,candidate);
+            string param = "$c" + index++; names.Add(param); cmd.Parameters.AddWithValue(param, candidate);
         }
-        cmd.CommandText="SELECT EXISTS(SELECT 1 FROM BusinessProducts WHERE BusinessId=$b AND SkuKey IN ("+
-            string.Join(",",names)+"));";
-        if(Convert.ToInt64(cmd.ExecuteScalar())!=0)
+        cmd.CommandText = "SELECT EXISTS(SELECT 1 FROM BusinessProducts WHERE BusinessId=$b AND SkuKey IN (" +
+            string.Join(",", names) + "));";
+        if (Convert.ToInt64(cmd.ExecuteScalar()) != 0)
             throw new ArgumentException("Barcode conflicts with an existing SKU.");
         // Same-business barcode uniqueness is enforced by ProductCodes UNIQUE
         // within the caller's immediate transaction, including inactive listings.
     }
 
-    private static void WriteCatalogueAudit(SqliteConnection db,SqliteTransaction tx,OwnerBusinessPreview scope,string action,long listingId)
+    private static void WriteCatalogueAudit(SqliteConnection db, SqliteTransaction tx, OwnerBusinessPreview scope, string action, long listingId)
     {
-        using var cmd=db.CreateCommand();cmd.Transaction=tx;
-        cmd.CommandText="""
+        using var cmd = db.CreateCommand(); cmd.Transaction = tx;
+        cmd.CommandText = """
             INSERT INTO AuditEvents(BusinessId,ActorUserId,Action,Target,CreatedUtc,Summary)
             VALUES($b,$u,$action,'BusinessProduct',$now,$summary);
             """;
-        cmd.Parameters.AddWithValue("$b",scope.BusinessId);cmd.Parameters.AddWithValue("$u",scope.OwnerId);
-        cmd.Parameters.AddWithValue("$action",action);cmd.Parameters.AddWithValue("$now",DateTimeOffset.UtcNow.ToString("O"));
-        cmd.Parameters.AddWithValue("$summary","Listing #"+listingId);cmd.ExecuteNonQuery();
+        cmd.Parameters.AddWithValue("$b", scope.BusinessId); cmd.Parameters.AddWithValue("$u", scope.OwnerId);
+        cmd.Parameters.AddWithValue("$action", action); cmd.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
+        cmd.Parameters.AddWithValue("$summary", "Listing #" + listingId); cmd.ExecuteNonQuery();
     }
 }

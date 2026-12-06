@@ -18,18 +18,19 @@ public sealed class OfflineLicense
     private readonly string statePath;
     private readonly IMachineIdentityProvider device;
     private readonly ISecretProtector protector;
-    private readonly IReadOnlyDictionary<string,string> publicKeys;
+    private readonly IReadOnlyDictionary<string, string> publicKeys;
 
     // Release trust anchors must be explicitly approved and compiled in.
     // No user-entered public key and no private issuer key.
-    private static readonly IReadOnlyDictionary<string,string> TrustedKeys =
-        new Dictionary<string,string>();
+    private static readonly IReadOnlyDictionary<string, string> TrustedKeys =
+        new Dictionary<string, string>();
 
     public OfflineLicense(string statePath) : this(statePath, new WindowsMachineIdentityProvider(),
-        new DpapiSecretProtector(), TrustedKeys) { }
+        new DpapiSecretProtector(), TrustedKeys)
+    { }
 
     internal OfflineLicense(string statePath, IMachineIdentityProvider device,
-        ISecretProtector protector, IReadOnlyDictionary<string,string> publicKeys)
+        ISecretProtector protector, IReadOnlyDictionary<string, string> publicKeys)
     {
         this.statePath = Path.GetFullPath(statePath);
         this.device = device;
@@ -47,10 +48,10 @@ public sealed class OfflineLicense
     internal void InitializeNewState(DateTime now)
     {
         using var gate = Lock();
-        if (File.Exists(statePath) || File.Exists(statePath+".initialized"))
+        if (File.Exists(statePath) || File.Exists(statePath + ".initialized"))
             throw new InvalidOperationException("Existing licence state cannot be initialized again.");
         // Reserve a persistent marker before creating state. Failed initialization requires recovery.
-        using (var marker = new FileStream(statePath+".initialized", FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        using (var marker = new FileStream(statePath + ".initialized", FileMode.CreateNew, FileAccess.Write, FileShare.None))
             marker.Flush(true);
         var state = new State(ComputerId, now, null);
         Write(state);
@@ -62,7 +63,7 @@ public sealed class OfflineLicense
         {
             if (now.Kind != DateTimeKind.Utc) return new("InvalidClock");
             using var gate = Lock();
-            if (!File.Exists(statePath) || !File.Exists(statePath+".initialized"))
+            if (!File.Exists(statePath) || !File.Exists(statePath + ".initialized"))
                 return new("StateMissing");
             var state = JsonSerializer.Deserialize<State>(protector.Unprotect(File.ReadAllText(statePath)))
                 ?? throw new InvalidDataException("Missing state.");
@@ -118,23 +119,23 @@ public sealed class OfflineLicense
         }
     }
 
-    private FileStream Lock() => new(statePath+".lock", FileMode.OpenOrCreate,
+    private FileStream Lock() => new(statePath + ".lock", FileMode.OpenOrCreate,
         FileAccess.ReadWrite, FileShare.None);
 
     private void Write(State state)
     {
-        string temp = statePath+"."+Guid.NewGuid().ToString("N")+".tmp";
+        string temp = statePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            var bytes=System.Text.Encoding.UTF8.GetBytes(protector.Protect(JsonSerializer.Serialize(state)));
-            using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            var bytes = System.Text.Encoding.UTF8.GetBytes(protector.Protect(JsonSerializer.Serialize(state)));
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 stream.Write(bytes);
                 stream.Flush(true);
             }
-            File.Move(temp,statePath,true);
+            File.Move(temp, statePath, true);
         }
-        finally { if(File.Exists(temp)) File.Delete(temp); }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 
     private sealed record State(string Machine, DateTime LastUtc, string? Envelope);

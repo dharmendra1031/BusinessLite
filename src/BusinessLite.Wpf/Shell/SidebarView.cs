@@ -14,37 +14,43 @@ internal static class SidebarView
         Button productsNav, Button ownerSwitch, Button ownerBack)
     {
         var kind = SetupNavigation.WorkspaceKind(developerSignedIn, isOwnerMode, preview is not null);
-        navigation.Children.Add(Copy("BusinessLite",29,Brushes.White,true));
-        var edition=Copy("WPF edition",14,ThemePalette.Get("Edition"),true);
-        edition.Name="FrameworkLabel";edition.Margin=new Thickness(0,2,0,8);navigation.Children.Add(edition);
-        var subtitle=Copy(SetupNavigation.WorkspaceLabel(developerSignedIn, isOwnerMode),12,ThemePalette.Get("Line"),true);
-        subtitle.Margin=new Thickness(0,5,0,24);navigation.Children.Add(subtitle);
+        navigation.Children.Add(Copy("BusinessLite", 29, Brushes.White, true));
+        var edition = Copy("WPF edition", 14, ThemePalette.Get("Edition"), true);
+        edition.Name = "FrameworkLabel"; edition.Margin = new Thickness(0, 2, 0, 8); navigation.Children.Add(edition);
+        var subtitle = Copy(SetupNavigation.WorkspaceLabel(developerSignedIn, isOwnerMode), 12, ThemePalette.Get("Line"), true);
+        subtitle.Margin = new Thickness(0, 5, 0, 24); navigation.Children.Add(subtitle);
         if (kind == SetupWorkspaceKind.Developer)
         {
-            NavButton(navigation, newShop,page == SetupPage.BusinessSetup);NavButton(navigation, listShops,page == SetupPage.BusinessModules);
-            NavButton(navigation, licencePage,page == SetupPage.Licence);NavButton(navigation, logout,false);
-            var local=Copy("LOCAL INSTALLATION\nDevelopment build",12,ThemePalette.Get("Line"));
-            local.Margin=new Thickness(0,26,0,0);navigation.Children.Add(local);
+            NavButton(navigation, newShop, page == SetupPage.BusinessSetup); NavButton(navigation, listShops, page == SetupPage.BusinessModules);
+            NavButton(navigation, licencePage, page == SetupPage.Licence); NavButton(navigation, logout, false);
+            var local = Copy("LOCAL INSTALLATION\nDevelopment build", 12, ThemePalette.Get("Line"));
+            local.Margin = new Thickness(0, 26, 0, 0); navigation.Children.Add(local);
         }
         else if (kind is SetupWorkspaceKind.OwnerBusiness or SetupWorkspaceKind.OwnerSelection)
         {
             if (kind == SetupWorkspaceKind.OwnerBusiness && preview is not null)
             {
-                var identity=new Border {Background=ThemePalette.Get("Identity"),CornerRadius=new CornerRadius(8),
-                    Padding=new Thickness(12),Margin=new Thickness(0,0,0,14),Child=Copy(preview.BusinessName+"\n"+preview.LocationName,14,Brushes.White,true)};
+                var identity = new Border
+                {
+                    Background = ThemePalette.Get("Identity"),
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(12),
+                    Margin = new Thickness(0, 0, 0, 14),
+                    Child = Copy(preview.BusinessName + "\n" + preview.LocationName, 14, Brushes.White, true)
+                };
                 navigation.Children.Add(identity);
-                var masters=Copy("MASTERS",11,ThemePalette.Get("Line"),true);
-                masters.Margin=new Thickness(8,6,0,5);navigation.Children.Add(masters);
-                NavButton(navigation, productsNav,SetupNavigation.IsProductPage(page));
-                NavButton(navigation, ownerSwitch,false);
+                var masters = Copy("MASTERS", 11, ThemePalette.Get("Line"), true);
+                masters.Margin = new Thickness(8, 6, 0, 5); navigation.Children.Add(masters);
+                NavButton(navigation, productsNav, SetupNavigation.IsProductPage(page));
+                NavButton(navigation, ownerSwitch, false);
             }
-            NavButton(navigation, ownerBack,false);
+            NavButton(navigation, ownerBack, false);
         }
         else
         {
-            var intro=Copy("Your business.\nYour data.\nAlways local.",28,Brushes.White,true);
-            intro.Margin=new Thickness(0,32,0,18);navigation.Children.Add(intro);
-            navigation.Children.Add(Copy("Private, offline Windows workspace",14,ThemePalette.Get("Line")));
+            var intro = Copy("Your business.\nYour data.\nAlways local.", 28, Brushes.White, true);
+            intro.Margin = new Thickness(0, 32, 0, 18); navigation.Children.Add(intro);
+            navigation.Children.Add(Copy("Private, offline Windows workspace", 14, ThemePalette.Get("Line")));
         }
     }
 
@@ -60,9 +66,9 @@ internal static class SidebarView
 
     private static void NavButton(StackPanel navigation, Button button, bool selected)
     {
-        button.Background=selected?ThemePalette.Get("Selected"):ThemePalette.Get("Navy");
-        button.Foreground=Brushes.White;button.HorizontalAlignment=HorizontalAlignment.Stretch;
-        button.HorizontalContentAlignment=HorizontalAlignment.Left;button.Margin=new Thickness(0,3,0,3);
+        button.Background = selected ? ThemePalette.Get("Selected") : ThemePalette.Get("Navy");
+        button.Foreground = Brushes.White; button.HorizontalAlignment = HorizontalAlignment.Stretch;
+        button.HorizontalContentAlignment = HorizontalAlignment.Left; button.Margin = new Thickness(0, 3, 0, 3);
         navigation.Children.Add(button);
     }
 }

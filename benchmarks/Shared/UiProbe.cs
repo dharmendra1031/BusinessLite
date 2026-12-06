@@ -60,7 +60,7 @@ public sealed class UiProbe
             for (int i = 0; i < 100; i++)
             {
                 var clock = Stopwatch.StartNew();
-                Require(search($"LOCAL{(i+1):D8}") == 1, "Barcode binding");
+                Require(search($"LOCAL{(i + 1):D8}") == 1, "Barcode binding");
                 barcode.Add(clock.Elapsed.TotalMilliseconds);
                 clock.Restart();
                 Require(search("product 000") == 50, "Prefix binding");
@@ -77,11 +77,21 @@ public sealed class UiProbe
             Require(store.Stock(1) == stock - 100 && store.InvalidInvoices() == 0, "Reconciliation");
             File.WriteAllText(output, JsonSerializer.Serialize(new
             {
-                status = "PASS", framework, size, startupMs,
-                idlePrivate, idleWorking, twoWindowPrivate, peakSamplePrivate,
-                idleCpuOneCore, idleCpuMachine = idleCpuOneCore / Environment.ProcessorCount,
-                barcode = Stats(barcode), prefix = Stats(prefix), cartAndCheckout = Stats(bill),
-                checkouts = 100, note = "Native windows and programmatic control events; no physical scanner, rendered-frame timing, real 4GB or soak acceptance."
+                status = "PASS",
+                framework,
+                size,
+                startupMs,
+                idlePrivate,
+                idleWorking,
+                twoWindowPrivate,
+                peakSamplePrivate,
+                idleCpuOneCore,
+                idleCpuMachine = idleCpuOneCore / Environment.ProcessorCount,
+                barcode = Stats(barcode),
+                prefix = Stats(prefix),
+                cartAndCheckout = Stats(bill),
+                checkouts = 100,
+                note = "Native windows and programmatic control events; no physical scanner, rendered-frame timing, real 4GB or soak acceptance."
             }, new JsonSerializerOptions { WriteIndented = true }));
             ExitCode = 0;
         }

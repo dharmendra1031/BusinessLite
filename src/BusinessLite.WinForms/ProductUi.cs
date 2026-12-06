@@ -29,35 +29,37 @@ internal sealed partial class SetupForm
     }
 
     // A short heading colour transition changes only paint, not layout or input.
-    private readonly System.Windows.Forms.Timer headingTimer=new(){Interval=16};
+    private readonly System.Windows.Forms.Timer headingTimer = new() { Interval = 16 };
     private Label? animatedHeading;
     private long headingStart;
     private void AnimateHeading(Label heading)
     {
-        headingTimer.Stop();animatedHeading=null;
-        if(test || !Visible || !SystemInformation.IsMenuAnimationEnabled) return;
-        animatedHeading=heading;heading.ForeColor=Muted;
-        headingStart=System.Diagnostics.Stopwatch.GetTimestamp();headingTimer.Start();
+        headingTimer.Stop(); animatedHeading = null;
+        if (test || !Visible || !SystemInformation.IsMenuAnimationEnabled) return;
+        animatedHeading = heading; heading.ForeColor = Muted;
+        headingStart = System.Diagnostics.Stopwatch.GetTimestamp(); headingTimer.Start();
     }
 
     private void WireProducts()
     {
-        headingTimer.Tick+=(_,_)=>{
-            if(animatedHeading is null || animatedHeading.IsDisposed) {headingTimer.Stop();return;}
-            double progress=Math.Min(1,System.Diagnostics.Stopwatch.GetElapsedTime(headingStart).TotalMilliseconds/180);
-            animatedHeading.ForeColor=Color.FromArgb((int)(Muted.R+(Ink.R-Muted.R)*progress),
-                (int)(Muted.G+(Ink.G-Muted.G)*progress),(int)(Muted.B+(Ink.B-Muted.B)*progress));
-            if(progress>=1) {headingTimer.Stop();animatedHeading=null;}
+        headingTimer.Tick += (_, _) =>
+        {
+            if (animatedHeading is null || animatedHeading.IsDisposed) { headingTimer.Stop(); return; }
+            double progress = Math.Min(1, System.Diagnostics.Stopwatch.GetElapsedTime(headingStart).TotalMilliseconds / 180);
+            animatedHeading.ForeColor = Color.FromArgb((int)(Muted.R + (Ink.R - Muted.R) * progress),
+                (int)(Muted.G + (Ink.G - Muted.G) * progress), (int)(Muted.B + (Ink.B - Muted.B) * progress));
+            if (progress >= 1) { headingTimer.Stop(); animatedHeading = null; }
         };
-        productsNav.Click+=(_,_)=>ProductsPage();
-        productFind.Click+=(_,_)=>pendingProductAction=SearchProductsAsync();
-        productAdd.Click+=(_,_)=>ProductEditor(null);
-        productEdit.Click+=(_,_)=>{
+        productsNav.Click += (_, _) => ProductsPage();
+        productFind.Click += (_, _) => pendingProductAction = SearchProductsAsync();
+        productAdd.Click += (_, _) => ProductEditor(null);
+        productEdit.Click += (_, _) =>
+        {
             if (productList.SelectedProduct is StagedProduct row) ProductEditor(row);
-            else status.Text="Select a product to edit its price.";
+            else status.Text = "Select a product to edit its price.";
         };
-        productSave.Click+=(_,_)=>pendingProductAction=SaveProductAsync();
-        productCancel.Click+=(_,_)=>ProductsPage();
+        productSave.Click += (_, _) => pendingProductAction = SaveProductAsync();
+        productCancel.Click += (_, _) => ProductsPage();
     }
 
     private void ClearProductControls()
@@ -69,17 +71,24 @@ internal sealed partial class SetupForm
     private bool HasProductScope() => workspaceState.HasProductScope;
     private void ProductsPage(bool afterSave = false)
     {
-        if(!HasProductScope()) return;
-        var panel=Page(SetupPage.Products);
-        var card=Card("My products","Catalogue staging • Up to 100 matches • Billing not enabled",1200);
-        var toolbar=Row();
-        var searchField=new FlowLayoutPanel {AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,
-            FlowDirection=FlowDirection.TopDown,WrapContents=false,Tag=440,Margin=new Padding(0,0,8,0)};
-        Field(searchField,"Search name, SKU or barcode",productSearch,420);toolbar.Controls.Add(searchField);
-        Primary(toolbar,productFind);productFind.Width=Px(112);productFind.Margin=new Padding(0,Px(26),0,Px(4));
+        if (!HasProductScope()) return;
+        var panel = Page(SetupPage.Products);
+        var card = Card("My products", "Catalogue staging • Up to 100 matches • Billing not enabled", 1200);
+        var toolbar = Row();
+        var searchField = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            Tag = 440,
+            Margin = new Padding(0, 0, 8, 0)
+        };
+        Field(searchField, "Search name, SKU or barcode", productSearch, 420); toolbar.Controls.Add(searchField);
+        Primary(toolbar, productFind); productFind.Width = Px(112); productFind.Margin = new Padding(0, Px(26), 0, Px(4));
         card.Controls.Add(toolbar);
-        productGrid.Tag=1160;productGrid.AccessibleName="Products";card.Controls.Add(productGrid);panel.Controls.Add(card);
-        Actions(productAdd,productEdit);AcceptButton=productFind;PrepareKeyboard(productSearch);
+        productGrid.Tag = 1160; productGrid.AccessibleName = "Products"; card.Controls.Add(productGrid); panel.Controls.Add(card);
+        Actions(productAdd, productEdit); AcceptButton = productFind; PrepareKeyboard(productSearch);
         RefreshProducts(afterSave);
     }
 
@@ -115,33 +124,33 @@ internal sealed partial class SetupForm
     private static string PriceText(long? price) => ProductApplicationService.FormatPrice(price);
     private void ProductEditor(StagedProduct? row)
     {
-        if(!HasProductScope()) return;
-        var panel=Page(row is null ? SetupPage.ProductCreate : SetupPage.ProductPrice);
-        editingProduct=row;
-        if(row is null)
+        if (!HasProductScope()) return;
+        var panel = Page(row is null ? SetupPage.ProductCreate : SetupPage.ProductPrice);
+        editingProduct = row;
+        if (row is null)
         {
-            var fields=Row();
-            var identity=Card("Product details","Name and base unit are required.",330);
-            Field(identity,"Product name *",productName,294);Field(identity,"Base stock unit *",productUnit,294);
-            productUnit.SelectedIndex=0;
-            Field(identity,"Item code / SKU (optional)",productSku,294);
-            Field(identity,"Barcode (optional)",productBarcode,294);
+            var fields = Row();
+            var identity = Card("Product details", "Name and base unit are required.", 330);
+            Field(identity, "Product name *", productName, 294); Field(identity, "Base stock unit *", productUnit, 294);
+            productUnit.SelectedIndex = 0;
+            Field(identity, "Item code / SKU (optional)", productSku, 294);
+            Field(identity, "Barcode (optional)", productBarcode, 294);
             fields.Controls.Add(identity);
-            var pricing=Card("Pricing & inventory","Set a price per base unit, not per pack.",330);
-            Field(pricing,"Selling price ("+preview!.Currency+", optional)",productPrice,294);
-            pricing.Controls.Add(new Label {Text="Leave blank if the item is not priced yet.",AutoSize=true,ForeColor=Muted,MaximumSize=new Size(294,0)});
-            if(preview.Modules.HasFlag(ShopModules.Inventory))
-            {productTrack.Checked=true;pricing.Controls.Add(productTrack);}
-            fields.Controls.Add(pricing);panel.Controls.Add(fields);
+            var pricing = Card("Pricing & inventory", "Set a price per base unit, not per pack.", 330);
+            Field(pricing, "Selling price (" + preview!.Currency + ", optional)", productPrice, 294);
+            pricing.Controls.Add(new Label { Text = "Leave blank if the item is not priced yet.", AutoSize = true, ForeColor = Muted, MaximumSize = new Size(294, 0) });
+            if (preview.Modules.HasFlag(ShopModules.Inventory))
+            { productTrack.Checked = true; pricing.Controls.Add(productTrack); }
+            fields.Controls.Add(pricing); panel.Controls.Add(fields);
         }
         else
         {
-            var card=Card("Selling price",row.Name+" • "+row.BaseUnitCode,550);
-            Field(card,"Price per "+row.BaseUnitCode+" ("+preview!.Currency+", optional)",productPrice,500);
-            productPrice.Text=row.SellingPricePaise.HasValue?PriceText(row.SellingPricePaise):"";
+            var card = Card("Selling price", row.Name + " • " + row.BaseUnitCode, 550);
+            Field(card, "Price per " + row.BaseUnitCode + " (" + preview!.Currency + ", optional)", productPrice, 500);
+            productPrice.Text = row.SellingPricePaise.HasValue ? PriceText(row.SellingPricePaise) : "";
             panel.Controls.Add(card);
         }
-        Actions(productSave,productCancel);AcceptButton=productSave;PrepareKeyboard(row is null?productName:productPrice);
+        Actions(productSave, productCancel); AcceptButton = productSave; PrepareKeyboard(row is null ? productName : productPrice);
     }
 
     private async Task SaveProductAsync()

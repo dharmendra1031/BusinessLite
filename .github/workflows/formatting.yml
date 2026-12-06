@@ -19,23 +19,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Check C# whitespace against repository conventions
-        run: dotnet format whitespace . --folder --verbosity minimal
-      - name: Report formatting differences
-        shell: bash
-        run: |
-          git diff --check
-          git diff --stat
-          python3 - <<'PY'
-          import base64
-          import pathlib
-          import subprocess
-          paths = subprocess.check_output(["git", "diff", "--name-only", "-z"]).decode().split("\0")
-          for path in filter(None, paths):
-              if not path.endswith(".cs"):
-                  raise SystemExit("Unexpected formatting change: " + path)
-              data = base64.b64encode(pathlib.Path(path).read_bytes()).decode("ascii")
-              for index in range(0, len(data), 3000):
-                  print(f"FORMAT_CANDIDATE {path} {index} {data[index:index + 3000]}")
-          PY
-          git diff --exit-code
+      - name: Verify C# whitespace against repository conventions
+        run: dotnet format whitespace . --folder --verify-no-changes --verbosity minimal
+      - name: Verify clean working tree
+        run: git diff --exit-code

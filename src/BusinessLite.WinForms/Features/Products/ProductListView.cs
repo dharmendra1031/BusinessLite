@@ -6,31 +6,42 @@ namespace BusinessLite.WinForms;
 // Owns product register controls, selection and row presentation.
 internal sealed class ProductListView
 {
-    internal readonly TextBox productSearch=new(){MaxLength=300};
-    internal readonly Button productFind=new(){Text="Search"};
-    internal readonly DataGridView productGrid=new(){ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,
-        AllowUserToResizeRows=false,MultiSelect=false,RowHeadersVisible=false,SelectionMode=DataGridViewSelectionMode.FullRowSelect,
-        AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,BackgroundColor=Color.White,BorderStyle=BorderStyle.FixedSingle,Height=230};
-    internal readonly Button productAdd=new(){Text="New product"};
-    internal readonly Button productEdit=new(){Text="Edit selling price"};
+    internal readonly TextBox productSearch = new() { MaxLength = 300 };
+    internal readonly Button productFind = new() { Text = "Search" };
+    internal readonly DataGridView productGrid = new()
+    {
+        ReadOnly = true,
+        AllowUserToAddRows = false,
+        AllowUserToDeleteRows = false,
+        AllowUserToResizeRows = false,
+        MultiSelect = false,
+        RowHeadersVisible = false,
+        SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+        BackgroundColor = Color.White,
+        BorderStyle = BorderStyle.FixedSingle,
+        Height = 230
+    };
+    internal readonly Button productAdd = new() { Text = "New product" };
+    internal readonly Button productEdit = new() { Text = "Edit selling price" };
 
     internal ProductListView(Color canvas, Color ink)
     {
-        productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="Product",FillWeight=45,MinimumWidth=100});
-        productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="Unit",FillWeight=16,MinimumWidth=52});
-        productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="Selling price",FillWeight=25,MinimumWidth=95});
-        productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="SKU",FillWeight=24,MinimumWidth=72});
-        productGrid.Columns.Add(new DataGridViewTextBoxColumn {HeaderText="Barcode",FillWeight=30,MinimumWidth=100});
-        productGrid.ColumnHeadersHeight=36;productGrid.RowTemplate.Height=34;
-        productGrid.CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal;
-        productGrid.GridColor=Color.FromArgb(233,237,244);
-        productGrid.DefaultCellStyle.Padding=new Padding(6,0,6,0);
-        productGrid.Columns[2].DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleRight;
-        productGrid.EnableHeadersVisualStyles=false;
-        productGrid.ColumnHeadersDefaultCellStyle.BackColor=canvas;productGrid.ColumnHeadersDefaultCellStyle.ForeColor=ink;
-        productGrid.AlternatingRowsDefaultCellStyle.BackColor=canvas;
-        productGrid.DefaultCellStyle.SelectionBackColor=Color.FromArgb(224,236,255);
-        productGrid.DefaultCellStyle.SelectionForeColor=ink;
+        productGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Product", FillWeight = 45, MinimumWidth = 100 });
+        productGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Unit", FillWeight = 16, MinimumWidth = 52 });
+        productGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Selling price", FillWeight = 25, MinimumWidth = 95 });
+        productGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "SKU", FillWeight = 24, MinimumWidth = 72 });
+        productGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Barcode", FillWeight = 30, MinimumWidth = 100 });
+        productGrid.ColumnHeadersHeight = 36; productGrid.RowTemplate.Height = 34;
+        productGrid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+        productGrid.GridColor = Color.FromArgb(233, 237, 244);
+        productGrid.DefaultCellStyle.Padding = new Padding(6, 0, 6, 0);
+        productGrid.Columns[2].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+        productGrid.EnableHeadersVisualStyles = false;
+        productGrid.ColumnHeadersDefaultCellStyle.BackColor = canvas; productGrid.ColumnHeadersDefaultCellStyle.ForeColor = ink;
+        productGrid.AlternatingRowsDefaultCellStyle.BackColor = canvas;
+        productGrid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(224, 236, 255);
+        productGrid.DefaultCellStyle.SelectionForeColor = ink;
     }
 
     internal StagedProduct? SelectedProduct =>

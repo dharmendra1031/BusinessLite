@@ -13,12 +13,21 @@ internal sealed partial class SetupForm : Form
     private string path => workspaceState.DatabasePath;
     private readonly bool test;
     private readonly Panel body = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = ThemePalette.Canvas };
-    private readonly TableLayoutPanel contentHost=new() { Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty };
-    private readonly FlowLayoutPanel footer=new() { Dock=DockStyle.Fill,AutoSize=false,Height=90,
-        FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(18,6,18,8),Margin=Padding.Empty,BackColor=Color.White };
-    private readonly FlowLayoutPanel navigation = new() { Dock=DockStyle.Fill, FlowDirection=FlowDirection.TopDown, WrapContents=false, Padding=new Padding(16,24,16,16), BackColor=ThemePalette.Navy };
-    private readonly TableLayoutPanel shell = new() { Dock=DockStyle.Fill, ColumnCount=2, RowCount=1, Margin=Padding.Empty };
-    private readonly Label workspace = new() { Text="Developer workspace", AutoSize=true, ForeColor=Color.FromArgb(148,163,184), Margin=new Padding(4,4,0,20) };
+    private readonly TableLayoutPanel contentHost = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
+    private readonly FlowLayoutPanel footer = new()
+    {
+        Dock = DockStyle.Fill,
+        AutoSize = false,
+        Height = 90,
+        FlowDirection = FlowDirection.TopDown,
+        WrapContents = false,
+        Padding = new Padding(18, 6, 18, 8),
+        Margin = Padding.Empty,
+        BackColor = Color.White
+    };
+    private readonly FlowLayoutPanel navigation = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(16, 24, 16, 16), BackColor = ThemePalette.Navy };
+    private readonly TableLayoutPanel shell = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+    private readonly Label workspace = new() { Text = "Developer workspace", AutoSize = true, ForeColor = Color.FromArgb(148, 163, 184), Margin = new Padding(4, 4, 0, 20) };
     private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(640, 0) };
     private TextBox username => loginView.Username;
     private TextBox password => loginView.Password;
@@ -49,12 +58,12 @@ internal sealed partial class SetupForm : Form
     private Button refreshLicence => licenceView.RefreshLicence;
     private Button ownerEntry => loginView.OwnerEntry;
     private Button ownerLogin => loginView.OwnerLogin;
-    private readonly Button ownerSelect=new() { Text="Open business preview" };
-    private readonly Button ownerBack=new() { Text="Back to sign in" };
-    private readonly ComboBox ownerBusinesses=new() { DropDownStyle=ComboBoxStyle.DropDownList };
+    private readonly Button ownerSelect = new() { Text = "Open business preview" };
+    private readonly Button ownerBack = new() { Text = "Back to sign in" };
+    private readonly ComboBox ownerBusinesses = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private bool ownerMode => workspaceState.OwnerMode;
     private OwnerPreviewSession? ownerSession => workspaceState.OwnerSession;
-    private readonly Button ownerSwitch=new() { Text="Switch business" };
+    private readonly Button ownerSwitch = new() { Text = "Switch business" };
     private OwnerBusinessPreview? preview => workspaceState.SelectedBusiness;
     private bool fitting;
     private bool signedIn => workspaceState.DeveloperSignedIn;
@@ -67,64 +76,64 @@ internal sealed partial class SetupForm : Form
         this.licence = licence;
         this.test = test;
         Text = "BusinessLite | WinForms | Developer setup (development only)";
-        StartPosition=FormStartPosition.CenterScreen;
-        ClientSize=new Size(1120,720); MinimumSize=new Size(640,460);
-        AutoScaleDimensions=new SizeF(96,96);
-        AutoScaleMode=AutoScaleMode.Dpi;
-        Font=new Font("Segoe UI",10); BackColor=ThemePalette.Canvas;
-        shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,222));
-        shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-        shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        contentHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-        contentHost.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        contentHost.RowStyles.Add(new RowStyle(SizeType.Absolute,0));
-        body.Margin=Padding.Empty;
-        contentHost.Controls.Add(body,0,0);contentHost.Controls.Add(footer,0,1);
-        footer.Visible=false;
-        shell.Controls.Add(navigation,0,0);shell.Controls.Add(contentHost,1,0);InstallBusyCard();
+        StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new Size(1120, 720); MinimumSize = new Size(640, 460);
+        AutoScaleDimensions = new SizeF(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Font = new Font("Segoe UI", 10); BackColor = ThemePalette.Canvas;
+        shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 222));
+        shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        contentHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        contentHost.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        contentHost.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
+        body.Margin = Padding.Empty;
+        contentHost.Controls.Add(body, 0, 0); contentHost.Controls.Add(footer, 0, 1);
+        footer.Visible = false;
+        shell.Controls.Add(navigation, 0, 0); shell.Controls.Add(contentHost, 1, 0); InstallBusyCard();
         ApplyStyle();
-        profile.FormattingEnabled=true;
-        profile.Format+=(_,e)=> { if(e.ListItem is ShopProfile selected) e.Value=SetupNavigation.ProfileLabel(selected); };
+        profile.FormattingEnabled = true;
+        profile.Format += (_, e) => { if (e.ListItem is ShopProfile selected) e.Value = SetupNavigation.ProfileLabel(selected); };
         profile.Items.AddRange(Enum.GetValues<ShopProfile>().Cast<object>().ToArray());
-        profile.SelectedIndex=0;
-        profile.SelectedIndexChanged += (_,_) => { if(profile.SelectedItem is ShopProfile selected) modules.Text=DeveloperSetup.ProfileDescription(selected); };
-        commission.Click += (_,_) => CommissionInstallation();
-        login.Click += (_,_) => SignInDeveloper();
-        save.Click += (_,_) => CreateStagedBusiness();
-        logout.Click += (_,_) => LoginPage();
-        listShops.Click += (_,_) => ShowBusinessModules();
-        newShop.Click += (_,_) => BusinessPage();
-        saveModules.Click += (_,_) => SaveBusinessModules();
-        shops.SelectedIndexChanged += (_,_) => LoadModules();
-        existingOwner.CheckedChanged += (_,_) => ownerName.Enabled=!existingOwner.Checked;
-        licencePage.Click += (_,_) => ShowLicencePage();
-        activateLicence.Click += (_,_) => LicenceAction(true);
-        refreshLicence.Click += (_,_) => LicenceAction(false);
-        body.SizeChanged+=(_,_)=>FitPage();
-        status.TextChanged+=(_,_)=> { if(footer.Visible && status.Parent==footer) FitPage(); };
-        ownerEntry.Click+=(_,_)=>OwnerLoginPage();
-        ownerBack.Click+=(_,_)=>LoginPage();
-        ownerLogin.Click+=(_,_)=>OwnerSignIn();
-        ownerSelect.Click+=(_,_)=>OpenOwnerBusiness();
-        ownerSwitch.Click+=(_,_)=>ShowOwnerSelection();
+        profile.SelectedIndex = 0;
+        profile.SelectedIndexChanged += (_, _) => { if (profile.SelectedItem is ShopProfile selected) modules.Text = DeveloperSetup.ProfileDescription(selected); };
+        commission.Click += (_, _) => CommissionInstallation();
+        login.Click += (_, _) => SignInDeveloper();
+        save.Click += (_, _) => CreateStagedBusiness();
+        logout.Click += (_, _) => LoginPage();
+        listShops.Click += (_, _) => ShowBusinessModules();
+        newShop.Click += (_, _) => BusinessPage();
+        saveModules.Click += (_, _) => SaveBusinessModules();
+        shops.SelectedIndexChanged += (_, _) => LoadModules();
+        existingOwner.CheckedChanged += (_, _) => ownerName.Enabled = !existingOwner.Checked;
+        licencePage.Click += (_, _) => ShowLicencePage();
+        activateLicence.Click += (_, _) => LicenceAction(true);
+        refreshLicence.Click += (_, _) => LicenceAction(false);
+        body.SizeChanged += (_, _) => FitPage();
+        status.TextChanged += (_, _) => { if (footer.Visible && status.Parent == footer) FitPage(); };
+        ownerEntry.Click += (_, _) => OwnerLoginPage();
+        ownerBack.Click += (_, _) => LoginPage();
+        ownerLogin.Click += (_, _) => OwnerSignIn();
+        ownerSelect.Click += (_, _) => OpenOwnerBusiness();
+        ownerSwitch.Click += (_, _) => ShowOwnerSelection();
         WireProducts();
-        var sessionTimer=new System.Windows.Forms.Timer { Interval=5000 };
-        sessionTimer.Tick+=(_,_)=> { if(!actionBusy && ownerSession?.IsExpired==true) { LoginPage();status.Text="Owner access timed out. Sign in again."; } };
-        FormClosing+=(_,e)=> { if(actionBusy) e.Cancel=true; };
-        FormClosed+=(_,_)=> { sessionTimer.Stop();sessionTimer.Dispose();headingTimer.Stop();headingTimer.Dispose();workspaceState.Dispose(); };
+        var sessionTimer = new System.Windows.Forms.Timer { Interval = 5000 };
+        sessionTimer.Tick += (_, _) => { if (!actionBusy && ownerSession?.IsExpired == true) { LoginPage(); status.Text = "Owner access timed out. Sign in again."; } };
+        FormClosing += (_, e) => { if (actionBusy) e.Cancel = true; };
+        FormClosed += (_, _) => { sessionTimer.Stop(); sessionTimer.Dispose(); headingTimer.Stop(); headingTimer.Dispose(); workspaceState.Dispose(); };
         sessionTimer.Start();
         LoginPage();
-        Shown+=(_,_)=> { FitWorkArea();FitPage();username.Focus(); };
-        DpiChanged+=(_,_)=>BeginInvoke(new Action(()=> { FitWorkArea();FitPage(); }));
+        Shown += (_, _) => { FitWorkArea(); FitPage(); username.Focus(); };
+        DpiChanged += (_, _) => BeginInvoke(new Action(() => { FitWorkArea(); FitPage(); }));
 #if BUSINESSLITE_UI_SMOKE
         if (test) Shown += (_,_) => TestFlow();
 #endif
     }
 
-    private static readonly Color Ink=ThemePalette.Ink;
-    private static readonly Color Muted=ThemePalette.Muted;
-    private static readonly Color Teal=ThemePalette.Primary;
-    private static readonly Color Canvas=ThemePalette.Canvas;
+    private static readonly Color Ink = ThemePalette.Ink;
+    private static readonly Color Muted = ThemePalette.Muted;
+    private static readonly Color Teal = ThemePalette.Primary;
+    private static readonly Color Canvas = ThemePalette.Canvas;
 
     private Control[] Reusable() => [username,password,developerName,business,type,owner,ownerName,ownerPassword,
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,
@@ -132,109 +141,151 @@ internal sealed partial class SetupForm : Form
 
     private void ApplyStyle()
     {
-        foreach(var control in Reusable())
+        foreach (var control in Reusable())
         {
-            control.Font=Font; control.ForeColor=Ink;
-            if(control is TextBox text)
+            control.Font = Font; control.ForeColor = Ink;
+            if (control is TextBox text)
             {
-                text.BorderStyle=BorderStyle.FixedSingle; text.BackColor=Color.White;
-                text.Margin=new Padding(0,0,0,8);
-                if(!text.Multiline) { text.AutoSize=false;text.Height=32; }
+                text.BorderStyle = BorderStyle.FixedSingle; text.BackColor = Color.White;
+                text.Margin = new Padding(0, 0, 0, 8);
+                if (!text.Multiline) { text.AutoSize = false; text.Height = 32; }
             }
-            if(control is ComboBox combo) combo.FlatStyle=FlatStyle.Flat;
-            if(control is Button button)
+            if (control is ComboBox combo) combo.FlatStyle = FlatStyle.Flat;
+            if (control is Button button)
             {
-                button.FlatStyle=FlatStyle.Flat;button.FlatAppearance.BorderSize=0;
-                button.BackColor=Teal;button.ForeColor=Color.White;button.AutoSize=false;
-                button.Size=new Size(190,38);button.Margin=new Padding(0,6,8,6);
-                button.Cursor=Cursors.Hand;
-                button.FlatAppearance.MouseOverBackColor=ThemePalette.Selected;
-                button.FlatAppearance.MouseDownBackColor=Color.FromArgb(19,59,126);
+                button.FlatStyle = FlatStyle.Flat; button.FlatAppearance.BorderSize = 0;
+                button.BackColor = Teal; button.ForeColor = Color.White; button.AutoSize = false;
+                button.Size = new Size(190, 38); button.Margin = new Padding(0, 6, 8, 6);
+                button.Cursor = Cursors.Hand;
+                button.FlatAppearance.MouseOverBackColor = ThemePalette.Selected;
+                button.FlatAppearance.MouseDownBackColor = Color.FromArgb(19, 59, 126);
             }
         }
-        status.ForeColor=Ink; status.MaximumSize=new Size(660,0);
-        status.Margin=new Padding(0,12,0,4);
-        modules.ForeColor=Muted;modules.MaximumSize=new Size(300,0);
-        licenceStatus.ForeColor=Ink;licenceStatus.MaximumSize=new Size(570,0);
-        switches.BorderStyle=BorderStyle.None;
-        switches.FormattingEnabled=true;
-        switches.Format+=(_,e)=> { if(e.ListItem is ShopModules value) e.Value=SetupNavigation.ModuleLabel(value); };
-        switches.Height=252;
-        switches.BackColor=Color.White;
-        commission.Text="Create test installation";login.Text="Sign in";
-        save.Text="Create business";listShops.Text="Businesses && modules";
-        licencePage.Text="Software licence";logout.Text="Sign out";
-        newShop.Text="New business";refreshLicence.Text="Refresh status";
+        status.ForeColor = Ink; status.MaximumSize = new Size(660, 0);
+        status.Margin = new Padding(0, 12, 0, 4);
+        modules.ForeColor = Muted; modules.MaximumSize = new Size(300, 0);
+        licenceStatus.ForeColor = Ink; licenceStatus.MaximumSize = new Size(570, 0);
+        switches.BorderStyle = BorderStyle.None;
+        switches.FormattingEnabled = true;
+        switches.Format += (_, e) => { if (e.ListItem is ShopModules value) e.Value = SetupNavigation.ModuleLabel(value); };
+        switches.Height = 252;
+        switches.BackColor = Color.White;
+        commission.Text = "Create test installation"; login.Text = "Sign in";
+        save.Text = "Create business"; listShops.Text = "Businesses && modules";
+        licencePage.Text = "Software licence"; logout.Text = "Sign out";
+        newShop.Text = "New business"; refreshLicence.Text = "Refresh status";
     }
 
     private FlowLayoutPanel Page(SetupPage page)
     {
         string title = SetupNavigation.Title(page);
-        ClearFieldError();headingTimer.Stop();ClearProductControls();
+        ClearFieldError(); headingTimer.Stop(); ClearProductControls();
         PageLifecycle.Clear(Reusable(), body, footer, contentHost, navigation);
-        shell.ColumnStyles[0].Width=Px(signedIn||preview is not null?222:310);
+        shell.ColumnStyles[0].Width = Px(signedIn || preview is not null ? 222 : 310);
         SidebarView.Render(navigation, workspace, DeviceDpi, page, signedIn, ownerMode, preview,
             newShop, listShops, licencePage, logout, productsNav, ownerSwitch, ownerBack);
-        var panel=new FlowLayoutPanel { Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,
-            WrapContents=false,AutoScroll=true,Padding=new Padding(20),BackColor=Canvas };
+        var panel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoScroll = true,
+            Padding = new Padding(20),
+            BackColor = Canvas
+        };
         body.Controls.Add(panel);
-        panel.Controls.Add(new Label { Text=SetupNavigation.Breadcrumb(page, signedIn, preview is not null),
-            AutoSize=true,UseMnemonic=false,ForeColor=Muted,Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(0,0,0,8) });
-        var heading=new Label { Text=title,UseMnemonic=false,AutoSize=true,ForeColor=Ink,
-            Font=new Font("Segoe UI",preview is not null?20:24,FontStyle.Bold),Margin=new Padding(0,0,0,6) };
-        panel.Controls.Add(heading);AnimateHeading(heading);
-        panel.Controls.Add(new Label { Text=SetupNavigation.Description(signedIn, ownerMode, preview),
-            AutoSize=true,ForeColor=Muted,MaximumSize=new Size(620,0),Margin=new Padding(0,0,0,12) });
-        status.Text="";
+        panel.Controls.Add(new Label
+        {
+            Text = SetupNavigation.Breadcrumb(page, signedIn, preview is not null),
+            AutoSize = true,
+            UseMnemonic = false,
+            ForeColor = Muted,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            Margin = new Padding(0, 0, 0, 8)
+        });
+        var heading = new Label
+        {
+            Text = title,
+            UseMnemonic = false,
+            AutoSize = true,
+            ForeColor = Ink,
+            Font = new Font("Segoe UI", preview is not null ? 20 : 24, FontStyle.Bold),
+            Margin = new Padding(0, 0, 0, 6)
+        };
+        panel.Controls.Add(heading); AnimateHeading(heading);
+        panel.Controls.Add(new Label
+        {
+            Text = SetupNavigation.Description(signedIn, ownerMode, preview),
+            AutoSize = true,
+            ForeColor = Muted,
+            MaximumSize = new Size(620, 0),
+            Margin = new Padding(0, 0, 0, 12)
+        });
+        status.Text = "";
         return panel;
     }
 
-    private FlowLayoutPanel Card(string title, string detail, int width=330)
+    private FlowLayoutPanel Card(string title, string detail, int width = 330)
     {
-        var card=new FlowLayoutPanel { FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoSize=true,
-            AutoSizeMode=AutoSizeMode.GrowAndShrink,MinimumSize=new Size(width,0),Tag=width,Padding=new Padding(14),
-            Margin=new Padding(0,0,12,12),BackColor=Color.White };
-        card.Controls.Add(new Label { Text=title,AutoSize=true,ForeColor=Ink,Font=new Font("Segoe UI",13,FontStyle.Bold),Margin=new Padding(0,0,0,4) });
-        card.Controls.Add(new Label { Text=detail,AutoSize=true,MaximumSize=new Size(width-28,0),ForeColor=Muted,Margin=new Padding(0,0,0,6) });
+        var card = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(width, 0),
+            Tag = width,
+            Padding = new Padding(14),
+            Margin = new Padding(0, 0, 12, 12),
+            BackColor = Color.White
+        };
+        card.Controls.Add(new Label { Text = title, AutoSize = true, ForeColor = Ink, Font = new Font("Segoe UI", 13, FontStyle.Bold), Margin = new Padding(0, 0, 0, 4) });
+        card.Controls.Add(new Label { Text = detail, AutoSize = true, MaximumSize = new Size(width - 28, 0), ForeColor = Muted, Margin = new Padding(0, 0, 0, 6) });
         return card;
     }
 
-    private static void Field(FlowLayoutPanel panel,string name,Control input,int width=294)
+    private static void Field(FlowLayoutPanel panel, string name, Control input, int width = 294)
     {
-        panel.Controls.Add(new Label { Text=name,AutoSize=true,ForeColor=Ink,
-            Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(0,5,0,4) });
-        input.AccessibleName=name;input.TabIndex=panel.Controls.Count;
-        input.Tag=width;input.Width=width;input.Margin=new Padding(0,0,0,4);
+        panel.Controls.Add(new Label
+        {
+            Text = name,
+            AutoSize = true,
+            ForeColor = Ink,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            Margin = new Padding(0, 5, 0, 4)
+        });
+        input.AccessibleName = name; input.TabIndex = panel.Controls.Count;
+        input.Tag = width; input.Width = width; input.Margin = new Padding(0, 0, 0, 4);
         panel.Controls.Add(input);
     }
 
     private FlowLayoutPanel Row()
-        => new() { AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,FlowDirection=FlowDirection.LeftToRight,WrapContents=true,Tag="row",MaximumSize=new Size(Math.Max(320,body.ClientSize.Width-60),0),Margin=Padding.Empty };
+        => new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, Tag = "row", MaximumSize = new Size(Math.Max(320, body.ClientSize.Width - 60), 0), Margin = Padding.Empty };
 
-    private static void Primary(FlowLayoutPanel panel,Button button)
+    private static void Primary(FlowLayoutPanel panel, Button button)
     {
-        button.BackColor=Teal;button.ForeColor=Color.White;
-        button.FlatAppearance.MouseOverBackColor=ThemePalette.Selected;button.FlatAppearance.MouseDownBackColor=Color.FromArgb(19,59,126);
-        button.TextAlign=ContentAlignment.MiddleCenter;button.Padding=Padding.Empty;
+        button.BackColor = Teal; button.ForeColor = Color.White;
+        button.FlatAppearance.MouseOverBackColor = ThemePalette.Selected; button.FlatAppearance.MouseDownBackColor = Color.FromArgb(19, 59, 126);
+        button.TextAlign = ContentAlignment.MiddleCenter; button.Padding = Padding.Empty;
         panel.Controls.Add(button);
     }
 
     private void Actions(params Button[] buttons)
     {
-        var row=new FlowLayoutPanel { AutoSize=false,FlowDirection=FlowDirection.LeftToRight,WrapContents=true,Margin=Padding.Empty };
-        foreach(var button in buttons)
+        var row = new FlowLayoutPanel { AutoSize = false, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, Margin = Padding.Empty };
+        foreach (var button in buttons)
         {
-            button.Margin=new Padding(0,2,8,2);
-            Primary(row,button);
+            button.Margin = new Padding(0, 2, 8, 2);
+            Primary(row, button);
         }
         footer.Controls.Add(row);
-        status.Margin=new Padding(0,4,0,0);
+        status.Margin = new Padding(0, 4, 0, 0);
         footer.Controls.Add(status);
-        footer.Visible=true;
+        footer.Visible = true;
         FitPage();
     }
 
-    private int Px(int value) => (int)Math.Round(value*DeviceDpi/96.0);
+    private int Px(int value) => (int)Math.Round(value * DeviceDpi / 96.0);
     private void FitWorkArea() => NativeLayout.FitWorkArea(this);
     private void FitPage() => NativeLayout.FitPage(body, contentHost, footer, status, productGrid,
         signedIn || preview is not null, DeviceDpi, ref fitting);
@@ -242,22 +293,22 @@ internal sealed partial class SetupForm : Form
     private Control? invalidField;
     private void ClearFieldError()
     {
-        if(invalidField is not null)
+        if (invalidField is not null)
         {
-            invalidField.BackColor=Color.White;
-            invalidField=null;
+            invalidField.BackColor = Color.White;
+            invalidField = null;
         }
-        status.ForeColor=Ink;
+        status.ForeColor = Ink;
     }
 
-    private bool Invalid(Control field,string message)
+    private bool Invalid(Control field, string message)
     {
         ClearFieldError();
-        invalidField=field;
-        field.BackColor=ThemePalette.ErrorBackground;
-        status.ForeColor=ThemePalette.ErrorText;
-        status.Text=message;
-        if(body.Controls.Count==1 && body.Controls[0] is ScrollableControl scroll)
+        invalidField = field;
+        field.BackColor = ThemePalette.ErrorBackground;
+        status.ForeColor = ThemePalette.ErrorText;
+        status.Text = message;
+        if (body.Controls.Count == 1 && body.Controls[0] is ScrollableControl scroll)
             scroll.ScrollControlIntoView(field);
         field.Focus();
         return false;
@@ -278,41 +329,41 @@ internal sealed partial class SetupForm : Form
     // Native traversal follows the visual order of each container, including nested cards.
     private static void OrderTabs(Control container)
     {
-        for(int i=0;i<container.Controls.Count;i++)
+        for (int i = 0; i < container.Controls.Count; i++)
         {
-            Control child=container.Controls[i];child.TabIndex=i;
-            if(child is Panel)
+            Control child = container.Controls[i]; child.TabIndex = i;
+            if (child is Panel)
             {
-                child.TabStop=false;
+                child.TabStop = false;
                 OrderTabs(child);
             }
-            else if(child is Label) child.TabStop=false;
+            else if (child is Label) child.TabStop = false;
         }
     }
 
     private void PrepareKeyboard(Control first)
     {
         OrderTabs(shell);
-        if(Visible) first.Focus();
+        if (Visible) first.Focus();
     }
 
     private void LoginPage()
     {
-        workspaceState.Reset();ownerBusinesses.Items.Clear();password.Clear();ownerPassword.Clear();licenceKey.Clear();
-        bool fresh=!File.Exists(path);
-        var panel=Page(fresh ? SetupPage.Commission : SetupPage.DeveloperLogin);
-        var card=Card(fresh?"First-time setup":"Developer sign in",
-            fresh?"Create a new local test database. Existing databases are never replaced.":"Enter your developer credentials to manage this installation.",440);
-        Field(card,"Username",username,400);Field(card,"Password",password,400);
-        if(fresh)
+        workspaceState.Reset(); ownerBusinesses.Items.Clear(); password.Clear(); ownerPassword.Clear(); licenceKey.Clear();
+        bool fresh = !File.Exists(path);
+        var panel = Page(fresh ? SetupPage.Commission : SetupPage.DeveloperLogin);
+        var card = Card(fresh ? "First-time setup" : "Developer sign in",
+            fresh ? "Create a new local test database. Existing databases are never replaced." : "Enter your developer credentials to manage this installation.", 440);
+        Field(card, "Username", username, 400); Field(card, "Password", password, 400);
+        if (fresh)
         {
-            Field(card,"Developer display name",developerName,400);
-            Primary(card,commission);
+            Field(card, "Developer display name", developerName, 400);
+            Primary(card, commission);
         }
-        else { Primary(card,login);Primary(card,ownerEntry); }
-        card.Controls.Add(status);panel.Controls.Add(card);
-        panel.Controls.Add(new Label { Text="Development environment  •  No live billing",AutoSize=true,ForeColor=Muted });
-        AcceptButton=fresh?commission:login;FitPage();
+        else { Primary(card, login); Primary(card, ownerEntry); }
+        card.Controls.Add(status); panel.Controls.Add(card);
+        panel.Controls.Add(new Label { Text = "Development environment  •  No live billing", AutoSize = true, ForeColor = Muted });
+        AcceptButton = fresh ? commission : login; FitPage();
         PrepareKeyboard(username);
     }
 
@@ -320,198 +371,198 @@ internal sealed partial class SetupForm : Form
     {
         if (!workspaceState.BeginOwnerLogin()) return;
         ownerBusinesses.Items.Clear();
-        username.Clear();password.Clear();ownerPassword.Clear();licenceKey.Clear();
-        var panel=Page(SetupPage.OwnerLogin);
-        var card=Card("Welcome to your shop","Sign in with your business owner account.",440);
-        Field(card,"Owner username",username,400);Field(card,"Password",password,400);
-        Primary(card,ownerLogin);card.Controls.Add(status);panel.Controls.Add(card);
-        AcceptButton=ownerLogin;FitPage();PrepareKeyboard(username);
+        username.Clear(); password.Clear(); ownerPassword.Clear(); licenceKey.Clear();
+        var panel = Page(SetupPage.OwnerLogin);
+        var card = Card("Welcome to your shop", "Sign in with your business owner account.", 440);
+        Field(card, "Owner username", username, 400); Field(card, "Password", password, 400);
+        Primary(card, ownerLogin); card.Controls.Add(status); panel.Controls.Add(card);
+        AcceptButton = ownerLogin; FitPage(); PrepareKeyboard(username);
     }
 
     private void OwnerSignIn()
     {
-        if(!ownerMode || signedIn || ownerSession is not null) return;
+        if (!ownerMode || signedIn || ownerSession is not null) return;
         ClearFieldError();
-        if(string.IsNullOrWhiteSpace(username.Text)) { Invalid(username,"Enter the owner username.");return; }
-        if(password.Text.Length==0) { Invalid(password,"Enter the owner password.");return; }
+        if (string.IsNullOrWhiteSpace(username.Text)) { Invalid(username, "Enter the owner username."); return; }
+        if (password.Text.Length == 0) { Invalid(password, "Enter the owner password."); return; }
         try
         {
             workspaceState.SignInOwner(username.Text, password.Text);
             ShowOwnerSelection();
         }
-        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerLogin, ex); OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerLogin, ex); OwnerLoginPage(); status.Text = "Owner access denied or unavailable."; }
         finally { password.Clear(); }
     }
 
     private void ShowOwnerSelection()
     {
-        if(!ownerMode || signedIn || ownerSession is null) return;
+        if (!ownerMode || signedIn || ownerSession is null) return;
         try
         {
-            var rows=workspaceState.ListOwnerBusinesses();
-            var panel=Page(SetupPage.OwnerSelection);
-            var card=Card("Your businesses","Select an authorized shop and location. No password re-entry required.",440);
-            ownerBusinesses.Items.Clear();ownerBusinesses.Items.AddRange(rows.Cast<object>().ToArray());
-            ownerBusinesses.SelectedIndex=0;
-            Field(card,"Business and location",ownerBusinesses,400);
+            var rows = workspaceState.ListOwnerBusinesses();
+            var panel = Page(SetupPage.OwnerSelection);
+            var card = Card("Your businesses", "Select an authorized shop and location. No password re-entry required.", 440);
+            ownerBusinesses.Items.Clear(); ownerBusinesses.Items.AddRange(rows.Cast<object>().ToArray());
+            ownerBusinesses.SelectedIndex = 0;
+            Field(card, "Business and location", ownerBusinesses, 400);
             panel.Controls.Add(card);
-            Actions(ownerSelect);AcceptButton=ownerSelect;PrepareKeyboard(ownerBusinesses);
+            Actions(ownerSelect); AcceptButton = ownerSelect; PrepareKeyboard(ownerBusinesses);
         }
-        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerSelection, ex); OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerSelection, ex); OwnerLoginPage(); status.Text = "Owner access denied or unavailable."; }
         finally { password.Clear(); }
     }
 
     private void OpenOwnerBusiness()
     {
-        if(!ownerMode || signedIn || ownerSession is null) return;
+        if (!ownerMode || signedIn || ownerSession is null) return;
         ClearFieldError();
-        if(ownerBusinesses.SelectedItem is not OwnerBusinessPreview shop) { Invalid(ownerBusinesses,"Select a business.");return; }
+        if (ownerBusinesses.SelectedItem is not OwnerBusinessPreview shop) { Invalid(ownerBusinesses, "Select a business."); return; }
         try
         {
-            var selected=workspaceState.SelectOwnerBusiness(shop.BusinessId, shop.LocationId);
+            var selected = workspaceState.SelectOwnerBusiness(shop.BusinessId, shop.LocationId);
             ownerBusinesses.Items.Clear();
-            var panel=Page(SetupPage.Dashboard);
+            var panel = Page(SetupPage.Dashboard);
             DashboardView.Render(panel, selected, Card, SetupNavigation.ModuleLabel, Ink, Muted);
-            AcceptButton=null;FitPage();PrepareKeyboard(ownerBack);
+            AcceptButton = null; FitPage(); PrepareKeyboard(ownerBack);
         }
-        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerSelection, ex); OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerSelection, ex); OwnerLoginPage(); status.Text = "Owner access denied or unavailable."; }
         finally { password.Clear(); }
     }
 
     private void CommissionInstallation()
     {
-        if(!ValidateLogin(true)) return;
+        if (!ValidateLogin(true)) return;
         try
         {
-            workspaceState.Commission(username.Text,developerName.Text,password.Text);
-            LoginPage(); status.Text="New test database initialized. Sign in.";
+            workspaceState.Commission(username.Text, developerName.Text, password.Text);
+            LoginPage(); status.Text = "New test database initialized. Sign in.";
         }
-        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.InstallationSetup, ex); status.Text="Initialization failed. Existing data was not replaced."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.InstallationSetup, ex); status.Text = "Initialization failed. Existing data was not replaced."; }
         finally { password.Clear(); }
     }
 
     private void SignInDeveloper()
     {
-        if(!ValidateLogin(false)) return;
+        if (!ValidateLogin(false)) return;
         try
         {
             if (!workspaceState.SignInDeveloper(username.Text, password.Text))
-            { status.Text="Login denied. Check credentials or temporary lockout."; return; }
+            { status.Text = "Login denied. Check credentials or temporary lockout."; return; }
             BusinessPage();
         }
-        catch(Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.DeveloperLogin, ex); ReportTestError(ex); LoginPage(); status.Text="Login unavailable. Check database and input."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.DeveloperLogin, ex); ReportTestError(ex); LoginPage(); status.Text = "Login unavailable. Check database and input."; }
         finally { password.Clear(); }
     }
 
     private void BusinessPage()
     {
-        var panel=Page(SetupPage.BusinessSetup);AcceptButton=save;
-        business.Clear();type.Clear();owner.Clear();ownerName.Clear();ownerPassword.Clear();
-        password.Clear();licenceKey.Clear();
-        var row=Row();var details=Card("01   Business details","Choose a profile for the shop.");
-        Field(details,"Business name",business);Field(details,"Business type",type);Field(details,"Business profile",profile);
-        if(profile.SelectedItem is not ShopProfile) profile.SelectedIndex=0;
-        modules.Text=DeveloperSetup.ProfileDescription((ShopProfile)profile.SelectedItem!);
-        details.Controls.Add(new Label { Text="Enabled by this profile",AutoSize=true,Font=new Font("Segoe UI",9,FontStyle.Bold),ForeColor=Ink });
-        details.Controls.Add(modules);row.Controls.Add(details);
-        var account=Card("02   Owner account","Create an account or authorize an existing owner.");
-        existingOwner.Checked=false;account.Controls.Add(existingOwner);
-        Field(account,"Owner username",owner);Field(account,"Owner display name",ownerName);
-        Field(account,"Owner password (12+ characters)",ownerPassword);
-        row.Controls.Add(account);panel.Controls.Add(row);
-        var confirmation=Card("03   Confirm and save","Enter the developer password to save or open another protected page.",672);
-        Field(confirmation,"Developer password",password,294);
-        panel.Controls.Add(confirmation);Actions(save);PrepareKeyboard(business);
+        var panel = Page(SetupPage.BusinessSetup); AcceptButton = save;
+        business.Clear(); type.Clear(); owner.Clear(); ownerName.Clear(); ownerPassword.Clear();
+        password.Clear(); licenceKey.Clear();
+        var row = Row(); var details = Card("01   Business details", "Choose a profile for the shop.");
+        Field(details, "Business name", business); Field(details, "Business type", type); Field(details, "Business profile", profile);
+        if (profile.SelectedItem is not ShopProfile) profile.SelectedIndex = 0;
+        modules.Text = DeveloperSetup.ProfileDescription((ShopProfile)profile.SelectedItem!);
+        details.Controls.Add(new Label { Text = "Enabled by this profile", AutoSize = true, Font = new Font("Segoe UI", 9, FontStyle.Bold), ForeColor = Ink });
+        details.Controls.Add(modules); row.Controls.Add(details);
+        var account = Card("02   Owner account", "Create an account or authorize an existing owner.");
+        existingOwner.Checked = false; account.Controls.Add(existingOwner);
+        Field(account, "Owner username", owner); Field(account, "Owner display name", ownerName);
+        Field(account, "Owner password (12+ characters)", ownerPassword);
+        row.Controls.Add(account); panel.Controls.Add(row);
+        var confirmation = Card("03   Confirm and save", "Enter the developer password to save or open another protected page.", 672);
+        Field(confirmation, "Developer password", password, 294);
+        panel.Controls.Add(confirmation); Actions(save); PrepareKeyboard(business);
     }
 
     private void CreateStagedBusiness()
     {
-        if(!signedIn || !ValidateBusiness()) return;
+        if (!signedIn || !ValidateBusiness()) return;
         try
         {
-            long id=workspaceState.StageBusiness(password.Text,business.Text,type.Text,
-                (ShopProfile)profile.SelectedItem!,owner.Text,ownerName.Text,ownerPassword.Text,existingOwner.Checked);
-            status.Text=$"Business {id} saved — setup incomplete; billing disabled.";
+            long id = workspaceState.StageBusiness(password.Text, business.Text, type.Text,
+                (ShopProfile)profile.SelectedItem!, owner.Text, ownerName.Text, ownerPassword.Text, existingOwner.Checked);
+            status.Text = $"Business {id} saved — setup incomplete; billing disabled.";
         }
-        catch(UnauthorizedAccessException ex) { LocalDiagnostics.Record(DiagnosticOperation.BusinessSetup, ex); LoginPage(); status.Text="Developer authentication failed."; }
-        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.BusinessSetup, ex); status.Text="Setup failed. No partial business was saved."; }
+        catch (UnauthorizedAccessException ex) { LocalDiagnostics.Record(DiagnosticOperation.BusinessSetup, ex); LoginPage(); status.Text = "Developer authentication failed."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.BusinessSetup, ex); status.Text = "Setup failed. No partial business was saved."; }
         finally { password.Clear(); ownerPassword.Clear(); }
     }
 
     private void ShowBusinessModules()
     {
-        if(!signedIn) return;
-        if(!RequirePasswordInput()) return;
+        if (!signedIn) return;
+        if (!RequirePasswordInput()) return;
         try
         {
-            var rows=workspaceState.ListStagedBusinesses(password.Text);
-            var panel=Page(SetupPage.BusinessModules);AcceptButton=saveModules;
-            var row=Row();var left=Card("01   Select business","Only unused staged businesses are editable.");
-            Field(left,"Business",shops);SetShops(rows);
-            left.Controls.Add(new Label {Text="Products, Units and POS are always enabled.",AutoSize=true,MaximumSize=new Size(294,0),ForeColor=Muted});
-            Field(left,"Optional modules",switches);LoadModules();row.Controls.Add(left);
-            var right=Card("02   Confirm changes","Both developer and business owner approval are required.");
-            Field(right,"Owner username",owner);Field(right,"Owner password",ownerPassword);
-            Field(right,"Developer password",password);
-            row.Controls.Add(right);panel.Controls.Add(row);Actions(saveModules);PrepareKeyboard(shops);
+            var rows = workspaceState.ListStagedBusinesses(password.Text);
+            var panel = Page(SetupPage.BusinessModules); AcceptButton = saveModules;
+            var row = Row(); var left = Card("01   Select business", "Only unused staged businesses are editable.");
+            Field(left, "Business", shops); SetShops(rows);
+            left.Controls.Add(new Label { Text = "Products, Units and POS are always enabled.", AutoSize = true, MaximumSize = new Size(294, 0), ForeColor = Muted });
+            Field(left, "Optional modules", switches); LoadModules(); row.Controls.Add(left);
+            var right = Card("02   Confirm changes", "Both developer and business owner approval are required.");
+            Field(right, "Owner username", owner); Field(right, "Owner password", ownerPassword);
+            Field(right, "Developer password", password);
+            row.Controls.Add(right); panel.Controls.Add(row); Actions(saveModules); PrepareKeyboard(shops);
         }
-        catch(Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.BusinessList, ex); ReportTestError(ex); status.Text="Business list unavailable. Confirm developer password."; }
-        finally { password.Clear();ownerPassword.Clear(); }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.BusinessList, ex); ReportTestError(ex); status.Text = "Business list unavailable. Confirm developer password."; }
+        finally { password.Clear(); ownerPassword.Clear(); }
     }
 
-    private void SetShops(List<StagedShop> rows,long? selectedId=null)
+    private void SetShops(List<StagedShop> rows, long? selectedId = null)
     {
-        shops.Items.Clear();shops.Items.AddRange(rows.Cast<object>().ToArray());
-        if(rows.Count>0) shops.SelectedIndex=selectedId.HasValue ? rows.FindIndex(x=>x.Id==selectedId.Value) : 0;
+        shops.Items.Clear(); shops.Items.AddRange(rows.Cast<object>().ToArray());
+        if (rows.Count > 0) shops.SelectedIndex = selectedId.HasValue ? rows.FindIndex(x => x.Id == selectedId.Value) : 0;
     }
 
     private void LoadModules()
     {
         switches.Items.Clear();
-        if(shops.SelectedItem is not StagedShop shop) return;
-        foreach(ShopModules flag in Enum.GetValues<ShopModules>())
-            if(flag!=ShopModules.None) switches.Items.Add(flag,shop.Modules.HasFlag(flag));
+        if (shops.SelectedItem is not StagedShop shop) return;
+        foreach (ShopModules flag in Enum.GetValues<ShopModules>())
+            if (flag != ShopModules.None) switches.Items.Add(flag, shop.Modules.HasFlag(flag));
     }
 
     private void SaveBusinessModules()
     {
-        if(!signedIn) return;
+        if (!signedIn) return;
         ClearFieldError();
-        if(shops.SelectedItem is not StagedShop shop) { Invalid(shops,"Select a staged business.");return; }
-        if(string.IsNullOrWhiteSpace(owner.Text)) { Invalid(owner,"Enter the owner username.");return; }
-        if(ownerPassword.Text.Length==0) { Invalid(ownerPassword,"Enter the owner password.");return; }
-        if(password.Text.Length==0) { Invalid(password,"Enter the developer password.");return; }
+        if (shops.SelectedItem is not StagedShop shop) { Invalid(shops, "Select a staged business."); return; }
+        if (string.IsNullOrWhiteSpace(owner.Text)) { Invalid(owner, "Enter the owner username."); return; }
+        if (ownerPassword.Text.Length == 0) { Invalid(ownerPassword, "Enter the owner password."); return; }
+        if (password.Text.Length == 0) { Invalid(password, "Enter the developer password."); return; }
         try
         {
-            ShopModules flags=ShopModules.None;
-            foreach(ShopModules flag in switches.CheckedItems) flags|=flag;
+            ShopModules flags = ShopModules.None;
+            foreach (ShopModules flag in switches.CheckedItems) flags |= flag;
             SetShops(workspaceState.SaveModulesAndRefresh(password.Text, shop, flags, owner.Text, ownerPassword.Text), shop.Id);
-            LoadModules();status.Text="Modules saved.";
+            LoadModules(); status.Text = "Modules saved.";
         }
-        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.ModuleSave, ex); status.Text="Module save denied. Check credentials, dependencies or refresh the business list."; }
-        finally { password.Clear();ownerPassword.Clear(); }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.ModuleSave, ex); status.Text = "Module save denied. Check credentials, dependencies or refresh the business list."; }
+        finally { password.Clear(); ownerPassword.Clear(); }
     }
 
     private void ShowLicencePage()
     {
         if (!signedIn) return;
         if (!RequirePasswordInput() || !ConfirmLicenceAccess()) return;
-        var panel=Page(SetupPage.Licence);AcceptButton=activateLicence;
-        ownerPassword.Clear();licenceKey.Clear();
-        var deviceCard=Card("01   Device & validity","The licence is bound to this Windows device. No online activation.",640);
-        Field(deviceCard,"Computer ID (read only)",computerId,600);
-        deviceCard.Controls.Add(licenceStatus);panel.Controls.Add(deviceCard);
-        var activationCard=Card("02   Activate or renew","Paste the signed licence from the authorised issuer. Expiry cannot be edited.",640);
-        Field(activationCard,"Signed licence key",licenceKey,580);licenceKey.Height=78;
-        Field(activationCard,"Developer password",password,294);
-        panel.Controls.Add(activationCard);Actions(activateLicence,refreshLicence);
-        ShowLicence(licence.Check());FitPage();PrepareKeyboard(licenceKey);
+        var panel = Page(SetupPage.Licence); AcceptButton = activateLicence;
+        ownerPassword.Clear(); licenceKey.Clear();
+        var deviceCard = Card("01   Device & validity", "The licence is bound to this Windows device. No online activation.", 640);
+        Field(deviceCard, "Computer ID (read only)", computerId, 600);
+        deviceCard.Controls.Add(licenceStatus); panel.Controls.Add(deviceCard);
+        var activationCard = Card("02   Activate or renew", "Paste the signed licence from the authorised issuer. Expiry cannot be edited.", 640);
+        Field(activationCard, "Signed licence key", licenceKey, 580); licenceKey.Height = 78;
+        Field(activationCard, "Developer password", password, 294);
+        panel.Controls.Add(activationCard); Actions(activateLicence, refreshLicence);
+        ShowLicence(licence.Check()); FitPage(); PrepareKeyboard(licenceKey);
     }
 
     private bool RequirePasswordInput()
     {
-        if(password.Text.Length>0) return true;
-        return Invalid(password,"Enter the developer password on this page to continue.");
+        if (password.Text.Length > 0) return true;
+        return Invalid(password, "Enter the developer password on this page to continue.");
     }
 
     private bool ConfirmLicenceAccess()
@@ -519,9 +570,9 @@ internal sealed partial class SetupForm : Form
         try
         {
             if (workspaceState.ConfirmDeveloper(password.Text)) return true;
-            status.Text="Developer authentication failed.";
+            status.Text = "Developer authentication failed.";
         }
-        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.LicenceVerification, ex); status.Text="Developer authentication unavailable."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.LicenceVerification, ex); status.Text = "Developer authentication unavailable."; }
         finally { password.Clear(); }
         return false;
     }
@@ -531,14 +582,14 @@ internal sealed partial class SetupForm : Form
     private void LicenceAction(bool activate)
     {
         ClearFieldError();
-        if(password.Text.Length==0) { Invalid(password,"Enter the developer password.");return; }
-        if(activate && string.IsNullOrWhiteSpace(licenceKey.Text)) { Invalid(licenceKey,"Paste the signed licence key.");return; }
+        if (password.Text.Length == 0) { Invalid(password, "Enter the developer password."); return; }
+        if (activate && string.IsNullOrWhiteSpace(licenceKey.Text)) { Invalid(licenceKey, "Paste the signed licence key."); return; }
         if (!ConfirmLicenceAccess()) { licenceKey.Clear(); return; }
         try
         {
-            var result=activate ? licence.Activate(licenceKey.Text.Trim()) : licence.Check();
+            var result = activate ? licence.Activate(licenceKey.Text.Trim()) : licence.Check();
             ShowLicence(result);
-            status.Text=result.IsValid ? "Licence verified. Business setup is still required." : "Licence not valid; billing remains disabled.";
+            status.Text = result.IsValid ? "Licence verified. Business setup is still required." : "Licence not valid; billing remains disabled.";
         }
         finally { licenceKey.Clear(); }
     }

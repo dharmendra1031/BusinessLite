@@ -17,7 +17,7 @@ internal static class Program
 #else
         const bool test = false;
 #endif
-        if (!test && !args.SequenceEqual(new[] {"--development"})) return 2;
+        if (!test && !args.SequenceEqual(new[] { "--development" })) return 2;
         string folder = test
             ? Path.Combine(Path.GetTempPath(), "BusinessLite-Wpf-" + Guid.NewGuid())
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BusinessLite-Development", "Wpf");
@@ -26,7 +26,7 @@ internal static class Program
         LocalDiagnostics.Record(DiagnosticOperation.ApplicationStart);
         try
         {
-            var app=new Application { ShutdownMode=ShutdownMode.OnMainWindowClose };
+            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             using var workspace = new DevelopmentWorkspace(Path.Combine(folder, "Development.db"));
             var licence = new OfflineLicense(Path.Combine(folder, "licence.state"));
             var window = new SetupWindow(workspace, licence, test);

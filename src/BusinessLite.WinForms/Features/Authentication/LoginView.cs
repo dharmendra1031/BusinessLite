@@ -10,8 +10,8 @@ internal sealed class LoginView
     internal TextBox DeveloperName { get; } = new() { Width = 420, MaxLength = 200 };
     internal Button Commission { get; } = new() { Text = "Initialize NEW test database", AutoSize = true };
     internal Button Login { get; } = new() { Text = "Developer login", AutoSize = true };
-    internal Button OwnerEntry { get; } = new() { Text="Owner sign in" };
-    internal Button OwnerLogin { get; } = new() { Text="Sign in as owner" };
+    internal Button OwnerEntry { get; } = new() { Text = "Owner sign in" };
+    internal Button OwnerLogin { get; } = new() { Text = "Sign in as owner" };
 
     internal bool Validate(bool fresh, Func<Control, string, bool> invalid)
     {

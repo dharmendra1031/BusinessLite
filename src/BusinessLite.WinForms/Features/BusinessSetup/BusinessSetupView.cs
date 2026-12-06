@@ -11,14 +11,14 @@ internal sealed class BusinessSetupView
     internal TextBox OwnerName { get; } = new() { Width = 420, MaxLength = 200 };
     internal TextBox OwnerPassword { get; } = new() { Width = 420, UseSystemPasswordChar = true, MaxLength = 256 };
     internal ComboBox Profile { get; } = new() { Width = 420, DropDownStyle = ComboBoxStyle.DropDownList };
-    internal Label Modules { get; } = new() { AutoSize = true, MaximumSize = new Size(620,0) };
+    internal Label Modules { get; } = new() { AutoSize = true, MaximumSize = new Size(620, 0) };
     internal Button Save { get; } = new() { Text = "Save staged business", AutoSize = true };
-    internal CheckBox ExistingOwner { get; } = new() { Text="Use existing owner", AutoSize=true };
-    internal Button ListShops { get; } = new() { Text="Existing businesses / modules", AutoSize=true };
-    internal ComboBox Shops { get; } = new() { Width=420, DropDownStyle=ComboBoxStyle.DropDownList };
-    internal CheckedListBox Switches { get; } = new() { Width=420, Height=220, CheckOnClick=true };
-    internal Button SaveModules { get; } = new() { Text="Save modules", AutoSize=true };
-    internal Button NewShop { get; } = new() { Text="New business", AutoSize=true };
+    internal CheckBox ExistingOwner { get; } = new() { Text = "Use existing owner", AutoSize = true };
+    internal Button ListShops { get; } = new() { Text = "Existing businesses / modules", AutoSize = true };
+    internal ComboBox Shops { get; } = new() { Width = 420, DropDownStyle = ComboBoxStyle.DropDownList };
+    internal CheckedListBox Switches { get; } = new() { Width = 420, Height = 220, CheckOnClick = true };
+    internal Button SaveModules { get; } = new() { Text = "Save modules", AutoSize = true };
+    internal Button NewShop { get; } = new() { Text = "New business", AutoSize = true };
 
     internal bool Validate(TextBox developerPassword, Func<Control, string, bool> invalid)
     {

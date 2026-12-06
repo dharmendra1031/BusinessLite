@@ -8,41 +8,50 @@ namespace BusinessLite.Wpf;
 
 internal sealed partial class SetupWindow
 {
-    private readonly Grid feedbackRoot=new();
-    private readonly Border busyCard=new(){Visibility=Visibility.Collapsed,Background=Brushes.White,
-        BorderBrush=Line,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),
-        Padding=new Thickness(22),MaxWidth=390,Margin=new Thickness(12),
-        HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
-    private readonly TextBlock busyTitle=new(){FontSize=20,FontWeight=FontWeights.SemiBold,Foreground=Ink,TextWrapping=TextWrapping.Wrap};
-    private readonly TextBlock busyDetail=new(){Foreground=Muted,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,16)};
-    private readonly ProgressBar busyProgress=new(){Height=7,Foreground=Teal};
+    private readonly Grid feedbackRoot = new();
+    private readonly Border busyCard = new()
+    {
+        Visibility = Visibility.Collapsed,
+        Background = Brushes.White,
+        BorderBrush = Line,
+        BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(8),
+        Padding = new Thickness(22),
+        MaxWidth = 390,
+        Margin = new Thickness(12),
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center
+    };
+    private readonly TextBlock busyTitle = new() { FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = Ink, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock busyDetail = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 16) };
+    private readonly ProgressBar busyProgress = new() { Height = 7, Foreground = Teal };
     private bool actionBusy;
 
     private void InstallBusyCard()
     {
-        var panel=new StackPanel {MinWidth=260};
-        panel.Children.Add(busyTitle);panel.Children.Add(busyDetail);panel.Children.Add(busyProgress);
-        busyCard.Child=panel;feedbackRoot.Children.Add(shell);feedbackRoot.Children.Add(busyCard);Content=feedbackRoot;
-        System.Windows.Automation.AutomationProperties.SetName(busyCard,"Operation progress");
+        var panel = new StackPanel { MinWidth = 260 };
+        panel.Children.Add(busyTitle); panel.Children.Add(busyDetail); panel.Children.Add(busyProgress);
+        busyCard.Child = panel; feedbackRoot.Children.Add(shell); feedbackRoot.Children.Add(busyCard); Content = feedbackRoot;
+        System.Windows.Automation.AutomationProperties.SetName(busyCard, "Operation progress");
     }
 
     private void ShowBusyCard(bool processing)
     {
-        busyTitle.Text=processing?"Saving product…":"Loading products…";
-        busyDetail.Text=processing?"Please wait while your changes are saved.":"Retrieving products from your local catalogue.";
-        busyProgress.IsIndeterminate=!uiTest && SystemParameters.MenuAnimation;
-        busyCard.Visibility=Visibility.Visible;
+        busyTitle.Text = processing ? "Saving product…" : "Loading products…";
+        busyDetail.Text = processing ? "Please wait while your changes are saved." : "Retrieving products from your local catalogue.";
+        busyProgress.IsIndeterminate = !uiTest && SystemParameters.MenuAnimation;
+        busyCard.Visibility = Visibility.Visible;
     }
-    private string lastOutcome="";
+    private string lastOutcome = "";
     private object? normalActionContent;
 
-    private void BeginAction(Button button,string label,bool processing)
+    private void BeginAction(Button button, string label, bool processing)
     {
-        if(actionBusy) throw new InvalidOperationException("An action is already running.");
-        actionBusy=true;normalActionContent=button.Content;
-        button.Content=label;button.Background=processing?new SolidColorBrush(Color.FromRgb(37,99,235)):Muted;
-        status.Text=processing?"Processing — please wait.":"Loading products…";
-        Cursor=System.Windows.Input.Cursors.Wait;shell.IsEnabled=false;ShowBusyCard(processing);
+        if (actionBusy) throw new InvalidOperationException("An action is already running.");
+        actionBusy = true; normalActionContent = button.Content;
+        button.Content = label; button.Background = processing ? new SolidColorBrush(Color.FromRgb(37, 99, 235)) : Muted;
+        status.Text = processing ? "Processing — please wait." : "Loading products…";
+        Cursor = System.Windows.Input.Cursors.Wait; shell.IsEnabled = false; ShowBusyCard(processing);
 #if BUSINESSLITE_UI_SMOKE
         if(uiTest)
         {
@@ -87,37 +96,57 @@ internal sealed partial class SetupWindow
 
     private void EndAction(Button button)
     {
-        busyProgress.IsIndeterminate=false;busyCard.Visibility=Visibility.Collapsed;
-        shell.IsEnabled=true;Cursor=null;
-        button.Content=normalActionContent;button.Background=Teal.Clone();actionBusy=false;
+        busyProgress.IsIndeterminate = false; busyCard.Visibility = Visibility.Collapsed;
+        shell.IsEnabled = true; Cursor = null;
+        button.Content = normalActionContent; button.Background = Teal.Clone(); actionBusy = false;
     }
-    private void SetOutcomeButton(Button button,bool success)
+    private void SetOutcomeButton(Button button, bool success)
     {
-        button.Content=success?"✓ Saved":"Retry";
-        button.Background=new SolidColorBrush(success?Color.FromRgb(21,128,61):Color.FromRgb(185,28,28));
+        button.Content = success ? "✓ Saved" : "Retry";
+        button.Background = new SolidColorBrush(success ? Color.FromRgb(21, 128, 61) : Color.FromRgb(185, 28, 28));
     }
     private void ResetOutcomeButton(Button button)
-    {button.Content=normalActionContent;button.Background=Teal.Clone();}
+    { button.Content = normalActionContent; button.Background = Teal.Clone(); }
 
-    private void ShowOutcome(bool success,string title,string message)
+    private void ShowOutcome(bool success, string title, string message)
     {
-        lastOutcome=success?"success":"failure";
-        var accent=new SolidColorBrush(success?Color.FromRgb(21,128,61):Color.FromRgb(185,28,28));
-        var dialog=new Window {Title=title,Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,
-            Width=420,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,
-            ShowInTaskbar=false,Background=Brushes.White,FontFamily=FontFamily,FontSize=14};
+        lastOutcome = success ? "success" : "failure";
+        var accent = new SolidColorBrush(success ? Color.FromRgb(21, 128, 61) : Color.FromRgb(185, 28, 28));
+        var dialog = new Window
+        {
+            Title = title,
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Width = 420,
+            SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize,
+            ShowInTaskbar = false,
+            Background = Brushes.White,
+            FontFamily = FontFamily,
+            FontSize = 14
+        };
         // Capture the opaque, margin-free client root, not an offset child.
-        var panel=new StackPanel();
-        var root=new Border {Background=Brushes.White,Padding=new Thickness(24),Child=panel};
-        panel.Children.Add(Copy(success?"✓":"!",32,accent,true));
-        var heading=Copy(title,22,Ink,true);heading.Margin=new Thickness(0,5,0,8);panel.Children.Add(heading);
-        var bodyText=Copy(message,14,Muted);bodyText.Margin=new Thickness(0,0,0,18);panel.Children.Add(bodyText);
-        var ok=new Button {Content="OK",IsDefault=true,IsCancel=true,Background=accent,Foreground=Brushes.White,
-            BorderThickness=new Thickness(0),MinHeight=38,Width=110,HorizontalAlignment=HorizontalAlignment.Right};
-        ok.Click+=(_,_)=>dialog.Close();panel.Children.Add(ok);dialog.Content=root;
-        if(!uiTest && SystemParameters.MenuAnimation)
-            panel.BeginAnimation(OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(0.8,1,TimeSpan.FromMilliseconds(180))
-                {FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop});
+        var panel = new StackPanel();
+        var root = new Border { Background = Brushes.White, Padding = new Thickness(24), Child = panel };
+        panel.Children.Add(Copy(success ? "✓" : "!", 32, accent, true));
+        var heading = Copy(title, 22, Ink, true); heading.Margin = new Thickness(0, 5, 0, 8); panel.Children.Add(heading);
+        var bodyText = Copy(message, 14, Muted); bodyText.Margin = new Thickness(0, 0, 0, 18); panel.Children.Add(bodyText);
+        var ok = new Button
+        {
+            Content = "OK",
+            IsDefault = true,
+            IsCancel = true,
+            Background = accent,
+            Foreground = Brushes.White,
+            BorderThickness = new Thickness(0),
+            MinHeight = 38,
+            Width = 110,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        ok.Click += (_, _) => dialog.Close(); panel.Children.Add(ok); dialog.Content = root;
+        if (!uiTest && SystemParameters.MenuAnimation)
+            panel.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.8, 1, TimeSpan.FromMilliseconds(180))
+            { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
 #if BUSINESSLITE_UI_SMOKE
         Exception? captureError=null;
         if(uiTest) dialog.Loaded+=(_,_)=>dialog.Dispatcher.BeginInvoke(new Action(()=>{
