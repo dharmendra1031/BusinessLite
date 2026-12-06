@@ -4,7 +4,11 @@ using Microsoft.Data.Sqlite;
 namespace BusinessLite.Core.Products;
 
 public sealed record StagedBarcodeMatch(long ProductId, string ProductName, string Barcode,
-    StagedProductUnit Unit, long ProductRevision);
+    StagedProductUnit Unit, long ProductRevision, long? BaseSellingPricePaise = null, int BaseTicksPerUnit = 1)
+{
+    public long? QuoteGross(long quantityTicks) => UnitSellingPrice.CalculateGross(
+        Unit, quantityTicks, BaseTicksPerUnit, BaseSellingPricePaise);
+}
 
 internal static partial class ProductRepository
 {
@@ -49,10 +53,13 @@ internal static partial class ProductRepository
         cmd.Transaction = tx;
         cmd.CommandText = """
             SELECT bp.Id,bp.DisplayName,pc.CodeKey,u.Code,pu.Numerator,pu.Denominator,
-                pu.IsBase,u.TicksPerUnit,pu.Id,bp.Revision
+                pu.IsBase,u.TicksPerUnit,pu.Id,bp.Revision,
+                CASE WHEN pu.IsBase=0 THEN pu.SellingPricePaise ELSE NULL END,
+                bp.SellingPricePaise,bu.TicksPerUnit
             FROM ProductCodes pc
             JOIN BusinessProducts bp ON bp.BusinessId=pc.BusinessId AND bp.Id=pc.BusinessProductId
             JOIN Products p ON p.Id=bp.ProductId
+            JOIN Units bu ON bu.Id=p.BaseUnitId AND bu.Active=1
             JOIN ProductUnits pu ON pu.BusinessId=pc.BusinessId AND pu.BusinessProductId=pc.BusinessProductId
                 AND (pu.Id=pc.ProductUnitId OR (pc.ProductUnitId IS NULL AND pu.IsBase=1))
             JOIN Units u ON u.Id=pu.UnitId
@@ -65,6 +72,8 @@ internal static partial class ProductRepository
         if (!row.Read()) return null;
         return new StagedBarcodeMatch(row.GetInt64(0), row.GetString(1), row.GetString(2),
             new StagedProductUnit(row.GetString(3), row.GetInt64(4), row.GetInt64(5),
-                row.GetInt64(6) == 1, row.GetInt32(7), row.GetInt64(8)), row.GetInt64(9));
+                row.GetInt64(6) == 1, row.GetInt32(7), row.GetInt64(8),
+                row.IsDBNull(10) ? null : row.GetInt64(10)), row.GetInt64(9),
+            row.IsDBNull(11) ? null : row.GetInt64(11), row.GetInt32(12));
     }
 }

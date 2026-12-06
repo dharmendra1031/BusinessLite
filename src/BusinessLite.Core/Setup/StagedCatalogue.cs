@@ -147,6 +147,18 @@ public sealed partial class OwnerPreviewSession
             (db, tx, scope) => ProductRepository.ResolveBarcode(db, tx, scope, code));
     }
 
+    public long UpdateStagedUnitPrice(long businessId, long locationId, long expectedSettingsRevision,
+        long listingId, long expectedProductRevision, long productUnitId, long? sellingPricePaise)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(listingId);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(productUnitId);
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedProductRevision);
+        ValidatePrice(sellingPricePaise);
+        return ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, true,
+            (db, tx, scope) => ProductRepository.UpdateUnitPrice(db, tx, scope, listingId,
+                expectedProductRevision, productUnitId, sellingPricePaise));
+    }
+
     public long UpdateStagedPrice(long businessId, long locationId, long expectedSettingsRevision,
         long listingId, long expectedProductRevision, long? sellingPricePaise)
     {

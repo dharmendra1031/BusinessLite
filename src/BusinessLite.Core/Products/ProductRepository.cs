@@ -168,7 +168,8 @@ internal static partial class ProductRepository
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            SELECT u.Code,pu.Numerator,pu.Denominator,pu.IsBase,u.TicksPerUnit,pu.Id
+            SELECT u.Code,pu.Numerator,pu.Denominator,pu.IsBase,u.TicksPerUnit,pu.Id,
+                CASE WHEN pu.IsBase=0 THEN pu.SellingPricePaise ELSE NULL END
             FROM ProductUnits pu
             JOIN Units u ON u.Id=pu.UnitId
             JOIN BusinessProducts bp ON bp.BusinessId=pu.BusinessId AND bp.Id=pu.BusinessProductId
@@ -184,7 +185,8 @@ internal static partial class ProductRepository
         while (reader.Read())
         {
             units.Add(new StagedProductUnit(reader.GetString(0), reader.GetInt64(1),
-                reader.GetInt64(2), reader.GetInt64(3) == 1, reader.GetInt32(4), reader.GetInt64(5)));
+                reader.GetInt64(2), reader.GetInt64(3) == 1, reader.GetInt32(4), reader.GetInt64(5),
+                reader.IsDBNull(6) ? null : reader.GetInt64(6)));
         }
 
         if (units.Count == 0 || !units[0].IsBase)

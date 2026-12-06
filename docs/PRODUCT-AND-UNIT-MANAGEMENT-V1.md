@@ -78,3 +78,7 @@ Product register exposes Manage units for a selected staged product. A modal sho
 ## Unit-specific barcode foundation — 2026-12-06
 
 AddStagedUnitBarcode attaches an additional normalized code to a selected active product-unit ID under the existing owner scope, optimistic listing revision, atomic write and audit. ResolveStagedBarcode returns the precise active packaging identity, factor, ticks and product revision for exact scan resolution. Same-business code uniqueness and equivalent GTIN/SKU guards apply. Legacy unbound codes resolve to the base unit. Barcode reassignment/removal, WPF editing, pricing and operational POS authorization remain pending. No schema change.
+
+## Unit-specific selling price — 2026-12-06
+
+Existing ProductUnits.SellingPricePaise stores nullable alternate overrides. Base price remains authoritative in BusinessProducts. Null override inherits the base price; missing base and override remain unpriced. UnitSellingPrice computes exact stock quantity and rounds gross once per line, avoiding rounded per-pack multiplication. Exact barcode resolution includes price inputs and exposes QuoteGross. Edits use the staged owner transaction, product revision and audit. No new columns/tables. Last purchase rates must come from posted purchase document lines; purchase posting, UI editing, and operational POS are not implemented by this change.

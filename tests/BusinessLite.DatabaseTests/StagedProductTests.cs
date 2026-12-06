@@ -65,6 +65,7 @@ internal static class StagedProductTests
         DynamicUnitTests(folder);
         BarcodeTests(folder);
         UnitBarcodeTests(folder);
+        UnitPriceTests(folder);
         ProductApplicationTests(folder);
         void Execute(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
         long Scalar(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
@@ -279,6 +280,62 @@ internal static class StagedProductTests
         session.Dispose();
         Check(ProductApplicationService.Search(session, scope, "").Error == ProductOperationError.AccessDenied,
             "Shared search rejects closed session");
+    }
+
+    private static void UnitPriceTests(string folder)
+    {
+        string path = Path.Combine(folder, "unit-price.db");
+        const string dev = "Synthetic-Developer-123", pw = "Synthetic-Owner-456";
+        DeveloperSetup.Commission(path, "developer", "Developer", dev);
+        long a = DeveloperSetup.StageBusiness(path, "developer", dev, "A", "Retail",
+            ShopProfile.BillingOnly, "owner", "Owner", pw);
+        long b = DeveloperSetup.StageBusiness(path, "developer", dev, "B", "Retail",
+            ShopProfile.FullRetail, "owner", "", pw, true);
+        using var session = OwnerAccess.SignIn(path, "owner", pw);
+        var x = session.ListBusinesses().Single(s => s.BusinessId == a);
+        var y = session.ListBusinesses().Single(s => s.BusinessId == b);
+        long rice = session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision,
+            new("Rice", "KG", 5000, Barcode: "RICE-KG",
+                AlternateUnits: [new("BAG", 25), new("BAG", 50), new("G", 1, 1000)]));
+        var units = session.ReadStagedProductUnits(a, x.LocationId, rice);
+        var bag = units.Single(u => u.UnitCode == "BAG" && u.Numerator == 25);
+        var grams = units.Single(u => u.UnitCode == "G");
+        var baseUnit = units.Single(u => u.IsBase);
+        Check(UnitSellingPrice.CalculateGross(bag, 2, 1000, 5000) == 250000,
+            "Automatic price derives from exact base quantity");
+        Check(UnitSellingPrice.CalculateGross(grams, 10, 1000, 5050) == 51,
+            "Derived fractional pricing rounds once per line");
+        Check(UnitSellingPrice.CalculateGross(bag, 1, 1000, null) is null, "Unpriced unit remains unpriced");
+        Check(session.UpdateStagedUnitPrice(a, x.LocationId, x.SettingsRevision, rice, 0,
+            bag.Id, 120000) == 1, "Pack override saved");
+        Check(session.AddStagedUnitBarcode(a, x.LocationId, x.SettingsRevision, rice, 1,
+            bag.Id, "RICE-BAG25") == 2, "Pack barcode saved");
+        var scan = session.ResolveStagedBarcode(a, x.LocationId, "RICE-BAG25")!;
+        Check(scan.Unit.SellingPriceOverridePaise == 120000 && scan.QuoteGross(2) == 240000,
+            "Barcode quote uses pack override");
+        Check(session.UpdateStagedUnitPrice(a, x.LocationId, x.SettingsRevision, rice, 2,
+            baseUnit.Id, 6000) == 3, "Base edit uses authoritative listing price");
+        Check(session.ResolveStagedBarcode(a, x.LocationId, "RICE-KG")!.QuoteGross(1000) == 6000 &&
+            session.ResolveStagedBarcode(a, x.LocationId, "RICE-BAG25")!.QuoteGross(1) == 120000,
+            "Explicit override unaffected by base price change");
+        Reject<ArgumentOutOfRangeException>(() => session.UpdateStagedUnitPrice(a, x.LocationId,
+            x.SettingsRevision, rice, 3, bag.Id, 0), "Zero price rejected");
+        Reject<InvalidOperationException>(() => session.UpdateStagedUnitPrice(a, x.LocationId,
+            x.SettingsRevision, rice, 2, bag.Id, 130000), "Stale price edit rejected");
+        Reject<InvalidOperationException>(() => session.UpdateStagedUnitPrice(b, y.LocationId,
+            y.SettingsRevision, rice, 3, bag.Id, 130000), "Cross-business price edit rejected");
+        Check(session.UpdateStagedUnitPrice(a, x.LocationId, x.SettingsRevision, rice, 3,
+            bag.Id, null) == 4, "Null restores derived pricing");
+        Check(session.ResolveStagedBarcode(a, x.LocationId, "RICE-BAG25")!.QuoteGross(1) == 150000,
+            "Derived pricing tracks current base price");
+        using var db = LocalDatabase.Open(path);
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM AuditEvents WHERE Action='StageUnitPrice';";
+        Check(Convert.ToInt64(cmd.ExecuteScalar()) == 2, "Unit pricing audit counts successful changes only");
+        cmd.CommandText = "SELECT COUNT(*) FROM ProductUnits WHERE IsBase=1 AND SellingPricePaise IS NOT NULL;";
+        Check(Convert.ToInt64(cmd.ExecuteScalar()) == 0, "No duplicated base price");
+        cmd.CommandText = "SELECT COUNT(*) FROM Documents;";
+        Check(Convert.ToInt64(cmd.ExecuteScalar()) == 0, "Pricing does not post transactions");
     }
 
     private static void UnitBarcodeTests(string folder)

@@ -5,7 +5,7 @@ namespace BusinessLite.Core.Products;
 // Factors always express whole alternate units in whole base units, not ticks.
 public sealed record AlternateUnitDraft(string UnitCode, long Numerator, long Denominator = 1);
 
-public sealed record StagedProductUnit(string UnitCode, long Numerator, long Denominator, bool IsBase, int TicksPerUnit, long Id = 0);
+public sealed record StagedProductUnit(string UnitCode, long Numerator, long Denominator, bool IsBase, int TicksPerUnit, long Id = 0, long? SellingPriceOverridePaise = null);
 
 internal sealed record ValidatedAlternateUnit(StandardUnit Unit, long Numerator, long Denominator);
 
