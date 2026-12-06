@@ -1,0 +1,91 @@
+namespace BusinessLite.Core.Setup;
+
+// In-process development workspace only. Not an operational authorization token.
+// Owns role transitions and disposes preview sessions when the active workspace changes.
+public sealed class DevelopmentWorkspace : IDisposable
+{
+    private bool disposed;
+
+    public DevelopmentWorkspace(string databasePath)
+    {
+        DatabasePath = Path.GetFullPath(databasePath);
+    }
+
+    public string DatabasePath { get; }
+    public bool DeveloperSignedIn { get; private set; }
+    public string DeveloperUsername { get; private set; } = "";
+    public bool OwnerMode { get; private set; }
+    public OwnerPreviewSession? OwnerSession { get; private set; }
+    public OwnerBusinessPreview? SelectedBusiness { get; private set; }
+
+    public void Reset()
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        ClearState();
+    }
+
+    public bool BeginOwnerLogin()
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (DeveloperSignedIn || !File.Exists(DatabasePath)) return false;
+        ClearState();
+        OwnerMode = true;
+        return true;
+    }
+
+    public bool SignInDeveloper(string username, string password)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (OwnerMode || DeveloperSignedIn) return false;
+        if (!DeveloperSetup.VerifyDeveloper(DatabasePath, username, password)) return false;
+        DeveloperUsername = username;
+        DeveloperSignedIn = true;
+        return true;
+    }
+
+    public void SignInOwner(string username, string password)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (!OwnerMode || DeveloperSignedIn || OwnerSession is not null)
+            throw new UnauthorizedAccessException("Owner sign-in is not available.");
+        OwnerSession = OwnerAccess.SignIn(DatabasePath, username, password);
+    }
+
+    public IReadOnlyList<OwnerBusinessPreview> ListOwnerBusinesses()
+    {
+        var rows = RequireOwnerSession().ListBusinesses();
+        SelectedBusiness = null;
+        return rows;
+    }
+
+    public OwnerBusinessPreview SelectOwnerBusiness(long businessId, long locationId)
+    {
+        SelectedBusiness = null;
+        return SelectedBusiness = RequireOwnerSession().SelectBusiness(businessId, locationId);
+    }
+
+    private OwnerPreviewSession RequireOwnerSession()
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (!OwnerMode || DeveloperSignedIn || OwnerSession is null)
+            throw new UnauthorizedAccessException("Owner preview access denied.");
+        return OwnerSession;
+    }
+
+    private void ClearState()
+    {
+        OwnerSession?.Dispose();
+        OwnerSession = null;
+        SelectedBusiness = null;
+        DeveloperUsername = "";
+        DeveloperSignedIn = false;
+        OwnerMode = false;
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        ClearState();
+        disposed = true;
+    }
+}

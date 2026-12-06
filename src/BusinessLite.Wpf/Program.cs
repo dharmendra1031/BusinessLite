@@ -1,3 +1,5 @@
+using BusinessLite.Core.Setup;
+using BusinessLite.Licensing;
 using BusinessLite.Core.Diagnostics;
 
 using System.IO;
@@ -21,7 +23,9 @@ internal static class Program
         try
         {
             var app=new Application { ShutdownMode=ShutdownMode.OnMainWindowClose };
-            var window=new SetupWindow(Path.Combine(folder,"Development.db"),test);
+            using var workspace = new DevelopmentWorkspace(Path.Combine(folder, "Development.db"));
+            var licence = new OfflineLicense(Path.Combine(folder, "licence.state"));
+            var window = new SetupWindow(workspace, licence, test);
             app.Run(window);
             return window.ExitCode;
         }

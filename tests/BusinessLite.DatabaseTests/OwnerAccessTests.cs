@@ -26,6 +26,35 @@ internal static class OwnerAccessTests
         Denied(()=>OwnerAccess.SelectBusiness(path,"owner1",pw,a,second.LocationId),"Mismatched business/location denied");
         Denied(()=>OwnerAccess.ListBusinesses(path,"developer",dev),"Developer cannot enter owner access");
         Denied(()=>OwnerAccess.ListBusinesses(path,"owner1","wrong"),"Wrong owner credentials denied");
+        using (var workspace = new DevelopmentWorkspace(path))
+        {
+            Check(!workspace.DeveloperSignedIn && !workspace.OwnerMode && workspace.OwnerSession is null,
+                "Workspace starts signed out");
+            Check(workspace.SignInDeveloper("developer", dev) && workspace.DeveloperSignedIn,
+                "Workspace verifies developer credentials");
+            Check(!workspace.BeginOwnerLogin(), "Developer cannot silently enter owner mode");
+            Denied(() => workspace.SignInOwner("owner1", pw), "Owner session requires owner entry");
+            workspace.Reset();
+            Check(workspace.BeginOwnerLogin(), "Workspace enters owner sign-in");
+            Check(!workspace.SignInDeveloper("developer", dev), "Owner entry rejects developer transition");
+            workspace.SignInOwner("owner1", pw);
+            Check(workspace.ListOwnerBusinesses().Count == 2, "Workspace lists authorized shops");
+            Check(workspace.SelectOwnerBusiness(a, first.LocationId).BusinessId == a,
+                "Workspace selects authorized shop");
+            Check(workspace.ListOwnerBusinesses().Count == 2 && workspace.SelectedBusiness is null,
+                "Workspace switch clears old selected scope");
+            Check(workspace.SelectOwnerBusiness(b, second.LocationId).BusinessId == b,
+                "Workspace switches to authorized shop");
+            var previousSession = workspace.OwnerSession!;
+            workspace.Reset();
+            Check(previousSession.IsExpired && workspace.OwnerSession is null &&
+                workspace.SelectedBusiness is null && !workspace.OwnerMode && !workspace.DeveloperSignedIn,
+                "Workspace logout invalidates session and scope");
+            workspace.BeginOwnerLogin();
+            workspace.SignInOwner("owner1", pw);
+            Denied(() => workspace.SelectOwnerBusiness(c, third.LocationId), "Workspace denies foreign business");
+            Check(workspace.SelectedBusiness is null, "Denied scope is not retained");
+        }
         using var session=OwnerAccess.SignIn(path,"owner1",pw);
         Check(session.ListBusinesses().Count==2,"Preview session lists both permitted shops");
         Check(session.SelectBusiness(a,first.LocationId).BusinessId==a &&

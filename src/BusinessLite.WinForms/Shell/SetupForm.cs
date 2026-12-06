@@ -11,7 +11,8 @@ internal sealed partial class SetupForm : Form
     private readonly LoginView loginView = new();
     private readonly BusinessSetupView businessSetupView = new();
     private readonly LicenceView licenceView = new();
-    private readonly string path;
+    private readonly DevelopmentWorkspace workspaceState;
+    private string path => workspaceState.DatabasePath;
     private readonly bool test;
     private readonly Panel body = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = ThemePalette.Canvas };
     private readonly TableLayoutPanel contentHost=new() { Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty };
@@ -53,20 +54,20 @@ internal sealed partial class SetupForm : Form
     private readonly Button ownerSelect=new() { Text="Open business preview" };
     private readonly Button ownerBack=new() { Text="Back to sign in" };
     private readonly ComboBox ownerBusinesses=new() { DropDownStyle=ComboBoxStyle.DropDownList };
-    private bool ownerMode;
-    private OwnerPreviewSession? ownerSession;
+    private bool ownerMode => workspaceState.OwnerMode;
+    private OwnerPreviewSession? ownerSession => workspaceState.OwnerSession;
     private readonly Button ownerSwitch=new() { Text="Switch business" };
-    private OwnerBusinessPreview? preview;
+    private OwnerBusinessPreview? preview => workspaceState.SelectedBusiness;
     private bool fitting;
-    private bool signedIn;
-    private string developer = "";
+    private bool signedIn => workspaceState.DeveloperSignedIn;
+    private string developer => workspaceState.DeveloperUsername;
     internal int ExitCode { get; private set; }
 
-    internal SetupForm(string path, bool test)
+    internal SetupForm(DevelopmentWorkspace workspaceState, OfflineLicense licence, bool test)
     {
-        this.path = path;
+        this.workspaceState = workspaceState;
+        this.licence = licence;
         this.test = test;
-        licence = new OfflineLicense(Path.Combine(Path.GetDirectoryName(path)!, "licence.state"));
         Text = "BusinessLite | WinForms | Developer setup (development only)";
         StartPosition=FormStartPosition.CenterScreen;
         ClientSize=new Size(1120,720); MinimumSize=new Size(640,460);
@@ -112,7 +113,7 @@ internal sealed partial class SetupForm : Form
         var sessionTimer=new System.Windows.Forms.Timer { Interval=5000 };
         sessionTimer.Tick+=(_,_)=> { if(!actionBusy && ownerSession?.IsExpired==true) { LoginPage();status.Text="Owner access timed out. Sign in again."; } };
         FormClosing+=(_,e)=> { if(actionBusy) e.Cancel=true; };
-        FormClosed+=(_,_)=> { sessionTimer.Stop();sessionTimer.Dispose();headingTimer.Stop();headingTimer.Dispose();ownerSession?.Dispose(); };
+        FormClosed+=(_,_)=> { sessionTimer.Stop();sessionTimer.Dispose();headingTimer.Stop();headingTimer.Dispose();workspaceState.Dispose(); };
         sessionTimer.Start();
         LoginPage();
         Shown+=(_,_)=> { FitWorkArea();FitPage();username.Focus(); };
@@ -456,7 +457,7 @@ internal sealed partial class SetupForm : Form
 
     private void LoginPage()
     {
-        signedIn=false;developer="";ownerMode=false;ownerSession?.Dispose();ownerSession=null;preview=null;ownerBusinesses.Items.Clear();password.Clear();ownerPassword.Clear();licenceKey.Clear();
+        workspaceState.Reset();ownerBusinesses.Items.Clear();password.Clear();ownerPassword.Clear();licenceKey.Clear();
         bool fresh=!File.Exists(path);
         var panel=Page(fresh ? SetupPage.Commission : SetupPage.DeveloperLogin);
         var card=Card(fresh?"First-time setup":"Developer sign in",
@@ -476,8 +477,8 @@ internal sealed partial class SetupForm : Form
 
     private void OwnerLoginPage()
     {
-        if(signedIn || !File.Exists(path)) return;
-        ownerMode=true;ownerSession?.Dispose();ownerSession=null;preview=null;ownerBusinesses.Items.Clear();
+        if (!workspaceState.BeginOwnerLogin()) return;
+        ownerBusinesses.Items.Clear();
         username.Clear();password.Clear();ownerPassword.Clear();licenceKey.Clear();
         var panel=Page(SetupPage.OwnerLogin);
         var card=Card("Welcome to your shop","Sign in with your business owner account.",440);
@@ -494,7 +495,7 @@ internal sealed partial class SetupForm : Form
         if(password.Text.Length==0) { Invalid(password,"Enter the owner password.");return; }
         try
         {
-            ownerSession=OwnerAccess.SignIn(path,username.Text,password.Text);
+            workspaceState.SignInOwner(username.Text, password.Text);
             ShowOwnerSelection();
         }
         catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerLogin, ex); OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
@@ -506,8 +507,7 @@ internal sealed partial class SetupForm : Form
         if(!ownerMode || signedIn || ownerSession is null) return;
         try
         {
-            var rows=ownerSession.ListBusinesses();
-            preview=null;
+            var rows=workspaceState.ListOwnerBusinesses();
             var panel=Page(SetupPage.OwnerSelection);
             var card=Card("Your businesses","Select an authorized shop and location. No password re-entry required.",440);
             ownerBusinesses.Items.Clear();ownerBusinesses.Items.AddRange(rows.Cast<object>().ToArray());
@@ -527,8 +527,7 @@ internal sealed partial class SetupForm : Form
         if(ownerBusinesses.SelectedItem is not OwnerBusinessPreview shop) { Invalid(ownerBusinesses,"Select a business.");return; }
         try
         {
-            preview=ownerSession.SelectBusiness(shop.BusinessId,shop.LocationId);
-            var selected=preview;
+            var selected=workspaceState.SelectOwnerBusiness(shop.BusinessId, shop.LocationId);
             ownerBusinesses.Items.Clear();
             var panel=Page(SetupPage.Dashboard);
             DashboardView.Render(panel, selected, Card, ModuleLabel, Ink, Muted);
@@ -555,9 +554,9 @@ internal sealed partial class SetupForm : Form
         if(!ValidateLogin(false)) return;
         try
         {
-            if (!DeveloperSetup.VerifyDeveloper(path,username.Text,password.Text))
+            if (!workspaceState.SignInDeveloper(username.Text, password.Text))
             { status.Text="Login denied. Check credentials or temporary lockout."; return; }
-            developer=username.Text; signedIn=true; BusinessPage();
+            BusinessPage();
         }
         catch(Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.DeveloperLogin, ex); ReportTestError(ex); LoginPage(); status.Text="Login unavailable. Check database and input."; }
         finally { password.Clear(); }

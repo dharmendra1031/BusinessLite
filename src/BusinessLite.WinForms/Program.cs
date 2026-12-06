@@ -1,3 +1,5 @@
+using BusinessLite.Core.Setup;
+using BusinessLite.Licensing;
 using BusinessLite.Core.Diagnostics;
 
 namespace BusinessLite.WinForms;
@@ -21,7 +23,9 @@ internal static class Program
         LocalDiagnostics.Record(DiagnosticOperation.ApplicationStart);
         try
         {
-            using var window = new SetupForm(Path.Combine(folder, "Development.db"), test);
+            using var workspace = new DevelopmentWorkspace(Path.Combine(folder, "Development.db"));
+            var licence = new OfflineLicense(Path.Combine(folder, "licence.state"));
+            using var window = new SetupForm(workspace, licence, test);
             Application.Run(window);
             return window.ExitCode;
         }
