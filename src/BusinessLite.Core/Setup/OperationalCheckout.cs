@@ -66,7 +66,7 @@ public sealed partial class OwnerPreviewSession
         }
     }
 
-    private OwnerBusinessPreview OperationalScope(OwnerBusinessPreview expected)
+    private OwnerBusinessPreview OperationalScope(OwnerBusinessPreview expected, ShopModules required = ShopModules.Billing)
     {
         RequireActiveSession();
         if (expected.InstallationId != installationId || expected.OwnerId != ownerId ||
@@ -78,8 +78,8 @@ public sealed partial class OwnerPreviewSession
             expected.LocationId, installationId, securityRevision).SingleOrDefault()
             ?? throw new UnauthorizedAccessException("Business access denied.");
         if (!scope.InstallationSetupComplete || !scope.BusinessSetupComplete ||
-            !scope.Modules.HasFlag(ShopModules.Billing))
-            throw new InvalidOperationException("Complete setup and enable billing first.");
+            !scope.Modules.HasFlag(required))
+            throw new InvalidOperationException("Complete setup and enable the required module first.");
         if (scope.SettingsRevision != expected.SettingsRevision)
             throw new InvalidOperationException("Business settings changed; reopen checkout.");
         tx.Commit();
@@ -93,7 +93,7 @@ public sealed partial class OwnerPreviewSession
     private static FileStream LockSaleMarker(string marker) =>
         new(marker + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 
-    private PendingSale? ReadPending(OwnerBusinessPreview scope, string marker)
+    private PendingSale? ReadPending(OwnerBusinessPreview scope, string marker, string documentType = "Sale")
     {
         if (!File.Exists(marker)) return null;
         string key = File.ReadAllText(marker);
@@ -119,7 +119,7 @@ public sealed partial class OwnerPreviewSession
         {
             if (row.Read())
             {
-                if (row.GetString(4) != "Sale" || row.GetString(5) != "Posted" ||
+                if (row.GetString(4) != documentType || row.GetString(5) != "Posted" ||
                     row.GetInt64(6) != scope.LocationId || row.GetInt64(7) != scope.OwnerId)
                     throw new InvalidOperationException("Pending checkout needs reconciliation.");
                 receipt = new(row.GetInt64(0), row.GetString(1), row.GetInt64(2), row.GetInt64(3));

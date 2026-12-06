@@ -15,7 +15,7 @@ public sealed record PartyContact(long Id, string PublicId, string Name, PartyTr
 internal static class PartyRepository
 {
     internal static IReadOnlyList<PartyContact> Search(SqliteConnection db, SqliteTransaction tx,
-        OwnerBusinessPreview scope, string search, bool includeInactive, int limit, int offset = 0, bool customersOnly = false)
+        OwnerBusinessPreview scope, string search, bool includeInactive, int limit, int offset = 0, bool customersOnly = false, bool suppliersOnly = false)
     {
         string term = (search ?? "").Trim();
         if (term.Length > 100 || limit is < 1 or > 200 || offset is < 0 or > 10_000_000)
@@ -34,6 +34,7 @@ internal static class PartyRepository
                     ($customer=1 AND p.Role IN ('Customer','Both')) OR
                     ($supplier=1 AND p.Role IN ('Supplier','Both')))
                 AND ($customersOnly=0 OR ($customer=1 AND p.Active=1 AND p.Role IN ('Customer','Both')))
+                AND ($suppliersOnly=0 OR ($supplier=1 AND p.Active=1 AND p.Role IN ('Supplier','Both')))
                 AND (p.Name LIKE $q ESCAPE '!' OR p.Phone LIKE $q ESCAPE '!' OR p.Email LIKE $q ESCAPE '!')
             ORDER BY p.Name COLLATE NOCASE,p.Id LIMIT $limit OFFSET $offset;
             """;
@@ -45,6 +46,7 @@ internal static class PartyRepository
         cmd.Parameters.AddWithValue("$limit", limit);
         cmd.Parameters.AddWithValue("$offset", offset);
         cmd.Parameters.AddWithValue("$customersOnly", customersOnly ? 1 : 0);
+        cmd.Parameters.AddWithValue("$suppliersOnly", suppliersOnly ? 1 : 0);
         using var row = cmd.ExecuteReader();
         var result = new List<PartyContact>();
         while (row.Read())

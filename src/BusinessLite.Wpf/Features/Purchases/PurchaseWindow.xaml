@@ -1,0 +1,89 @@
+<Window x:Class="BusinessLite.Wpf.PurchaseWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="BusinessLite — Purchases" WindowState="Maximized" MinWidth="780" MinHeight="530"
+        WindowStartupLocation="CenterOwner" Background="#F4F7FC">
+    <Window.Resources>
+        <Style TargetType="Button"><Setter Property="Padding" Value="10,6" /><Setter Property="Margin" Value="3" /></Style>
+        <Style TargetType="TextBox"><Setter Property="MinHeight" Value="30" /><Setter Property="Margin" Value="3" /></Style>
+        <Style TargetType="ComboBox"><Setter Property="MinHeight" Value="30" /><Setter Property="Margin" Value="3" /></Style>
+    </Window.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="#132744" Padding="14">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Close" Click="CloseClick" />
+                <StackPanel><TextBlock Text="Direct purchase" FontSize="24" Foreground="White" FontWeight="SemiBold" />
+                    <TextBlock x:Name="identity" Foreground="#D4E3F6" /></StackPanel>
+            </DockPanel>
+        </Border>
+        <TextBlock DockPanel.Dock="Bottom" x:Name="status" Margin="12" TextWrapping="Wrap" Foreground="#132744" />
+        <TabControl x:Name="tabs" Margin="12">
+            <TabItem Header="New purchase">
+                <Grid Margin="8">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="45*" /><ColumnDefinition Width="55*" /></Grid.ColumnDefinitions>
+                    <DockPanel Margin="0,0,10,0">
+                        <StackPanel DockPanel.Dock="Top">
+                            <TextBlock Text="Find product" FontWeight="SemiBold" />
+                            <DockPanel><Button DockPanel.Dock="Right" Content="Search" Click="SearchClick" /><TextBox x:Name="search" MaxLength="300" /></DockPanel>
+                        </StackPanel>
+                        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                            <TextBlock x:Name="selection" Text="Select product" FontWeight="SemiBold" />
+                            <ComboBox x:Name="units" DisplayMemberPath="Label" />
+                            <UniformGrid Columns="2">
+                                <StackPanel><TextBlock Text="Quantity" /><TextBox x:Name="quantity" Text="1" MaxLength="24" /></StackPanel>
+                                <StackPanel><TextBlock Text="Purchase rate per unit" /><TextBox x:Name="rate" MaxLength="20" /></StackPanel>
+                            </UniformGrid>
+                            <Button Content="Add / update line" Click="AddClick" Background="#19488F" Foreground="White" />
+                        </StackPanel>
+                        <DataGrid x:Name="products" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  SelectionMode="Single" SelectionChanged="ProductSelected" EnableRowVirtualization="True">
+                            <DataGrid.Columns><DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" />
+                                <DataGridTextColumn Header="Base unit" Binding="{Binding BaseUnitCode}" Width="*" /></DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                    <DockPanel Grid.Column="1">
+                        <StackPanel DockPanel.Dock="Top" x:Name="supplierPanel">
+                            <TextBlock Text="Supplier (optional for paid purchase)" FontWeight="SemiBold" />
+                            <DockPanel><Button DockPanel.Dock="Right" Content="Clear" Click="SupplierClearClick" />
+                                <Button DockPanel.Dock="Right" Content="Find" Click="SupplierSearchClick" />
+                                <TextBox x:Name="supplierSearch" MaxLength="100" /></DockPanel>
+                            <ComboBox x:Name="suppliers" DisplayMemberPath="Label" />
+                            <TextBlock Text="Supplier invoice reference (if available)" />
+                            <TextBox x:Name="reference" MaxLength="128" />
+                        </StackPanel>
+                        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                            <Button Content="Remove selected line" Click="RemoveClick" HorizontalAlignment="Left" />
+                            <Border Background="#132744" Padding="10"><TextBlock x:Name="total" FontSize="26" Foreground="White" /></Border>
+                            <UniformGrid Columns="2">
+                                <StackPanel><TextBlock Text="Cash paid" /><TextBox x:Name="cash" Text="0" MaxLength="20" /></StackPanel>
+                                <StackPanel><TextBlock Text="UPI paid" /><TextBox x:Name="upi" Text="0" MaxLength="20" /></StackPanel>
+                            </UniformGrid>
+                            <CheckBox x:Name="upiConfirmed" Content="UPI payment confirmed" Margin="3" />
+                            <CheckBox x:Name="credit" Content="Confirm remaining supplier payable" Margin="3" />
+                            <WrapPanel><Button Content="Full cash" Click="FullCash" /><Button Content="Full UPI" Click="FullUpi" />
+                                <Button Content="Save purchase" Click="SaveClick" Background="#19488F" Foreground="White" /></WrapPanel>
+                        </StackPanel>
+                        <DataGrid x:Name="basket" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single">
+                            <DataGrid.Columns><DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" />
+                                <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="*" />
+                                <DataGridTextColumn Header="Qty" Binding="{Binding Quantity}" Width="*" />
+                                <DataGridTextColumn Header="Rate" Binding="{Binding Rate}" Width="*" />
+                                <DataGridTextColumn Header="Amount" Binding="{Binding Amount}" Width="*" /></DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Recent purchases">
+                <DockPanel Margin="8">
+                    <Button DockPanel.Dock="Top" Content="Refresh latest 50" Click="HistoryClick" HorizontalAlignment="Left" />
+                    <DataGrid x:Name="history" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
+                        <DataGrid.Columns><DataGridTextColumn Header="Invoice" Binding="{Binding Number}" Width="*" />
+                            <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="*" />
+                            <DataGridTextColumn Header="Supplier" Binding="{Binding Supplier}" Width="2*" />
+                            <DataGridTextColumn Header="Total" Binding="{Binding Total}" Width="*" /></DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

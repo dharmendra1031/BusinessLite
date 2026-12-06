@@ -524,6 +524,25 @@ internal static class StagedProductTests
         Check(Count($"SELECT BaseTicks FROM StockBalances WHERE BusinessId={c};") == 100000 &&
             Count($"SELECT ValuePaise FROM StockBalances WHERE BusinessId={c};") == 450000,
             "Incoming costs accumulate weighted valuation");
+        bool valid = true;
+        using var live = OwnerAccess.SignIn(path, "owner", pw, () => valid);
+        var current = live.ListBusinesses().Single(x => x.BusinessId == a);
+        Check(live.ReadPurchaseProduct(current, purchase.ProductId).Id == purchase.ProductId &&
+            live.SearchPurchaseSuppliers(current, "Supplier").Single().Id == 100,
+            "Licensed purchase-only catalogue and supplier access");
+        valid = false;
+        Reject<UnauthorizedAccessException>(() => live.PostOperationalPurchase(current, [purchase], 200000,
+            100, "A-101", 200000, 0, false, false), "Unlicensed purchase rejected");
+        valid = true;
+        var pending = live.PostOperationalPurchase(current, [purchase], 200000, 100, "A-101", 200000, 0, false, false);
+        Check(pending.Receipt is { Number: 2 } && live.ResolvePendingPurchase(current) == pending,
+            "Licensed purchase committed and recoverable");
+        Reject<InvalidOperationException>(() => live.PostOperationalPurchase(current, [purchase], 200000,
+            100, "A-102", 200000, 0, false, false), "Pending purchase blocks duplicate posting");
+        live.AcknowledgePendingPurchase(current, pending);
+        Check(live.ResolvePendingPurchase(current) is null && live.ReadPurchaseHistory(current).Count == 2 &&
+            Count($"SELECT COUNT(*) FROM StockBalances WHERE BusinessId={a};") == 0,
+            "Purchase-only history and no stock movement");
         cmd.CommandText = "PRAGMA foreign_key_check;";
         Check(cmd.ExecuteScalar() is null, "Incoming documents foreign keys");
     }
