@@ -69,6 +69,7 @@ internal static class StagedProductTests
         BillingOnlyPostingTests(folder);
         InventorySaleTests(folder);
         IndependentModuleTests(folder);
+        IncomingStockTests(folder);
         ProductApplicationTests(folder);
         void Execute(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
         long Scalar(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
@@ -283,6 +284,86 @@ internal static class StagedProductTests
         session.Dispose();
         Check(ProductApplicationService.Search(session, scope, "").Error == ProductOperationError.AccessDenied,
             "Shared search rejects closed session");
+    }
+
+    private static void IncomingStockTests(string folder)
+    {
+        string path = Path.Combine(folder, "incoming-stock.db");
+        const string dev = "Synthetic-Developer-123", pw = "Synthetic-Owner-456";
+        DeveloperSetup.Commission(path, "developer", "Developer", dev);
+        long a = DeveloperSetup.StageBusiness(path, "developer", dev, "Purchasing", "Retail",
+            ShopProfile.PurchaseOnly, "owner", "Owner", pw);
+        long b = DeveloperSetup.StageBusiness(path, "developer", dev, "Warehouse", "Retail",
+            ShopProfile.InventoryOnly, "owner", "", pw, true);
+        long c = DeveloperSetup.StageBusiness(path, "developer", dev, "Combined", "Retail",
+            ShopProfile.PurchaseOnly, "owner", "", pw, true);
+        using var session = OwnerAccess.SignIn(path, "owner", pw);
+        var p = session.ListBusinesses().Single(x => x.BusinessId == a);
+        var w = session.ListBusinesses().Single(x => x.BusinessId == b);
+        var k = session.ListBusinesses().Single(x => x.BusinessId == c);
+        DeveloperSetup.SaveStagedModules(path, "developer", dev, c, k.SettingsRevision,
+            ShopModules.Purchase | ShopModules.Inventory | ShopModules.Supplier, "owner", pw);
+        k = session.ListBusinesses().Single(x => x.BusinessId == c);
+        ReceiptInput Create(OwnerBusinessPreview scope, bool track)
+        {
+            long id = session.CreateStagedProduct(scope.BusinessId, scope.LocationId, scope.SettingsRevision,
+                new("Rice", "KG", null, track, AlternateUnits: [new("BAG", 50)]));
+            var unit = session.ReadStagedProductUnits(scope.BusinessId, scope.LocationId, id).Single(u => !u.IsBase);
+            var product = session.SearchStagedProducts(scope.BusinessId, scope.LocationId).Single();
+            return new(id, product.Revision, unit.Id, 1, 200000);
+        }
+        var purchase = Create(p, false);
+        var opening = Create(w, true);
+        var combined = Create(k, true);
+        using var db = LocalDatabase.Open(path);
+        using var cmd = db.CreateCommand();
+        void Execute(string sql) { cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
+        long Count(string sql) { cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
+        Execute("UPDATE InstallationSettings SET SetupComplete=1; UPDATE Businesses SET SetupComplete=1;");
+        Execute($"INSERT INTO Parties(Id,BusinessId,Name,Role) VALUES(100,{a},'Supplier','Supplier');");
+        string key = Guid.NewGuid().ToString("N");
+        IncomingReceipt Buy(string request, string reference = "A-100") =>
+            IncomingStockWriter.PostPurchase(path, p, request, [purchase], 200000, 100, reference, 50000, 150000, true);
+        var receipt = Buy(key);
+        Check(receipt.Number == 1 && Buy(key) == receipt, "Purchase-only invoice posts once without billing");
+        Check(Count("SELECT COUNT(*) FROM StockBalances;") == 0 &&
+            Count("SELECT SUM(AppliedPaise) FROM PaymentAllocations;") == 200000 &&
+            Count("SELECT COUNT(*) FROM Payments WHERE Direction='OUT' AND Purpose='Purchase';") == 2,
+            "Purchase-only payments post without inventory");
+        Reject<InvalidOperationException>(() => Buy(Guid.NewGuid().ToString("N"), "a-100"),
+            "Duplicate supplier reference blocked");
+        Reject<InvalidOperationException>(() => IncomingStockWriter.PostPurchase(path, w, Guid.NewGuid().ToString("N"),
+            [opening], 200000, null, null, 200000, 0, false), "Inventory-only cannot post purchase");
+        string openingKey = Guid.NewGuid().ToString("N");
+        var opened = IncomingStockWriter.PostOpening(path, w, openingKey, [opening]);
+        Check(opened == IncomingStockWriter.PostOpening(path, w, openingKey, [opening]) &&
+            Count($"SELECT BaseTicks FROM StockBalances WHERE BusinessId={b};") == 50000 &&
+            Count($"SELECT ValuePaise FROM StockBalances WHERE BusinessId={b};") == 200000 &&
+            Count($"SELECT COUNT(*) FROM Payments WHERE BusinessId={b};") == 0, "Standalone opening has no purchase or payment");
+        Reject<InvalidOperationException>(() => IncomingStockWriter.PostOpening(path, w, Guid.NewGuid().ToString("N"),
+            [opening]), "Second opening denied");
+        string combinedKey = Guid.NewGuid().ToString("N");
+        Execute("""
+            CREATE TRIGGER TestRejectPurchaseAudit BEFORE INSERT ON AuditEvents
+            WHEN NEW.Action='PostPurchase' BEGIN SELECT RAISE(ABORT,'Synthetic audit failure'); END;
+            """);
+        IncomingReceipt Receive() => IncomingStockWriter.PostPurchase(path, k, combinedKey, [combined],
+            200000, null, null, 200000, 0, false);
+        Reject<SqliteException>(() => Receive(), "Late purchase failure rolls back");
+        Check(Count($"SELECT COUNT(*) FROM StockBalances WHERE BusinessId={c};") == 0 &&
+            Count($"SELECT COUNT(*) FROM Documents WHERE BusinessId={c};") == 0 &&
+            Count($"SELECT COUNT(*) FROM Payments WHERE BusinessId={c};") == 0, "Purchase rollback includes stock and payment");
+        Execute("DROP TRIGGER TestRejectPurchaseAudit;");
+        var received = Receive();
+        Check(received == Receive() && Count($"SELECT BaseTicks FROM StockBalances WHERE BusinessId={c};") == 50000,
+            "Purchase and inventory combine atomically without billing");
+        IncomingStockWriter.PostPurchase(path, k, Guid.NewGuid().ToString("N"),
+            [combined with { UnitCostPaise = 250000 }], 250000, null, null, 250000, 0, false);
+        Check(Count($"SELECT BaseTicks FROM StockBalances WHERE BusinessId={c};") == 100000 &&
+            Count($"SELECT ValuePaise FROM StockBalances WHERE BusinessId={c};") == 450000,
+            "Incoming costs accumulate weighted valuation");
+        cmd.CommandText = "PRAGMA foreign_key_check;";
+        Check(cmd.ExecuteScalar() is null, "Incoming documents foreign keys");
     }
 
     private static void IndependentModuleTests(string folder)
