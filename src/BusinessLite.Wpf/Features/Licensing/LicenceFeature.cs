@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Controls;
 using BusinessLite.Core.Diagnostics;
 using BusinessLite.Core.Presentation;
@@ -16,6 +17,19 @@ internal sealed class LicenceFeature
     private readonly TextBlock status;
 
     internal LicenceView View { get; } = new();
+
+    internal FrameworkElement[] ControlsToDetach =>
+        [View.LicencePage, View.ActivateLicence, View.RefreshLicence];
+
+    internal FrameworkElement[] StyledControls =>
+        [.. ControlsToDetach, View.ComputerId, View.LicenceKey, View.LicenceStatus, View.DeveloperPassword];
+
+    internal void ResetPageState()
+    {
+        View.ClearCredentials();
+        View.ActivateLicence.IsDefault = false;
+        View.RefreshLicence.IsDefault = false;
+    }
 
     internal LicenceFeature(ISetupPageHost host, DevelopmentWorkspace workspace,
         OfflineLicense licence, Func<PasswordBox?> activeDeveloperInput, TextBlock status)

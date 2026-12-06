@@ -12,31 +12,47 @@ internal sealed class BusinessSetupFeature
 {
     private readonly ISetupPageHost host;
     private readonly DevelopmentWorkspace workspace;
-    private readonly BusinessSetupView businessSetupView;
+    internal BusinessSetupView View { get; } = new();
     private readonly Func<PasswordBox?> activeDeveloperInput;
     private readonly TextBlock status;
     private readonly Action returnToLogin;
 
-    private TextBox business => businessSetupView.BusinessName;
-    private TextBox owner => businessSetupView.OwnerUsername;
-    private TextBox ownerName => businessSetupView.OwnerName;
-    private PasswordBox ownerPassword => businessSetupView.OwnerPassword;
-    private Button save => businessSetupView.Save;
-    private CheckBox existingOwner => businessSetupView.ExistingOwner;
-    private Button listShops => businessSetupView.ListShops;
-    private ComboBox shops => businessSetupView.Shops;
-    private StackPanel switches => businessSetupView.Switches;
-    private Button saveModules => businessSetupView.SaveModules;
-    private Button newShop => businessSetupView.NewShop;
+    internal FrameworkElement[] ControlsToDetach =>
+        [View.Save, View.ListShops, View.SaveModules, View.NewShop];
+
+    internal FrameworkElement[] StyledControls =>
+    [
+        .. ControlsToDetach, View.BusinessName, View.BusinessType, View.OwnerUsername,
+        View.OwnerName, View.OwnerPassword, View.Profile, View.Modules, View.ExistingOwner,
+        View.Shops, View.Switches, View.SetupDeveloperPassword, View.ModuleDeveloperPassword
+    ];
+
+    internal void ResetPageState()
+    {
+        View.ClearCredentials();
+        View.Save.IsDefault = false;
+        View.SaveModules.IsDefault = false;
+    }
+
+    private TextBox business => View.BusinessName;
+    private TextBox owner => View.OwnerUsername;
+    private TextBox ownerName => View.OwnerName;
+    private PasswordBox ownerPassword => View.OwnerPassword;
+    private Button save => View.Save;
+    private CheckBox existingOwner => View.ExistingOwner;
+    private Button listShops => View.ListShops;
+    private ComboBox shops => View.Shops;
+    private StackPanel switches => View.Switches;
+    private Button saveModules => View.SaveModules;
+    private Button newShop => View.NewShop;
     private static Brush Ink => ThemePalette.Get("Ink");
 
     internal BusinessSetupFeature(ISetupPageHost host, DevelopmentWorkspace workspace,
-        BusinessSetupView view, Func<PasswordBox?> activeDeveloperInput, TextBlock status,
+        Func<PasswordBox?> activeDeveloperInput, TextBlock status,
         Action returnToLogin)
     {
         this.host = host;
         this.workspace = workspace;
-        businessSetupView = view;
         this.activeDeveloperInput = activeDeveloperInput;
         this.status = status;
         this.returnToLogin = returnToLogin;
@@ -53,7 +69,7 @@ internal sealed class BusinessSetupFeature
     private bool ValidateBusiness()
     {
         host.ClearValidation();
-        return businessSetupView.Validate(Invalid);
+        return View.Validate(Invalid);
     }
 
     private bool Invalid(Control field, string message)
@@ -65,20 +81,20 @@ internal sealed class BusinessSetupFeature
     internal void Open()
     {
         var body = host.OpenPage(SetupPage.BusinessSetup);
-        businessSetupView.ResetDraft();
-        businessSetupView.ClearCredentials();
-        businessSetupView.Render(body, configureModules: false);
+        View.ResetDraft();
+        View.ClearCredentials();
+        View.Render(body, configureModules: false);
         host.ShowSingleAction(save, business);
     }
 
     private void CreateStagedBusiness()
     {
         if (!workspace.DeveloperSignedIn || !ValidateBusiness()) return;
-        var password = businessSetupView.SetupDeveloperPassword;
+        var password = View.SetupDeveloperPassword;
         try
         {
-            long id = workspace.StageBusiness(password.Password, businessSetupView.BusinessNameValue, businessSetupView.BusinessTypeValue,
-                businessSetupView.SelectedProfile, businessSetupView.OwnerUsernameValue, businessSetupView.OwnerNameValue, ownerPassword.Password, businessSetupView.UseExistingOwner);
+            long id = workspace.StageBusiness(password.Password, View.BusinessNameValue, View.BusinessTypeValue,
+                View.SelectedProfile, View.OwnerUsernameValue, View.OwnerNameValue, ownerPassword.Password, View.UseExistingOwner);
             status.Text = $"Business {id} saved — setup incomplete; billing disabled.";
         }
         catch (UnauthorizedAccessException ex)
@@ -114,7 +130,7 @@ internal sealed class BusinessSetupFeature
         {
             var rows = workspace.ListStagedBusinesses(password.Password);
             var body = host.OpenPage(SetupPage.BusinessModules);
-            businessSetupView.Render(body, configureModules: true);
+            View.Render(body, configureModules: true);
             shops.ItemsSource = rows;
             shops.SelectedIndex = rows.Count > 0 ? 0 : -1;
             LoadModules();
@@ -156,14 +172,14 @@ internal sealed class BusinessSetupFeature
     private void SaveBusinessModules()
     {
         if (!workspace.DeveloperSignedIn) return;
-        var password = businessSetupView.ModuleDeveloperPassword;
+        var password = View.ModuleDeveloperPassword;
         host.ClearValidation();
         if (shops.SelectedItem is not StagedShop shop)
         {
             Invalid(shops, "Select a staged business.");
             return;
         }
-        if (string.IsNullOrWhiteSpace(businessSetupView.OwnerUsernameValue))
+        if (string.IsNullOrWhiteSpace(View.OwnerUsernameValue))
         {
             Invalid(owner, "Enter the owner username.");
             return;
@@ -186,7 +202,7 @@ internal sealed class BusinessSetupFeature
                 if (box.IsChecked == true)
                     flags |= (ShopModules)box.Tag;
             }
-            var rows = workspace.SaveModulesAndRefresh(password.Password, shop, flags, businessSetupView.OwnerUsernameValue, ownerPassword.Password);
+            var rows = workspace.SaveModulesAndRefresh(password.Password, shop, flags, View.OwnerUsernameValue, ownerPassword.Password);
             shops.ItemsSource = rows;
             shops.SelectedItem = rows.First(x => x.Id == shop.Id);
             LoadModules();

@@ -18,6 +18,26 @@ internal sealed partial class BusinessSetupView : UserControl
     {
         InitializeComponent();
         DataContext = viewModel;
+        Modules.Foreground = ThemePalette.Get("Muted");
+        Modules.MaxWidth = 294;
+
+        var template = new DataTemplate(typeof(ShopProfile));
+        var itemLabel = new FrameworkElementFactory(typeof(TextBlock));
+        itemLabel.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding
+        {
+            Converter = new ProfileTextConverter()
+        });
+        template.VisualTree = itemLabel;
+        Profile.ItemTemplate = template;
+    }
+
+    private sealed class ProfileTextConverter : System.Windows.Data.IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+            => value is ShopProfile selected ? SetupNavigation.ProfileLabel(selected) : "";
+
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+            => throw new NotSupportedException();
     }
 
     internal void Render(StackPanel body, bool configureModules)

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows;
 using System.Windows.Controls;
 using BusinessLite.Core.Diagnostics;
 using BusinessLite.Core.Presentation;
@@ -16,12 +17,29 @@ internal sealed class AuthenticationFeature
     private readonly Action<OwnerBusinessPreview> showDashboard;
 
     internal LoginView View { get; } = new();
-    internal Button Logout { get; } = new() { Content = "Logout" };
+    internal Button Logout { get; } = new() { Content = "Sign out" };
     internal Button OwnerSelect { get; } = new() { Content = "Open business preview" };
     internal Button OwnerBack { get; } = new() { Content = "Back to sign in" };
     internal Button OwnerSwitch { get; } = new() { Content = "Switch business" };
     internal OwnerSelectionView SelectionView { get; } = new();
     internal ComboBox OwnerBusinesses => SelectionView.BusinessSelector;
+
+    internal FrameworkElement[] ControlsToDetach => [Logout, OwnerSelect, OwnerBack, OwnerSwitch];
+
+    internal FrameworkElement[] StyledControls =>
+    [
+        .. ControlsToDetach, View.Username, View.Password, View.DeveloperName,
+        View.Commission, View.Login, View.OwnerEntry, View.OwnerLogin, OwnerBusinesses
+    ];
+
+    internal void ResetPageState()
+    {
+        View.Password.Clear();
+        View.Commission.IsDefault = false;
+        View.Login.IsDefault = false;
+        View.OwnerLogin.IsDefault = false;
+        OwnerSelect.IsDefault = false;
+    }
 
     private LoginView loginView => View;
     private TextBox username => View.Username;

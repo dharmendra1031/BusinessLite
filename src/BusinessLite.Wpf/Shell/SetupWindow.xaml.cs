@@ -11,56 +11,23 @@ namespace BusinessLite.Wpf;
 internal sealed partial class SetupWindow : Window, ISetupPageHost
 {
     private readonly AuthenticationFeature authentication;
-    private readonly BusinessSetupView businessSetupView = new();
     private readonly BusinessSetupFeature businessFeature;
     private readonly LicenceFeature licenceFeature;
     private readonly DevelopmentWorkspace workspaceState;
     private readonly ActionFeedback feedback;
     private readonly ProductFeature productFeature;
     private readonly bool uiTest;
-    private string path => workspaceState.DatabasePath;
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
-    private TextBox username => authentication.View.Username;
     private SetupPage currentPage;
     private PasswordBox? ActiveDeveloperInput() => currentPage switch
     {
-        SetupPage.BusinessSetup => businessSetupView.SetupDeveloperPassword,
-        SetupPage.BusinessModules => businessSetupView.ModuleDeveloperPassword,
+        SetupPage.BusinessSetup => businessFeature.View.SetupDeveloperPassword,
+        SetupPage.BusinessModules => businessFeature.View.ModuleDeveloperPassword,
         SetupPage.Licence => licenceFeature.View.DeveloperPassword,
         _ => null
     };
-    private TextBox developerName => authentication.View.DeveloperName;
-    private TextBox business => businessSetupView.BusinessName;
-    private TextBox type => businessSetupView.BusinessType;
-    private TextBox owner => businessSetupView.OwnerUsername;
-    private TextBox ownerName => businessSetupView.OwnerName;
-    private PasswordBox ownerPassword => businessSetupView.OwnerPassword;
-    private ComboBox profile => businessSetupView.Profile;
-    private TextBlock modules => businessSetupView.Modules;
-    private Button commission => authentication.View.Commission;
-    private Button login => authentication.View.Login;
-    private Button save => businessSetupView.Save;
-    private Button logout => authentication.Logout;
-    private CheckBox existingOwner => businessSetupView.ExistingOwner;
-    private Button listShops => businessSetupView.ListShops;
-    private ComboBox shops => businessSetupView.Shops;
-    private StackPanel switches => businessSetupView.Switches;
-    private Button saveModules => businessSetupView.SaveModules;
-    private Button newShop => businessSetupView.NewShop;
-    private Button licencePage => licenceFeature.View.LicencePage;
-    private TextBox computerId => licenceFeature.View.ComputerId;
-    private TextBox licenceKey => licenceFeature.View.LicenceKey;
-    private TextBlock licenceStatus => licenceFeature.View.LicenceStatus;
-    private Button activateLicence => licenceFeature.View.ActivateLicence;
-    private Button refreshLicence => licenceFeature.View.RefreshLicence;
-    private Button ownerEntry => authentication.View.OwnerEntry;
-    private Button ownerLogin => authentication.View.OwnerLogin;
-    private Button ownerSelect => authentication.OwnerSelect;
-    private Button ownerBack => authentication.OwnerBack;
-    private ComboBox ownerBusinesses => authentication.OwnerBusinesses;
     private bool ownerMode => workspaceState.OwnerMode;
     private OwnerPreviewSession? ownerSession => workspaceState.OwnerSession;
-    private Button ownerSwitch => authentication.OwnerSwitch;
     private OwnerBusinessPreview? preview => workspaceState.SelectedBusiness;
     private bool signedIn => workspaceState.DeveloperSignedIn;
     internal int ExitCode { get; private set; }
@@ -77,7 +44,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         authentication = new AuthenticationFeature(this, workspaceState, status,
             BusinessPage, ShowDashboard);
         licenceFeature = new LicenceFeature(this, workspaceState, licence, ActiveDeveloperInput, status);
-        businessFeature = new BusinessSetupFeature(this, workspaceState, businessSetupView, ActiveDeveloperInput, status,
+        businessFeature = new BusinessSetupFeature(this, workspaceState, ActiveDeveloperInput, status,
             authentication.LoginPage);
         body.SizeChanged += (_, _) => FitPage();
         ApplyStyle();
@@ -110,7 +77,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         {
             FitWorkArea();
             FitPage();
-            username.Focus();
+            authentication.View.Username.Focus();
         };
 #if BUSINESSLITE_UI_SMOKE
         if (test)
@@ -125,40 +92,27 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
 
     private FrameworkElement[] SharedPageControls() =>
     [
-        save, logout, listShops, saveModules, newShop,
-        licencePage, activateLicence,
-        refreshLicence, status, ownerSelect, ownerBack, ownerSwitch
+        status,
+        .. authentication.ControlsToDetach,
+        .. businessFeature.ControlsToDetach,
+        .. licenceFeature.ControlsToDetach
     ];
-
-    private FrameworkElement[] Reusable() =>
-    [
-        .. SharedPageControls(),
-        username, developerName, commission, login, ownerEntry, ownerLogin, ownerBusinesses,
-        business, type, owner, ownerName, ownerPassword, profile, modules, existingOwner, shops, switches,
-        computerId, licenceKey, licenceStatus, authentication.View.Password,
-        businessSetupView.SetupDeveloperPassword, businessSetupView.ModuleDeveloperPassword,
-        licenceFeature.View.DeveloperPassword,
-        .. productFeature.ReusableControls
-    ];
-
-    private sealed class ProfileTextConverter : System.Windows.Data.IValueConverter
-    {
-        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
-            => value is ShopProfile selected ? SetupNavigation.ProfileLabel(selected) : "";
-        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
-            => throw new NotSupportedException();
-    }
 
     private void ApplyStyle()
     {
-        var template = new DataTemplate(typeof(ShopProfile));
-        var itemLabel = new FrameworkElementFactory(typeof(TextBlock));
-        itemLabel.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding { Converter = new ProfileTextConverter() });
-        template.VisualTree = itemLabel;
-        profile.ItemTemplate = template;
-        foreach (var item in Reusable())
+        FrameworkElement[] controls =
+        [
+            .. authentication.StyledControls,
+            .. businessFeature.StyledControls,
+            .. licenceFeature.StyledControls,
+            .. productFeature.ReusableControls
+        ];
+
+        foreach (var item in controls)
         {
-            if (item is Control control) control.Foreground = Ink;
+            if (item is Control control)
+                control.Foreground = Ink;
+
             if (item is TextBox text)
             {
                 text.Padding = new Thickness(9, 6, 9, 6);
@@ -184,17 +138,10 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
                 button.MouseLeave += (_, _) => AnimateButton(button, false);
             }
         }
+
         status.Foreground = Ink;
         status.MaxWidth = 650;
         status.Margin = new Thickness(0, 12, 0, 0);
-        modules.Foreground = Muted;
-        modules.MaxWidth = 294;
-        licenceStatus.Foreground = Ink;
-        commission.Content = "Create test installation";
-        login.Content = "Sign in";
-        save.Content = "Create business";
-        listShops.Content = "Businesses & modules";
-        logout.Content = "Sign out";
     }
 
     private void AnimateHeading(TextBlock heading)
@@ -219,12 +166,10 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         string title = SetupNavigation.Title(page);
         ClearFieldError();
         // Clear every screen-owned credential when leaving or reopening a page.
-        authentication.View.Password.Clear();
-        businessSetupView.ClearCredentials();
-        licenceFeature.View.ClearCredentials();
+        authentication.ResetPageState();
+        businessFeature.ResetPageState();
+        licenceFeature.ResetPageState();
         currentPage = page;
-        ownerLogin.IsDefault = false;
-        ownerSelect.IsDefault = false;
         productFeature.Reset();
         PageLifecycle.Clear([.. SharedPageControls(), .. productFeature.ControlsToDetach], body, navigation, footer, footerFrame);
         status.Text = "";
@@ -232,7 +177,9 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         body.MaxWidth = signedIn || preview is not null ? double.PositiveInfinity : 460;
         shell.ColumnDefinitions[0].Width = new GridLength(signedIn || preview is not null ? 222 : 310);
         SidebarView.Render(navigation, page, signedIn, ownerMode, preview,
-            newShop, listShops, licencePage, logout, productFeature.NavigationButton, ownerSwitch, ownerBack);
+            businessFeature.View.NewShop, businessFeature.View.ListShops,
+            licenceFeature.View.LicencePage, authentication.Logout,
+            productFeature.NavigationButton, authentication.OwnerSwitch, authentication.OwnerBack);
         body.Children.Add(Copy(SetupNavigation.Breadcrumb(page, signedIn, preview is not null), 12, Muted, true));
         var heading = Copy(title, preview is not null ? 26 : 32, Ink, true);
         heading.Margin = new Thickness(0, 7, 0, 6);
@@ -265,21 +212,6 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     StackPanel ISetupPageHost.OpenPage(SetupPage page)
     {
         Page(page);
-        if (page is SetupPage.BusinessSetup or SetupPage.BusinessModules)
-        {
-            login.IsDefault = false;
-            commission.IsDefault = false;
-            save.IsDefault = false;
-            saveModules.IsDefault = false;
-            activateLicence.IsDefault = false;
-        }
-        if (page is SetupPage.Commission or SetupPage.DeveloperLogin or SetupPage.OwnerLogin or SetupPage.Licence)
-        {
-            save.IsDefault = false;
-            saveModules.IsDefault = false;
-            if (page != SetupPage.Licence)
-                activateLicence.IsDefault = false;
-        }
         return body;
     }
 
@@ -398,6 +330,6 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         dashboard.ResizeFor(body);
         body.Children.Add(dashboard);
         FitPage();
-        PrepareKeyboard(ownerBack);
+        PrepareKeyboard(authentication.OwnerBack);
     }
 }

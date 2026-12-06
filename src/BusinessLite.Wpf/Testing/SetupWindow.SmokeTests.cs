@@ -10,6 +10,41 @@ namespace BusinessLite.Wpf;
 
 internal sealed partial class SetupWindow
 {
+    // Test-only aliases keep the scenario readable without polluting the production shell.
+    private BusinessSetupView businessSetupView => businessFeature.View;
+    private string path => workspaceState.DatabasePath;
+    private TextBox username => authentication.View.Username;
+    private TextBox developerName => authentication.View.DeveloperName;
+    private TextBox business => businessFeature.View.BusinessName;
+    private TextBox type => businessFeature.View.BusinessType;
+    private TextBox owner => businessFeature.View.OwnerUsername;
+    private TextBox ownerName => businessFeature.View.OwnerName;
+    private PasswordBox ownerPassword => businessFeature.View.OwnerPassword;
+    private ComboBox profile => businessFeature.View.Profile;
+    private TextBlock modules => businessFeature.View.Modules;
+    private Button commission => authentication.View.Commission;
+    private Button login => authentication.View.Login;
+    private Button save => businessFeature.View.Save;
+    private Button logout => authentication.Logout;
+    private CheckBox existingOwner => businessFeature.View.ExistingOwner;
+    private Button listShops => businessFeature.View.ListShops;
+    private ComboBox shops => businessFeature.View.Shops;
+    private StackPanel switches => businessFeature.View.Switches;
+    private Button saveModules => businessFeature.View.SaveModules;
+    private Button newShop => businessFeature.View.NewShop;
+    private Button licencePage => licenceFeature.View.LicencePage;
+    private TextBox computerId => licenceFeature.View.ComputerId;
+    private TextBox licenceKey => licenceFeature.View.LicenceKey;
+    private TextBlock licenceStatus => licenceFeature.View.LicenceStatus;
+    private Button activateLicence => licenceFeature.View.ActivateLicence;
+    private Button refreshLicence => licenceFeature.View.RefreshLicence;
+    private Button ownerEntry => authentication.View.OwnerEntry;
+    private Button ownerLogin => authentication.View.OwnerLogin;
+    private Button ownerSelect => authentication.OwnerSelect;
+    private Button ownerBack => authentication.OwnerBack;
+    private ComboBox ownerBusinesses => authentication.OwnerBusinesses;
+    private Button ownerSwitch => authentication.OwnerSwitch;
+
     // Test convenience only: each view owns its own native password inputs.
     private PasswordBox password => ActiveDeveloperInput() ?? authentication.View.Password;
 
