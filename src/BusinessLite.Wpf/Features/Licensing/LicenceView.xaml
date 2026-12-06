@@ -1,0 +1,87 @@
+<UserControl x:Class="BusinessLite.Wpf.LicenceView"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d"
+             d:DesignWidth="680"
+             d:DesignHeight="440"
+             HorizontalAlignment="Stretch"
+             HorizontalContentAlignment="Stretch"
+             VerticalContentAlignment="Stretch"
+             Focusable="False"
+             IsTabStop="False">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/BusinessLite.Wpf;component/Themes/ThemeResources.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="SectionCard" TargetType="Border">
+                <Setter Property="Background" Value="White" />
+                <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Margin" Value="0,0,12,12" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="VerticalAlignment" Value="Top" />
+            </Style>
+            <Style x:Key="SectionTitle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="18" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+            <Style x:Key="SectionDescription" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Margin" Value="0,4,0,7" />
+            </Style>
+            <Style x:Key="FieldLabel" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Margin" Value="0,5,0,4" />
+            </Style>
+            <Style x:Key="LicenceField" TargetType="TextBox">
+                <Setter Property="Height" Value="36" />
+                <Setter Property="MaxWidth" Value="600" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="Margin" Value="0,0,0,4" />
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <Border x:Name="deviceCard" Width="640" Style="{StaticResource SectionCard}">
+            <StackPanel Margin="14">
+                <TextBlock Text="01   Device &amp; validity" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="The licence is bound to this Windows device. No online activation."
+                           Style="{StaticResource SectionDescription}" />
+                <TextBlock Text="Computer ID (read only)" Style="{StaticResource FieldLabel}" />
+                <TextBox x:Name="ComputerId" IsReadOnly="True"
+                         AutomationProperties.Name="Computer ID (read only)"
+                         Style="{StaticResource LicenceField}" />
+                <TextBlock x:Name="LicenceStatus" TextWrapping="Wrap"
+                           Foreground="{StaticResource InkBrush}" />
+            </StackPanel>
+        </Border>
+        <Border x:Name="activationCard" Width="640" Style="{StaticResource SectionCard}">
+            <StackPanel Margin="14">
+                <TextBlock Text="02   Activate or renew" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="Paste the signed licence from the authorised issuer. Expiry cannot be edited."
+                           Style="{StaticResource SectionDescription}" />
+                <TextBlock Text="Signed licence key" Style="{StaticResource FieldLabel}" />
+                <TextBox x:Name="LicenceKey" Style="{StaticResource LicenceField}"
+                         AutomationProperties.Name="Signed licence key"
+                         Height="78" AcceptsReturn="True" TextWrapping="Wrap"
+                         VerticalScrollBarVisibility="Auto" MaxLength="65536" />
+                <StackPanel x:Name="passwordHost">
+                    <TextBlock Text="Developer password" Style="{StaticResource FieldLabel}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

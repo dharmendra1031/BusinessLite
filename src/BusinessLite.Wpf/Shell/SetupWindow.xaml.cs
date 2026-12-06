@@ -120,7 +120,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private FrameworkElement[] SharedPageControls() =>
     [
         password, save, logout, listShops, saveModules, newShop,
-        licencePage, computerId, licenceKey, licenceStatus, activateLicence,
+        licencePage, activateLicence,
         refreshLicence, status, ownerSelect, ownerBack, ownerSwitch
     ];
 
@@ -129,6 +129,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         .. SharedPageControls(),
         username, developerName, commission, login, ownerEntry, ownerLogin, ownerBusinesses,
         business, type, owner, ownerName, ownerPassword, profile, modules, existingOwner, shops, switches,
+        computerId, licenceKey, licenceStatus,
         .. productFeature.ReusableControls
     ];
 
@@ -228,9 +229,6 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         desc.Margin = new Thickness(0, 0, 0, 12);
         body.Children.Add(desc);
     }
-
-    private StackPanel Card(Panel parent, string title, string detail, double width = 330) =>
-        PageElements.Card(parent, body, title, detail, width);
 
     private void Actions(params Button[] buttons)
     {
@@ -383,7 +381,9 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private void ShowDashboard(OwnerBusinessPreview selected)
     {
         Page(SetupPage.Dashboard);
-        DashboardView.Render(body, selected, Card, Copy, SetupNavigation.ModuleLabel, Ink, Muted);
+        var dashboard = new DashboardView(selected);
+        dashboard.ResizeFor(body);
+        body.Children.Add(dashboard);
         FitPage();
         PrepareKeyboard(ownerBack);
     }

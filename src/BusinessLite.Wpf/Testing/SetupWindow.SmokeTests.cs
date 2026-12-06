@@ -168,7 +168,16 @@ internal sealed partial class SetupWindow
             if (!status.Text.Contains("Modules saved") || shops.SelectedItem is not StagedShop changed || !changed.Modules.HasFlag(ShopModules.Discount))
                 throw new Exception("Module UI persistence failed");
             Capture("04-modules");
-            password.Password = secret; Click(licencePage); Capture("05-licence");
+            password.Password = secret;
+            Click(licencePage);
+            if (licenceFeature.View.Parent != body ||
+                !ReferenceEquals(licenceFeature.View.FindName("ComputerId"), computerId) ||
+                !ReferenceEquals(licenceFeature.View.FindName("LicenceKey"), licenceKey) ||
+                !ReferenceEquals(password.Parent, licenceFeature.View.passwordHost) ||
+                !computerId.IsReadOnly || password.DataContext is not null ||
+                password.Password.Length != 0)
+                throw new InvalidOperationException("Licence XAML layout or credential isolation is missing.");
+            Capture("05-licence");
             if (!licenceStatus.Text.Contains("StateMissing")) throw new Exception("Missing licence state not shown");
             if (!activateLicence.IsDefault || saveModules.IsDefault) throw new Exception("Licence default action missing");
             AssertTab(licenceKey, password, true); AssertTab(password, licenceKey, false);
@@ -202,6 +211,13 @@ internal sealed partial class SetupWindow
             Click(ownerSelect);
             if (preview is null || preview.BusinessName != "Snack Shop" || signedIn || password.Password.Length != 0 ||
                 navigation.Children.Contains(newShop)) throw new Exception("Owner preview failed");
+            var dashboard = body.Children.OfType<DashboardView>().Single();
+            if (dashboard.DataContext is not DashboardViewModel dashboardModel ||
+                dashboardModel.BusinessName != "Snack Shop" ||
+                dashboard.businessName.Text != "Snack Shop" ||
+                !System.Windows.Data.BindingOperations.IsDataBound(dashboard.configuredModules, ItemsControl.ItemsSourceProperty) ||
+                !dashboardModel.EnabledModules.Contains(SetupNavigation.ModuleLabel(ShopModules.Discount)))
+                throw new InvalidOperationException("Dashboard XAML bindings or authorized snapshot are missing.");
             Capture("08-owner-dashboard");
             Click(productFeature.NavigationButton); await CommandCompletion(productFeature.NavigationButton);
             if (!System.Windows.Data.BindingOperations.IsDataBound(productFeature.List.productGrid, ItemsControl.ItemsSourceProperty) ||
@@ -281,6 +297,11 @@ internal sealed partial class SetupWindow
             ownerBusinesses.SelectedIndex = 1;
             Click(ownerSelect);
             if (preview?.BusinessName != "Tea Shop" || password.Password.Length != 0) throw new Exception("Passwordless authorized switch failed");
+            var nextDashboard = body.Children.OfType<DashboardView>().Single();
+            if (ReferenceEquals(dashboard, nextDashboard) || dashboard.Parent is not null ||
+                nextDashboard.DataContext is not DashboardViewModel nextModel ||
+                nextModel.BusinessName != "Tea Shop" || nextDashboard.businessName.Text != "Tea Shop")
+                throw new InvalidOperationException("Dashboard retained the former business view after switching.");
             Click(productFeature.NavigationButton); await CommandCompletion(productFeature.NavigationButton);
             if (productFeature.List.productGrid.Items.Count != 0) throw new Exception("Other business catalogue leaked");
             var former = ownerSession;
