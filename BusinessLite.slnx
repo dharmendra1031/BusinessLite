@@ -1,6 +1,5 @@
 <Solution>
   <Folder Name="/Applications/">
-    <Project Path="src/BusinessLite.WinForms/BusinessLite.WinForms.csproj" />
     <Project Path="src/BusinessLite.Wpf/BusinessLite.Wpf.csproj" />
   </Folder>
   <Folder Name="/Libraries/">
@@ -14,7 +13,6 @@
   </Folder>
   <Folder Name="/Benchmarks/">
     <Project Path="benchmarks/Shared/Shared.csproj" />
-    <Project Path="benchmarks/WinForms/WinForms.csproj" />
     <Project Path="benchmarks/Wpf/Wpf.csproj" />
   </Folder>
 </Solution>

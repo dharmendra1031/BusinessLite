@@ -1,17 +1,13 @@
-name: Native application setup
+name: WPF application setup
 on:
   push:
     branches: [development]
-    paths: ['src/**', 'tests/BusinessLite.Wpf.Tests/**', 'tests/Visual/**', 'scripts/Initialize-Development.ps1', 'BusinessLite.slnx', 'global.json', '.editorconfig', '.github/workflows/native-apps.yml']
+    paths: ['src/BusinessLite.Wpf/**', 'src/BusinessLite.Core/**', 'src/BusinessLite.Licensing/**', 'src/Directory.Build.props', 'tests/BusinessLite.Wpf.Tests/**', 'tests/Visual/**', 'scripts/Initialize-Development.ps1', 'BusinessLite.slnx', 'global.json', '.editorconfig', '.github/workflows/native-apps.yml']
 permissions:
   contents: read
 jobs:
   native:
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        host: [WinForms, Wpf]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -20,28 +16,28 @@ jobs:
       - name: Initialize developer dependencies
         shell: pwsh
         run: ./scripts/Initialize-Development.ps1
-      - name: Verify complete solution build
-        if: matrix.host == 'Wpf'
+      - name: Verify active WPF solution build
         shell: pwsh
         run: |
-          dotnet sln BusinessLite.slnx list
+          $projects = dotnet sln BusinessLite.slnx list
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $projects
+          if (($projects -join "`n") -match 'BusinessLite\.WinForms|benchmarks[/\\]WinForms') { throw "Frozen WinForms projects must not be in the active solution." }
           dotnet build BusinessLite.slnx -c Release -warnaserror
       - name: Build native application
         shell: pwsh
-        run: dotnet build src/BusinessLite.${{ matrix.host }}/BusinessLite.${{ matrix.host }}.csproj -c Release -p:PlatformTarget=x64 -warnaserror
+        run: dotnet build src/BusinessLite.Wpf/BusinessLite.Wpf.csproj -c Release -p:PlatformTarget=x64 -warnaserror
       - name: Verify normal binary rejects test mode
         shell: pwsh
         run: |
-          $exe = Resolve-Path "src/BusinessLite.${{ matrix.host }}/bin/Release/net10.0-windows/BusinessLite.${{ matrix.host }}.exe"
+          $exe = Resolve-Path "src/BusinessLite.Wpf/bin/Release/net10.0-windows/BusinessLite.Wpf.exe"
           $p = Start-Process -FilePath $exe -ArgumentList '--ui-test' -PassThru
           if (!$p.WaitForExit(15000)) { Stop-Process -Id $p.Id -Force; throw "Release test-mode rejection timed out" }
           if ($p.ExitCode -ne 2) { throw "Release unexpectedly accepted UI test mode: $($p.ExitCode)" }
       - name: Build dedicated smoke executable
         shell: pwsh
-        run: dotnet build src/BusinessLite.${{ matrix.host }}/BusinessLite.${{ matrix.host }}.csproj -c Smoke -p:PlatformTarget=x64 -warnaserror
+        run: dotnet build src/BusinessLite.Wpf/BusinessLite.Wpf.csproj -c Smoke -p:PlatformTarget=x64 -warnaserror
       - name: Build and run independent WPF view-model tests
-        if: matrix.host == 'Wpf'
         shell: pwsh
         run: |
           dotnet build tests/BusinessLite.Wpf.Tests -c Release -warnaserror -p:PlatformTarget=x64
@@ -52,7 +48,7 @@ jobs:
           $counts = $report.TestRun.ResultSummary.Counters
           if ([int]$counts.total -ne 3 -or [int]$counts.passed -ne 3) { throw "Expected three passing WPF test scenarios." }
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.host == 'Wpf'
+        if: always()
         with:
           name: wpf-test-results
           path: TestResults/wpf/
@@ -60,7 +56,7 @@ jobs:
       - name: Execute setup UI smoke
         shell: pwsh
         run: |
-          $exe = Resolve-Path "src/BusinessLite.${{ matrix.host }}/bin/Smoke/net10.0-windows/BusinessLite.${{ matrix.host }}.exe"
+          $exe = Resolve-Path "src/BusinessLite.Wpf/bin/Smoke/net10.0-windows/BusinessLite.Wpf.exe"
           $env:BUSINESSLITE_UI_CAPTURE = Join-Path $PWD "ui-captures"
           $p = Start-Process -FilePath $exe -ArgumentList '--ui-test' -PassThru
           if (!$p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw "UI timeout" }
@@ -70,10 +66,10 @@ jobs:
           Write-Host "PASS native setup: initialize, denied login, valid login, staged business, database check, module switch persistence, blank navigation prompt, normal, compact and narrow captures with measured DPI, visible persistent actions, required field validation, native focus traversal, default action checks, resize data retention, compact save, licence reauthentication, unprovisioned activation denial, logout, owner login, scoped read-only business preview, session switch and logout invalidation, scoped product register, create, search, price edit, product footer visibility, async actions, captured loading and processing states, success and duplicate-failure dialogs"
       - name: Verify visual artifacts independently
         shell: powershell
-        run: ./tests/Visual/Verify-NativeCaptures.ps1 -CaptureDirectory ./ui-captures -HostKind ${{ matrix.host }}
+        run: ./tests/Visual/Verify-NativeCaptures.ps1 -CaptureDirectory ./ui-captures -HostKind Wpf
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: visual-review-${{ matrix.host }}
+          name: visual-review-Wpf
           path: ui-captures/
           if-no-files-found: warn

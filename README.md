@@ -12,7 +12,7 @@ Native setup, product staging and licence integration are implemented for develo
 
 Start with [Phase 15 architecture audit and acceptance plan](docs/ARCHITECTURE-AUDIT-AND-ACCEPTANCE-V1.md). The architecture phases are documented; implemented development features are covered by CI. Operational release acceptance and physical-machine validation remain pending. Development branch only.
 
-Development direction: maintain separate native WinForms and WPF applications with common C# business/database logic until final UI selection. Shared database foundation may proceed; physical performance and printing acceptance remain mandatory before release.
+Development direction (owner decision, 2026-12-06): WPF is the sole active desktop UI. Use conventional XAML views, focused view models and the existing shared C# services, SQLite and licensing. WinForms source and comparison benchmarks remain in the repository as a frozen fallback, outside the active solution and routine native application CI. Physical 4 GB performance and real A4/80 mm printing acceptance remain mandatory before release. See [ADR-001](docs/ADR-001-WINDOWS-TECHNOLOGY.md).
 
 ## Start developing
 
@@ -23,10 +23,10 @@ git clone --branch development https://github.com/dharmendra1031/BusinessLite.gi
 cd BusinessLite
 pwsh -File scripts/Initialize-Development.ps1
 dotnet build BusinessLite.slnx -c Release
-dotnet run --project src/BusinessLite.WinForms -c Release -- --development
+dotnet run --project src/BusinessLite.Wpf -c Release -- --development
 ```
 
-For WPF, replace the last project path with `src/BusinessLite.Wpf`. In Visual Studio, open `BusinessLite.slnx`, select one native application as the startup project and use its Development launch profile.
+In Visual Studio, open `BusinessLite.slnx`, select `BusinessLite.Wpf` as the startup project and use its Development launch profile. The frozen WinForms project can still be opened or built explicitly for fallback evaluation; do not implement new features in it or expect it to remain synchronized with subsequent WPF changes.
 
 The initializer downloads and checks the existing pinned security dependency only when missing. It refuses to alter a mismatched or modified existing checkout. Development runs use isolated per-host LocalApplicationData directories, not customer databases.
 

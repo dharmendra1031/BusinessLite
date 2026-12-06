@@ -66,3 +66,7 @@ Retain separate WinForms and WPF development applications until comparative eval
 
 ## Fresh-data decision — 2026-12-05
 User explicitly requires BusinessLite to start with new data. No legacy Business SaaS database/data import, and no V1 development-fixture to V2 migration work. Create fresh databases using the current schema; tests use disposable newly seeded synthetic data only. Do not delete or overwrite any existing database automatically; opening an obsolete, missing or unrecognized database remains a safe rejection. After a real customer release, preserve BusinessLite customer data through verified backups and controlled schema upgrades as already required. This decision does not waive backup, restore, financial integrity, or release acceptance gates. No old data or repository has been modified.
+
+
+## Active host decision — 2026-12-06
+The owner selected WPF for further development based on the actual native UI comparison. This supersedes prior dual-host development instructions in this historical plan. WinForms remains frozen as a fallback; the existing shared core and database remain authoritative. The active solution and native CI use WPF. The 4 GB physical machine, actual A4/80 mm printing, and all financial/security/operational release gates remain mandatory. See ADR-001 for the current decision.

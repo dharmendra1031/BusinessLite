@@ -1,6 +1,6 @@
 # ADR-001 — Windows desktop technology
 Date: 2026-12-05
-Status: Recommended; final acceptance conditional on Windows benchmark and owner review.
+Status: WPF selected for active development on 2026-12-06; production acceptance remains conditional on physical hardware and printing tests.
 Scope: Phase 02. Documentation only, no application implementation.
 
 ## Context
@@ -56,3 +56,7 @@ Phase 02 recommendation recorded; empirical acceptance pending. Phase 03 compare
 
 ## Decision update — 2026-12-05
 User explicitly directs separate WinForms and WPF native application development, keeping whichever proves best later. This supersedes the requirement to select a single UI framework before continuing common foundation development. Keep both UI projects independent, with a small shared C# core for the same authoritative business rules, SQLite schema/migrations, services, licensing and report contracts; share renderer/printing code where compatible, keep only necessary framework-specific adapters. No WebView, embedded hybrid or two UI runtimes inside one final application. Both test hosts use separate equivalent synthetic databases and identical business acceptance scenarios, not simultaneous access to live customer data. Continue common physical database foundation after reviewed schema decisions; physical 4GB benchmarks, printer compatibility, full UI/functional parity and final framework selection remain release gates. Choose one host for the final installer only after evidence and user review. Do not duplicate business logic or introduce extra abstractions merely to support two UIs.
+
+## Decision update — 2026-12-06 (current)
+
+Owner approved continuing with WPF after comparison of the actual native application CI captures from [run 47621867241](https://github.com/dharmendra1031/BusinessLite/actions/runs/47621867241). The preference is for visual quality and UI flexibility, not a measured performance victory. WPF is the sole active desktop host. The WinForms source and standalone comparison benchmark are retained as a frozen fallback, with no obligation to mirror WPF features. The active solution and routine native CI target WPF; shared SQLite, authorization, licence and transaction tests remain unchanged. Comparison benchmarks remain available independently. Use standard XAML views and focused MVVM, without unnecessary frameworks or service layers. Retain the existing offline-first architecture, C#/.NET 10, SQLite and RDLC requirement. This supersedes earlier dual-host development and WinForms-first recommendations. Physical 4 GB PC, actual printer compatibility, and release acceptance are still mandatory; do not claim WPF is faster or production-ready. Do not modify main or the earlier Business SaaS repository.

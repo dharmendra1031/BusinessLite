@@ -2,6 +2,10 @@
 
 Scope: development-only native setup and product staging. This is not an operational POS or release approval.
 
+## Active desktop host — 2026-12-06
+
+Owner selected WPF after reviewing the two native UI captures. The primary solution and native CI now target WPF only. WinForms implementation and comparison benchmarks are retained in source as a frozen fallback, not a parallel development commitment. Historical two-host evidence below describes the last verified comparative baseline. New WPF screens should follow conventional XAML/MVVM and clear C# coding standards. Existing UI still requires gradual migration; no application screen, data or business rule changes were made by the host-selection commit. Physical 4 GB hardware and printer acceptance remain pending.
+
 ## Verified development baseline — 2026-12-06
 
 Reviewed source baseline: [7dbdc8e](https://github.com/dharmendra1031/BusinessLite/commit/7dbdc8e029800cb2006d48ef4d8cb7857c418860). This is a maintainer review, not an independent third-party certification or production approval. The chronological refactoring notes below are historical; this section records the current status.
@@ -30,7 +34,7 @@ Repository inventory: 72 C# files under src, including the two native Smoke fixt
 
 ### Remaining limitations and decision
 
-- WinForms and WPF still duplicate native presentation and some setup/authentication orchestration. Select the production host before investing in a full UI rewrite. WPF has bound view models and resource dictionaries, not a complete UserControl-based MVVM application.
+- WinForms and WPF still duplicate native presentation and some setup/authentication orchestration. WPF has now been selected for active development; final production acceptance remains pending. WPF has bound view models and resource dictionaries, not a complete UserControl-based MVVM application.
 - Some native controls are reused across setup pages. Developer authentication, business setup, licence checks and other non-catalogue operations remain synchronous. Some methods contain several statements per line; the current whitespace gate does not enforce statement density.
 - MSTest discovers nine grouped scenarios (six database, three WPF); these are not nine individual business assertions. No measured coverage percentage or full static-analysis/security certification is claimed. UI Smoke is a separate configuration, not external black-box automation.
 - The normal app is still a development-only preview. OfflineLicense has no production trust keys configured. Operational POS, alternate units, printing, backup/restore UI, installer authorization and real 4 GB Windows hardware acceptance remain release work. A physical Visual Studio workstation handover and independent developer review have not been performed.
@@ -55,8 +59,8 @@ Repository inventory: 72 C# files under src, including the two native Smoke fixt
 
 On a Windows development machine, install Git, PowerShell 7 and a stable .NET 10 SDK. Run `pwsh -File scripts/Initialize-Development.ps1`, then open `BusinessLite.slnx` in a compatible Visual Studio or build the solution using `dotnet build BusinessLite.slnx -c Release`. The initializer enforces the pinned dependency revision and does not reset existing checkouts. The IDE Development launch profiles supply the required `--development` argument. Native and licence CI now run the same initializer; native WPF CI additionally verifies the complete solution build. Use development branch only.
 
-- Normal native builds: dotnet build src/BusinessLite.WinForms/BusinessLite.WinForms.csproj -c Release and corresponding Wpf project.
-- Explicit UI smoke builds: same projects with -c Smoke. Use --ui-test only with this configuration; it creates a disposable synthetic database. Release and Debug exclude Testing sources and reject the test argument. The CI builds both variants and checks rejection, then executes the existing smoke scenarios and verifies 37 captures per host.
+- Active native build: `dotnet build src/BusinessLite.Wpf/BusinessLite.Wpf.csproj -c Release`. WinForms can be built explicitly for fallback evaluation.
+- Explicit UI smoke builds: same projects with -c Smoke. Use --ui-test only with this configuration; it creates a disposable synthetic database. Release and Debug exclude Testing sources and reject the test argument. Routine WPF CI builds both configurations and checks rejection, then executes the existing smoke scenarios and verifies 37 WPF captures. The previous dual-host result is historical evidence.
 - Database regression: `dotnet test tests/BusinessLite.DatabaseTests -c Release`.
 - WPF command and view-model regression: `dotnet test tests/BusinessLite.Wpf.Tests -c Release` on Windows.
 - To run the normal development host, use --development. No real customer data or production deployment.
@@ -69,7 +73,7 @@ Architectural choice: do not split an already small development feature into add
 
 ## Remaining operational product work (not refactoring)
 
-- Final Windows host selection, 4 GB physical-machine performance and 50,000-product search benchmark.
+- WPF physical-machine performance on 4 GB RAM and 50,000-product search benchmark.
 - Alternate units, operational POS posting, inventory/purchase and settlement/return workflows, depending on agreed feature scope.
 - Operational role enforcement, signed licence enforcement, RDLC printing and verified backup/restore UI.
 - Installer/OS authorization for commissioning, real device testing and production acceptance.
