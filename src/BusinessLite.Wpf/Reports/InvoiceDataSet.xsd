@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xs:schema id="InvoiceDataSet" xmlns="" xmlns:xs="http://www.w3.org/2001/XMLSchema"
+  xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+  <!-- Static typed dataset for committed sale snapshots. -->
+  <xs:element name="InvoiceDataSet" msdata:IsDataSet="true" msdata:UseCurrentLocale="false">
+    <xs:complexType>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element name="InvoiceHeader">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="BusinessName" type="xs:string" minOccurs="0" />
+              <xs:element name="ReceiptNumber" type="xs:string" minOccurs="0" />
+              <xs:element name="DateText" type="xs:string" minOccurs="0" />
+              
+              <xs:element name="CurrencyCode" type="xs:string" minOccurs="0" />
+              
+              <xs:element name="TotalAmount" type="xs:decimal" minOccurs="0" />
+              <xs:element name="CashReceived" type="xs:decimal" minOccurs="0" />
+              <xs:element name="ChangeAmount" type="xs:decimal" minOccurs="0" />
+              
+              
+              <xs:element name="MerchantAddress" type="xs:string" minOccurs="0" />
+              <xs:element name="MerchantPhone" type="xs:string" minOccurs="0" />
+              
+              <xs:element name="CustomerName" type="xs:string" minOccurs="0" />
+              
+              
+              
+              
+              
+              
+              
+              
+              
+              <xs:element name="SubtotalAmount" type="xs:decimal" minOccurs="0" />
+              <xs:element name="DiscountAmount" type="xs:decimal" minOccurs="0" />
+              <xs:element name="PaymentSummary" type="xs:string" minOccurs="0" />
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="InvoiceLines">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="LineNumber" type="xs:int" minOccurs="0" />
+              <xs:element name="ProductName" type="xs:string" minOccurs="0" />
+              <xs:element name="Quantity" type="xs:decimal" minOccurs="0" />
+              <xs:element name="UnitPrice" type="xs:decimal" minOccurs="0" />
+              <xs:element name="LineTotal" type="xs:decimal" minOccurs="0" />
+              
+              <xs:element name="UnitCode" type="xs:string" minOccurs="0" />
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+      </xs:choice>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

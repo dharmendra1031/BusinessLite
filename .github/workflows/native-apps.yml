@@ -46,7 +46,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           [xml]$report = Get-Content -Raw TestResults/wpf/wpf.trx
           $counts = $report.TestRun.ResultSummary.Counters
-          if ([int]$counts.total -ne 3 -or [int]$counts.passed -ne 3) { throw "Expected three passing WPF test scenarios." }
+          if ([int]$counts.total -ne 4 -or [int]$counts.passed -ne 4) { throw "Expected four passing WPF test scenarios." }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

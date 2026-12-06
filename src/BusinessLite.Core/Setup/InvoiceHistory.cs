@@ -1,0 +1,150 @@
+using BusinessLite.Core.Database;
+using BusinessLite.Core.Products;
+using BusinessLite.Core.Security;
+using Microsoft.Data.Sqlite;
+
+namespace BusinessLite.Core.Setup;
+
+internal sealed record InvoiceListRow(long Id, string Number, string Date, string Customer, long TotalPaise);
+internal sealed record InvoiceLine(int Number, string Name, decimal Quantity, string Unit, long RatePaise, long TotalPaise);
+internal sealed record InvoiceSnapshot(string Merchant, string Address, string Phone, string Number, string Date,
+    string Currency, string Customer, string Layout, long Subtotal, long Discount, long Total,
+    long Cash, long Upi, long Tender, long Change, long Outstanding, string DueDate,
+    IReadOnlyList<InvoiceLine> Lines);
+
+public sealed partial class OwnerPreviewSession
+{
+    internal IReadOnlyList<InvoiceListRow> ReadInvoiceHistory(OwnerBusinessPreview expected, long beforeId = long.MaxValue)
+    {
+        lock (gate)
+        {
+            var scope = OperationalScope(expected);
+            using var db = LocalDatabase.Open(path);
+            using var tx = db.BeginTransaction(deferred: true);
+            RequireInvoiceScope(db, tx, scope);
+            using var cmd = db.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                SELECT Id,Series,Number,BusinessDate,COALESCE(PartyNameSnapshot,''),TotalPaise
+                FROM Documents WHERE BusinessId=$b AND LocationId=$l AND Type='Sale' AND State='Posted'
+                    AND Id<$before ORDER BY Id DESC LIMIT 51;
+                """;
+            cmd.Parameters.AddWithValue("$b", scope.BusinessId);
+            cmd.Parameters.AddWithValue("$l", scope.LocationId);
+            cmd.Parameters.AddWithValue("$before", beforeId);
+            using var row = cmd.ExecuteReader();
+            var list = new List<InvoiceListRow>();
+            while (row.Read())
+                list.Add(new(row.GetInt64(0), row.GetString(1) + "-" + row.GetInt64(2), row.GetString(3),
+                    row.GetString(4), row.GetInt64(5)));
+            return list.AsReadOnly();
+        }
+    }
+
+    private void RequireInvoiceScope(SqliteConnection db, SqliteTransaction tx, OwnerBusinessPreview scope)
+    {
+        if (OwnerScopeRepository.ReadScopes(db, tx, ownerId, scope.BusinessId, scope.LocationId,
+            installationId, securityRevision).Count != 1)
+            throw new UnauthorizedAccessException("Invoice access denied.");
+    }
+
+    internal InvoiceSnapshot ReadPostedInvoice(OwnerBusinessPreview expected, long id)
+    {
+        lock (gate)
+        {
+            var scope = OperationalScope(expected);
+            using var db = LocalDatabase.Open(path);
+            using var tx = db.BeginTransaction(deferred: true);
+            RequireInvoiceScope(db, tx, scope);
+            using var cmd = db.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.Parameters.AddWithValue("$b", scope.BusinessId);
+            cmd.Parameters.AddWithValue("$l", scope.LocationId);
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.CommandText = """
+                SELECT r.MerchantName,COALESCE(r.Address,''),COALESCE(r.Phone,''),d.Series,d.Number,d.BusinessDate,
+                    d.Currency,COALESCE(d.PartyNameSnapshot,''),r.Layout,d.SubtotalPaise,d.DiscountPaise,d.TotalPaise,
+                    COALESCE(d.CreditDueDate,''),d.RequestKey,d.RequestHash,d.PartyId
+                FROM Documents d JOIN ReceiptProfiles r ON r.BusinessId=d.BusinessId AND r.Id=d.ReceiptProfileId
+                WHERE d.BusinessId=$b AND d.LocationId=$l AND d.Id=$id AND d.Type='Sale' AND d.State='Posted';
+                """;
+            string merchant, address, phone, number, date, currency, customer, layout, due, key, hash;
+            long subtotal, discount, total;
+            long? party;
+            using (var row = cmd.ExecuteReader())
+            {
+                if (!row.Read()) throw new InvalidOperationException("Posted invoice unavailable in this business and location.");
+                merchant = row.GetString(0);
+                address = row.GetString(1);
+                phone = row.GetString(2);
+                number = row.GetString(3) + "-" + row.GetInt64(4);
+                date = row.GetString(5);
+                currency = row.GetString(6);
+                customer = row.GetString(7);
+                layout = row.GetString(8);
+                subtotal = row.GetInt64(9);
+                discount = row.GetInt64(10);
+                total = row.GetInt64(11);
+                due = row.GetString(12);
+                key = row.GetString(13);
+                hash = row.GetString(14);
+                party = row.IsDBNull(15) ? null : row.GetInt64(15);
+            }
+            cmd.Parameters.RemoveAt("$l");
+            cmd.CommandText = """
+                SELECT dl.LineNo,dl.ProductNameSnapshot,dl.QuantityTicks,u.TicksPerUnit,dl.UnitCodeSnapshot,
+                    dl.RatePaise,dl.NetPaise,dl.GrossPaise
+                FROM DocumentLines dl JOIN ProductUnits pu ON pu.BusinessId=dl.BusinessId
+                    AND pu.BusinessProductId=dl.BusinessProductId AND pu.Id=dl.ProductUnitId
+                JOIN Units u ON u.Id=pu.UnitId
+                WHERE dl.BusinessId=$b AND dl.DocumentId=$id ORDER BY dl.LineNo;
+                """;
+            var lines = new List<InvoiceLine>();
+            long gross = 0;
+            using (var row = cmd.ExecuteReader())
+            {
+                while (row.Read())
+                {
+                    lines.Add(new(row.GetInt32(0), row.GetString(1), (decimal)row.GetInt64(2) / row.GetInt64(3),
+                        row.GetString(4), row.GetInt64(5), row.GetInt64(6)));
+                    gross = checked(gross + row.GetInt64(7));
+                }
+            }
+            if (lines.Count == 0 || lines.Count > 200 || lines.Sum(l => l.TotalPaise) != total || gross != subtotal)
+                throw new InvalidOperationException("Invoice totals require reconciliation.");
+            cmd.CommandText = """
+                SELECT p.Method,p.AmountPaise,p.TenderPaise,p.ChangePaise,p.RequestKey,p.RequestHash,
+                    p.Direction,p.Currency,p.PartyId,p.LocationId,a.AppliedPaise
+                FROM PaymentAllocations a JOIN Payments p ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
+                WHERE a.BusinessId=$b AND a.DocumentId=$id AND p.Purpose='Sale';
+                """;
+            long cash = 0, upi = 0, tender = 0, change = 0;
+            using (var row = cmd.ExecuteReader())
+            {
+                while (row.Read())
+                {
+                    string method = row.GetString(0);
+                    long amount = row.GetInt64(1);
+                    if (row.GetString(4) != key + ":" + method || row.GetString(5) != hash ||
+                        row.GetString(6) != "IN" || row.GetString(7) != currency ||
+                        (row.IsDBNull(8) ? (long?)null : row.GetInt64(8)) != party ||
+                        row.GetInt64(9) != scope.LocationId || row.GetInt64(10) != amount)
+                        throw new InvalidOperationException("Original payment requires reconciliation.");
+                    if (method == "Cash" && cash == 0)
+                    {
+                        cash = amount;
+                        tender = row.GetInt64(2);
+                        change = row.GetInt64(3);
+                    }
+                    else if (method == "UPI" && upi == 0) upi = amount;
+                    else throw new InvalidOperationException("Duplicate or unsupported original payment.");
+                }
+            }
+            var allocation = SaleSettlement.Calculate(total, cash, upi, tender, due.Length > 0, upi > 0);
+            if (allocation.ChangePaise != change || (allocation.OutstandingPaise > 0 && customer.Length == 0))
+                throw new InvalidOperationException("Original settlement requires reconciliation.");
+            return new(merchant, address, phone, number, date, currency, customer, layout, subtotal, discount,
+                total, cash, upi, tender, change, allocation.OutstandingPaise, due, lines.AsReadOnly());
+        }
+    }
+}

@@ -32,6 +32,7 @@ internal sealed partial class PosPreviewWindow : Window
             Title = "BusinessLite — POS billing";
             billingMode.Text = "Licensed checkout • Invoice saved atomically";
             paymentButton.Content = "Save invoice (F8)";
+            invoiceHistory.Visibility = Visibility.Visible;
         }
         Loaded += async (_, _) =>
         {
@@ -294,6 +295,14 @@ internal sealed partial class PosPreviewWindow : Window
             if (pending.Receipt is not null) { cart.Clear(); ResetCustomer(); RefreshCart(); }
             settlement.Text = text;
         }
+    }
+
+    private void InvoiceHistoryClick(object sender, RoutedEventArgs e)
+    {
+        if (!Ready || !Operational) return;
+        var window = new InvoiceHistoryWindow(workspace, scope) { Owner = this };
+        window.ShowDialog();
+        if (window.AccessDenied) { AccessDenied = true; Close(); }
     }
 
     private async void PaymentClick(object sender, RoutedEventArgs e) => await ShowPaymentAsync();

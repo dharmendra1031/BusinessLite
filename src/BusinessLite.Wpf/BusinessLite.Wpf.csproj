@@ -17,6 +17,11 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="BusinessLite.Wpf.Tests" />
+    <PackageReference Include="ReportViewerCore.NETCore" Version="15.1.33" />
+    <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.14" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
+    <EmbeddedResource Include="Reports/*.rdlc" />
+    <EmbeddedResource Include="Reports/InvoiceDataSet.xsd" />
     <ProjectReference Include="../BusinessLite.Core/BusinessLite.Core.csproj" />
     <ProjectReference Include="../BusinessLite.Licensing/BusinessLite.Licensing.csproj" />
   </ItemGroup>

@@ -709,6 +709,20 @@ internal static class StagedProductTests
         Check(credit.Receipt is { Number: 3 } && restarted.ResolvePendingSale(refreshed) == credit &&
             PartyLedgerService.Read(path, refreshed, customerId).ReceivablePaise == 1000, "Licensed credit posts once");
         restarted.AcknowledgePendingSale(refreshed, credit);
+        var receipt = restarted.ReadPostedInvoice(refreshed, credit.Receipt!.Id);
+        Check(receipt.Cash == 500 && receipt.Upi == 500 && receipt.Outstanding == 1000 &&
+            receipt.Total == 2000 && receipt.Lines.Single().Quantity == 2 && receipt.Customer == "Credit customer",
+            "Invoice uses original posted amounts and exact unit quantities");
+        PartyLedgerService.Pay(path, refreshed, customerId, credit.Receipt.Id, Guid.NewGuid().ToString("N"),
+            400, 1000, "Cash", false);
+        var reprint = restarted.ReadPostedInvoice(refreshed, credit.Receipt.Id);
+        Check(reprint.Outstanding == 1000 && reprint.Cash == 500 &&
+            PartyLedgerService.Read(path, refreshed, customerId).ReceivablePaise == 600,
+            "Later collections do not alter original invoice");
+        Check(restarted.ReadInvoiceHistory(refreshed).Count == 3 &&
+            restarted.ReadInvoiceHistory(refreshed, credit.Receipt.Id).Count == 2, "Invoice history cursor");
+        Reject<UnauthorizedAccessException>(() => other.ReadPostedInvoice(refreshed, credit.Receipt.Id),
+            "Cross-business receipt denied");
         Reject<ArgumentException>(() => restarted.PostOperationalSale(refreshed, cart.Lines,
             2000, 0, 0, 0, false, customerId, due.AddDays(-365)), "Invalid due date rejected");
         Execute($"UPDATE BusinessUsers SET Active=0 WHERE BusinessId={a};");

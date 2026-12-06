@@ -166,6 +166,23 @@ public sealed class DevelopmentWorkspace : IDisposable
             (IReadOnlyList<PartyContact>)Array.Empty<PartyContact>()));
     }
 
+    internal Task<ProductOperationResult<IReadOnlyList<InvoiceListRow>>> ReadInvoiceHistoryAsync(OwnerBusinessPreview expected, long beforeId)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope) || scope != expected)
+            return Task.FromResult(new ProductOperationResult<IReadOnlyList<InvoiceListRow>>(
+                Array.Empty<InvoiceListRow>(), ProductOperationError.AccessDenied, "Business selection changed."));
+        return Task.Run(() => CheckoutOperation(() => session.ReadInvoiceHistory(scope, beforeId),
+            (IReadOnlyList<InvoiceListRow>)Array.Empty<InvoiceListRow>()));
+    }
+
+    internal Task<ProductOperationResult<InvoiceSnapshot?>> ReadPostedInvoiceAsync(OwnerBusinessPreview expected, long id)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope) || scope != expected)
+            return Task.FromResult(new ProductOperationResult<InvoiceSnapshot?>(null,
+                ProductOperationError.AccessDenied, "Business selection changed."));
+        return Task.Run(() => CheckoutOperation<InvoiceSnapshot?>(() => session.ReadPostedInvoice(scope, id), null));
+    }
+
     internal Task<ProductOperationResult<PendingSale?>> ResolveSaleAsync(OwnerBusinessPreview expected)
     {
         if (!TryCaptureProductScope(out var session, out var scope) || scope != expected)
