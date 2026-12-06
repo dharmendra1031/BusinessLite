@@ -28,11 +28,6 @@ internal sealed partial class SetupWindow
     private CheckBox productTrack => productEditor.productTrack;
     private Button productSave => productEditor.productSave;
     private Button productCancel => productEditor.productCancel;
-    private StagedProduct? editingProduct
-    {
-        get => productEditor.EditingProduct;
-        set => productEditor.EditingProduct = value;
-    }
 
     private void AnimateHeading(TextBlock heading)
     {
@@ -109,29 +104,28 @@ internal sealed partial class SetupWindow
         status.Text = rows.Count + " product(s) shown.";
     }
 
-    private static string PriceText(long? price) => ProductApplicationService.FormatPrice(price);
     private void ProductEditor(StagedProduct? row)
     {
         if(!HasProductScope()) return;
-        Page(row is null ? SetupPage.ProductCreate : SetupPage.ProductPrice);editingProduct=row;
+        Page(row is null ? SetupPage.ProductCreate : SetupPage.ProductPrice);
+        bool allowInventory = preview!.Modules.HasFlag(ShopModules.Inventory);
+        productEditor.Begin(row, allowInventory);
         if(row is null)
         {
             var fields=new WrapPanel {Orientation=Orientation.Horizontal};body.Children.Add(fields);
             var identity=Card(fields,"Product details","Name and base unit are required.",330);
-            Field(identity,"Product name *",productName,294);Field(identity,"Base stock unit *",productUnit,294);productUnit.SelectedIndex=0;
+            Field(identity,"Product name *",productName,294);Field(identity,"Base stock unit *",productUnit,294);
             Field(identity,"Item code / SKU (optional)",productSku,294);
             Field(identity,"Barcode (optional)",productBarcode,294);
             var pricing=Card(fields,"Pricing & inventory","Set a price per base unit, not per pack.",330);
             Field(pricing,"Selling price ("+preview!.Currency+", optional)",productPrice,294);
             pricing.Children.Add(Copy("Leave blank if the item is not priced yet.",12,Muted));
-            if(preview.Modules.HasFlag(ShopModules.Inventory))
-            {productTrack.IsChecked=true;pricing.Children.Add(productTrack);}
+            if(allowInventory) pricing.Children.Add(productTrack);
         }
         else
         {
             var card=Card(body,"Selling price",row.Name+" • "+row.BaseUnitCode,550);
             Field(card,"Price per "+row.BaseUnitCode+" ("+preview!.Currency+", optional)",productPrice,500);
-            productPrice.Text=row.SellingPricePaise.HasValue?PriceText(row.SellingPricePaise):"";
         }
         Actions(productSave,productCancel);productSave.IsDefault=true;PrepareKeyboard(row is null?productName:productPrice);
     }
@@ -151,7 +145,7 @@ internal sealed partial class SetupWindow
         // Capture all control values before dispatching the operation.
         var scope = preview!;
         var session = ownerSession!;
-        var existing = editingProduct;
+        var existing = productEditor.EditingProduct;
         var price = validation.PricePaise;
         NewStagedProduct? input = productEditor.CreateInput(price);
 

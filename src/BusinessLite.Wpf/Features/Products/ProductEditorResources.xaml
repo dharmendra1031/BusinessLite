@@ -1,0 +1,19 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Controls remain individually hosted by the current shell during migration. -->
+    <TextBox x:Key="ProductName" x:Shared="False" MaxLength="300"
+             Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+    <ComboBox x:Key="ProductUnit" x:Shared="False"
+              ItemsSource="{Binding Units, Mode=OneWay}"
+              SelectedItem="{Binding Unit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+    <TextBox x:Key="ProductPrice" x:Shared="False" MaxLength="16"
+             Text="{Binding Price, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+    <TextBox x:Key="ProductSku" x:Shared="False" MaxLength="128"
+             Text="{Binding Sku, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+    <TextBox x:Key="ProductBarcode" x:Shared="False" MaxLength="128"
+             Text="{Binding Barcode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+    <CheckBox x:Key="ProductTrack" x:Shared="False" Content="Track inventory"
+              IsChecked="{Binding TrackStock, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+    <Button x:Key="ProductSave" x:Shared="False" Content="Save product" />
+    <Button x:Key="ProductCancel" x:Shared="False" Content="Cancel" />
+</ResourceDictionary>

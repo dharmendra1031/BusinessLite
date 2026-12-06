@@ -136,22 +136,35 @@ internal sealed partial class SetupWindow
                 throw new Exception("Product XAML bindings or columns missing");
             if(productGrid.Items.Count!=0) throw new Exception("Unexpected initial products");
             Click(productAdd);
+            if (!System.Windows.Data.BindingOperations.IsDataBound(productName, TextBox.TextProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productPrice, TextBox.TextProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productSku, TextBox.TextProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productBarcode, TextBox.TextProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productUnit, System.Windows.Controls.Primitives.Selector.SelectedItemProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productTrack, System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty))
+                throw new Exception("Product editor XAML bindings missing");
+            if (productUnit.SelectedItem is null)
+                throw new Exception("Product editor default unit missing");
             if(productName.Parent is null || productPrice.Parent is null || productName.Parent==productPrice.Parent ||
                 !navigation.Children.OfType<Border>().Any(border=>border.Child is TextBlock label && label.Text.Contains("Snack Shop")))
                 throw new Exception("Business SaaS-inspired product layout missing.");
             if(productTrack.Parent is not null) throw new Exception("Inventory OFF shows tracking");
             Click(productSave);await pendingProductAction;
             if(invalidField!=productName) throw new Exception("Product name validation missing");
-            productName.Text="Samosa";productPrice.Text="10";productSku.Text="SN-1";productBarcode.Text="4006381333932";
+            productName.SetCurrentValue(TextBox.TextProperty, "Samosa");productPrice.SetCurrentValue(TextBox.TextProperty, "10");productSku.SetCurrentValue(TextBox.TextProperty, "SN-1");productBarcode.SetCurrentValue(TextBox.TextProperty, "4006381333932");
             Click(productSave);await pendingProductAction;
             if(invalidField!=productBarcode) throw new Exception("Invalid barcode not highlighted");
-            productBarcode.Text="4006381333931";
+            productBarcode.SetCurrentValue(TextBox.TextProperty, "4006381333931");
             Capture("10-product-create");
             Click(productSave);await pendingProductAction;
             if(productGrid.Items.Count!=1) throw new Exception("Product create UI failed");
             Capture("09-products");
             if(lastOutcome!="success" || actionBusy || !shell.IsEnabled) throw new Exception("Success feedback or action restoration missing");
-            Click(productAdd);productName.Text="Duplicate";productPrice.Text="11";productSku.Text="SN-1";
+            Click(productAdd);
+            if (productName.Text.Length != 0 || productPrice.Text.Length != 0 ||
+                productSku.Text.Length != 0 || productBarcode.Text.Length != 0)
+                throw new Exception("Product editor draft was not reset");
+            productName.SetCurrentValue(TextBox.TextProperty, "Duplicate");productPrice.SetCurrentValue(TextBox.TextProperty, "11");productSku.SetCurrentValue(TextBox.TextProperty, "SN-1");
             Click(productSave);await pendingProductAction;
             if(lastOutcome!="failure" || productName.Text!="Duplicate" || actionBusy || !productSave.IsEnabled)
                 throw new Exception("Failure popup or input retention missing");
@@ -164,7 +177,7 @@ internal sealed partial class SetupWindow
             productSearch.Text="04006381333931";Click(productFind);await pendingProductAction;
             if(productGrid.Items.Count!=1) throw new Exception("Equivalent barcode UI search failed");
             productGrid.SelectedIndex=0;Click(productEdit);
-            productPrice.Text="12.50";Capture("11-product-price");
+            productPrice.SetCurrentValue(TextBox.TextProperty, "12.50");Capture("11-product-price");
             Click(productSave);await pendingProductAction;
             if(productGrid.Items.Count!=1 || productGrid.Items[0] is not ProductDisplay changedProduct || changedProduct.Source.SellingPricePaise!=1250)
                 throw new Exception("Product price UI failed");

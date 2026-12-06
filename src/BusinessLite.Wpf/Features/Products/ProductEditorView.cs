@@ -1,44 +1,48 @@
-using BusinessLite.Core.Setup;
-using BusinessLite.Core.Products;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Media;
+using BusinessLite.Core.Products;
+using BusinessLite.Core.Setup;
 
 namespace BusinessLite.Wpf;
 
-// Owns editor controls and draft state; no navigation or database operations.
+// Loads native controls from XAML and delegates draft state to the view model.
 internal sealed class ProductEditorView
 {
-    internal readonly TextBox productName=new(){MaxLength=300};
-    internal readonly ComboBox productUnit=new();
-    internal readonly TextBox productPrice=new(){MaxLength=16};
-    internal readonly TextBox productSku=new(){MaxLength=128};
-    internal readonly TextBox productBarcode=new(){MaxLength=128};
-    internal readonly CheckBox productTrack=new(){Content="Track inventory"};
-    internal readonly Button productSave=new(){Content="Save product"};
-    internal readonly Button productCancel=new(){Content="Cancel"};
-    internal StagedProduct? EditingProduct { get; set; }
+    private readonly ProductEditorViewModel viewModel = new();
+
+    internal TextBox productName { get; }
+    internal ComboBox productUnit { get; }
+    internal TextBox productPrice { get; }
+    internal TextBox productSku { get; }
+    internal TextBox productBarcode { get; }
+    internal CheckBox productTrack { get; }
+    internal Button productSave { get; }
+    internal Button productCancel { get; }
 
     internal ProductEditorView()
     {
-        productUnit.ItemsSource=OwnerPreviewSession.StandardUnits;
+        var resources = new ResourceDictionary
+        {
+            Source = new Uri("/BusinessLite.Wpf;component/Features/Products/ProductEditorResources.xaml", UriKind.Relative)
+        };
+        productName = (TextBox)resources["ProductName"];
+        productUnit = (ComboBox)resources["ProductUnit"];
+        productPrice = (TextBox)resources["ProductPrice"];
+        productSku = (TextBox)resources["ProductSku"];
+        productBarcode = (TextBox)resources["ProductBarcode"];
+        productTrack = (CheckBox)resources["ProductTrack"];
+        productSave = (Button)resources["ProductSave"];
+        productCancel = (Button)resources["ProductCancel"];
+
+        foreach (var field in new Control[] { productName, productUnit, productPrice, productSku, productBarcode, productTrack })
+            field.DataContext = viewModel;
     }
 
-    internal void Reset()
-    {
-        productName.Clear();
-        productPrice.Clear();
-        productSku.Clear();
-        productBarcode.Clear();
-        productUnit.SelectedIndex = -1;
-        productTrack.IsChecked = false;
-        EditingProduct = null;
-    }
-
-    internal ProductDraftValidation ValidateDraft() =>
-        ProductApplicationService.ValidateDraft(EditingProduct is null, productName.Text,
-            productUnit.SelectedItem as StandardUnit, productBarcode.Text, productPrice.Text);
+    internal StagedProduct? EditingProduct => viewModel.EditingProduct;
+    internal void Begin(StagedProduct? product, bool allowInventory) => viewModel.Begin(product, allowInventory);
+    internal void Reset() => viewModel.Reset();
+    internal ProductDraftValidation ValidateDraft() => viewModel.ValidateDraft();
+    internal NewStagedProduct? CreateInput(long? pricePaise) => viewModel.CreateInput(pricePaise);
 
     internal Control FieldFor(ProductField field) => field switch
     {
@@ -47,9 +51,4 @@ internal sealed class ProductEditorView
         ProductField.Barcode => productBarcode,
         _ => productPrice
     };
-
-    internal NewStagedProduct? CreateInput(long? pricePaise) => EditingProduct is null
-        ? new(productName.Text, ((StandardUnit)productUnit.SelectedItem!).Code, pricePaise,
-            productTrack.Parent is not null && productTrack.IsChecked == true, productSku.Text, productBarcode.Text)
-        : null;
 }
