@@ -12,7 +12,7 @@ internal sealed partial class SetupWindow
 {
     private readonly bool uiTest;
     private readonly Button productsNav = new() { Content = "Products" };
-    private readonly ProductListView productList = new(Canvas, Ink);
+    private readonly ProductListView productList = new();
     private readonly ProductEditorView productEditor = new();
 
     private TextBox productSearch => productList.productSearch;
@@ -84,7 +84,7 @@ internal sealed partial class SetupWindow
     {
         if (!HasProductScope() || productGrid.Parent is null) return;
 
-        var result = ProductApplicationService.Search(ownerSession!, preview!, productSearch.Text);
+        var result = ProductApplicationService.Search(ownerSession!, preview!, productList.SearchQuery);
         if (result.Error == ProductOperationError.AccessDenied)
         {
             OwnerLoginPage();
@@ -192,7 +192,7 @@ internal sealed partial class SetupWindow
         if (actionBusy || !HasProductScope() || productGrid.Parent is null) return;
         var scope = preview!;
         var session = ownerSession!;
-        string query = productSearch.Text;
+        string query = productList.SearchQuery;
 
         ProductOperationResult<IReadOnlyList<StagedProduct>> result;
         BeginAction(productFind, "Loading…", false);

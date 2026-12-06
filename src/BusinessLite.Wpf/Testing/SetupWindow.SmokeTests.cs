@@ -130,6 +130,10 @@ internal sealed partial class SetupWindow
                 navigation.Children.Contains(newShop)) throw new Exception("Owner preview failed");
             Capture("08-owner-dashboard");
             Click(productsNav);
+            if (!System.Windows.Data.BindingOperations.IsDataBound(productGrid, ItemsControl.ItemsSourceProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productSearch, TextBox.TextProperty) ||
+                productGrid.Columns.Count != 5)
+                throw new Exception("Product XAML bindings or columns missing");
             if(productGrid.Items.Count!=0) throw new Exception("Unexpected initial products");
             Click(productAdd);
             if(productName.Parent is null || productPrice.Parent is null || productName.Parent==productPrice.Parent ||

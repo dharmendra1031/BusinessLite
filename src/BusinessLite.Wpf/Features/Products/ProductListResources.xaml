@@ -1,0 +1,43 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="ProductGridAlternateBrush" Color="#F4F7FC" />
+    <SolidColorBrush x:Key="ProductGridHeaderBrush" Color="#F6F8FC" />
+    <SolidColorBrush x:Key="ProductGridTextBrush" Color="#172437" />
+    <SolidColorBrush x:Key="ProductGridLineBrush" Color="#E9EDF4" />
+
+    <Style x:Key="ProductGridHeaderStyle" TargetType="{x:Type DataGridColumnHeader}">
+        <Setter Property="Background" Value="{StaticResource ProductGridHeaderBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource ProductGridTextBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="8" />
+    </Style>
+    <Style x:Key="ProductGridPriceStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="TextAlignment" Value="Right" />
+        <Setter Property="Margin" Value="4,0,8,0" />
+    </Style>
+
+    <!-- The development shell owns layout and reparenting until its XAML migration. -->
+    <TextBox x:Key="ProductSearch" x:Shared="False" MaxLength="300"
+             Text="{Binding SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+    <Button x:Key="ProductFind" x:Shared="False" Content="Search" />
+    <Button x:Key="ProductAdd" x:Shared="False" Content="New product" />
+    <Button x:Key="ProductEdit" x:Shared="False" Content="Edit selling price" />
+    <DataGrid x:Key="ProductGrid" x:Shared="False" AutomationProperties.Name="Products"
+              ItemsSource="{Binding Rows, Mode=OneWay}"
+              IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
+              AutoGenerateColumns="False" SelectionMode="Single" SelectionUnit="FullRow"
+              HeadersVisibility="Column" Height="230" Background="White" RowHeight="32"
+              GridLinesVisibility="Horizontal"
+              AlternatingRowBackground="{StaticResource ProductGridAlternateBrush}"
+              HorizontalGridLinesBrush="{StaticResource ProductGridLineBrush}"
+              ColumnHeaderStyle="{StaticResource ProductGridHeaderStyle}">
+        <DataGrid.Columns>
+            <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2.5*" MinWidth="100" />
+            <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="1*" MinWidth="52" />
+            <DataGridTextColumn Header="Selling price" Binding="{Binding Price}" Width="1.4*" MinWidth="95"
+                                ElementStyle="{StaticResource ProductGridPriceStyle}" />
+            <DataGridTextColumn Header="SKU" Binding="{Binding Sku}" Width="1.2*" MinWidth="72" />
+            <DataGridTextColumn Header="Barcode" Binding="{Binding Barcode}" Width="1.6*" MinWidth="100" />
+        </DataGrid.Columns>
+    </DataGrid>
+</ResourceDictionary>
