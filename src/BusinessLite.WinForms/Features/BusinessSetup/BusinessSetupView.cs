@@ -1,5 +1,4 @@
 using BusinessLite.Core.Setup;
-using BusinessLite.Licensing;
 
 namespace BusinessLite.WinForms;
 
@@ -24,15 +23,15 @@ internal sealed class BusinessSetupView
     internal bool Validate(TextBox developerPassword, Func<Control, string, bool> invalid)
     {
         if(string.IsNullOrWhiteSpace(BusinessName.Text)) return invalid(BusinessName,"Enter the business name.");
-        if(string.IsNullOrWhiteSpace(BusinessType.Text)) return invalid(BusinessType,"Enter the business BusinessType.");
-        if(Profile.SelectedItem is not ShopProfile) return invalid(Profile,"Select a business Profile.");
+        if(string.IsNullOrWhiteSpace(BusinessType.Text)) return invalid(BusinessType,"Enter the business type.");
+        if(Profile.SelectedItem is not ShopProfile) return invalid(Profile,"Select a business profile.");
         if(string.IsNullOrWhiteSpace(OwnerUsername.Text)) return invalid(OwnerUsername,"Enter the owner username.");
         if(!ExistingOwner.Checked && string.IsNullOrWhiteSpace(OwnerName.Text))
             return invalid(OwnerName,"Enter the owner display name.");
-        if(OwnerPassword.Text.Length==0) return invalid(OwnerPassword,"Enter the owner developerPassword.");
+        if(OwnerPassword.Text.Length==0) return invalid(OwnerPassword,"Enter the owner password.");
         if(!ExistingOwner.Checked && OwnerPassword.Text.Length<12)
             return invalid(OwnerPassword,"Choose an owner password with at least 12 characters.");
-        if(developerPassword.Text.Length==0) return invalid(developerPassword,"Enter the developer developerPassword.");
+        if(developerPassword.Text.Length==0) return invalid(developerPassword,"Enter the developer password.");
         return true;
     }
 }

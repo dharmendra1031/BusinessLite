@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
 using BusinessLite.Core.Setup;
-using BusinessLite.Licensing;
 
 namespace BusinessLite.Wpf;
 
@@ -18,8 +17,8 @@ internal sealed class LoginView
 
     internal bool Validate(bool fresh, Func<Control, string, bool> invalid)
     {
-        if(string.IsNullOrWhiteSpace(Username.Text)) return invalid(Username,"Enter the developer Username.");
-        if(Password.Password.Length==0) return invalid(Password,"Enter the developer Password.");
+        if(string.IsNullOrWhiteSpace(Username.Text)) return invalid(Username,"Enter the developer username.");
+        if(Password.Password.Length==0) return invalid(Password,"Enter the developer password.");
         if(fresh && Password.Password.Length<12) return invalid(Password,"Choose a developer password with at least 12 characters.");
         if(fresh && string.IsNullOrWhiteSpace(DeveloperName.Text)) return invalid(DeveloperName,"Enter the developer display name.");
         return true;
