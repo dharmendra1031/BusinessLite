@@ -12,6 +12,7 @@ internal interface ISetupPageHost
     void CompleteInlinePage(Button? defaultButton, Control focus);
     void FocusField(Control control);
     void RefreshLayout();
+    void RefreshTabOrder();
     void ClearValidation();
     void ShowValidation(Control control, string message);
     void ReturnToOwnerLogin();
