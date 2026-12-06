@@ -50,3 +50,5 @@ Use the root .editorconfig for new and modified source. Keep domain/application 
 New or modified behavior needs a regression test. Do not treat partial-class extraction or line count as an architectural acceptance metric. Shared UI-independent rules and repository boundaries are preferred to duplicating logic or introducing generic abstractions without a real need.
 
 Database CI now builds Core and the integration test project with compiler/build warnings treated as errors before executing the tests. Native dependency and style analysis are not yet zero-warning gates. The staged module tests also force an audit-write failure and verify revision and flags roll back together.
+
+Native Release and Smoke builds also use -warnaserror. WPF product creation and price-editor navigation now use bound commands; async save/search remain view-coordinated until their action lifecycle can be safely separated.

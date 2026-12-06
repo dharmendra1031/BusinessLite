@@ -11,7 +11,7 @@ internal sealed partial class SetupWindow
 {
     private readonly bool uiTest;
     private readonly Button productsNav = new() { Content = "Products" };
-    private readonly ProductListView productList = new();
+    private readonly ProductListView productList;
     private readonly ProductEditorView productEditor = new();
 
     private TextBox productSearch => productList.productSearch;
@@ -48,12 +48,15 @@ internal sealed partial class SetupWindow
     private void WireProducts()
     {
         productsNav.Click+=(_,_)=>ProductsPage();productFind.Click+=(_,_)=>pendingProductAction=SearchProductsAsync();
-        productAdd.Click+=(_,_)=>ProductEditor(null);
-        productEdit.Click+=(_,_)=>{
-            if (productList.SelectedProduct is StagedProduct row) ProductEditor(row);
-            else status.Text="Select a product to edit its price.";
-        };
         productSave.Click+=(_,_)=>pendingProductAction=SaveProductAsync();productCancel.Click+=(_,_)=>ProductsPage();
+    }
+
+    private void EditSelectedProduct()
+    {
+        if (productList.SelectedProduct is StagedProduct row)
+            ProductEditor(row);
+        else
+            status.Text = "Select a product to edit its price.";
     }
 
     private void ClearProductControls()

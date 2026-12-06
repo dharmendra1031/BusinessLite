@@ -62,6 +62,11 @@ internal sealed partial class SetupWindow
         try
         {
             string secret="Test-"+Guid.NewGuid().ToString("N");
+            if (!System.Windows.Data.BindingOperations.IsDataBound(productAdd, Button.CommandProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productEdit, Button.CommandProperty) ||
+                productAdd.Command is null || productEdit.Command is null)
+                throw new InvalidOperationException("Product navigation commands are not bound.");
+
             if (!System.Windows.Data.BindingOperations.IsDataBound(username, TextBox.TextProperty) ||
                 !System.Windows.Data.BindingOperations.IsDataBound(developerName, TextBox.TextProperty) ||
                 !System.Windows.Data.BindingOperations.IsDataBound(business, TextBox.TextProperty) ||
@@ -216,7 +221,19 @@ internal sealed partial class SetupWindow
         Close();
     }
 
-    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    private static void Click(Button button)
+    {
+        // RaiseEvent alone does not execute WPF's ICommandSource command.
+        if (button.Command is { } command)
+        {
+            if (!command.CanExecute(button.CommandParameter))
+                throw new InvalidOperationException("Bound button command is disabled.");
+            command.Execute(button.CommandParameter);
+            return;
+        }
+
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
 
     private static void AssertTab(Control from,Control to,bool forward)
     {

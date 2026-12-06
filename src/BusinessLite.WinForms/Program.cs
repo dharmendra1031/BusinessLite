@@ -37,7 +37,9 @@ internal static class Program
         {
             LocalDiagnostics.Record(DiagnosticOperation.ApplicationStop);
             LocalDiagnostics.Stop();
+#if BUSINESSLITE_UI_SMOKE
             if (test) Directory.Delete(folder, true);
+#endif
         }
     }
 }

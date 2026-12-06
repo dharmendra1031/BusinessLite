@@ -8,7 +8,7 @@ namespace BusinessLite.Wpf;
 // Existing shell continues to host the controls and coordinate authorized actions.
 internal sealed class ProductListView
 {
-    private readonly ProductListViewModel viewModel = new();
+    private readonly ProductListViewModel viewModel;
 
     internal TextBox productSearch { get; }
     internal Button productFind { get; }
@@ -16,8 +16,9 @@ internal sealed class ProductListView
     internal Button productAdd { get; }
     internal Button productEdit { get; }
 
-    internal ProductListView()
+    internal ProductListView(Action add, Action edit)
     {
+        viewModel = new ProductListViewModel(add, edit);
         var resources = new ResourceDictionary
         {
             Source = new Uri("/BusinessLite.Wpf;component/Features/Products/ProductListResources.xaml", UriKind.Relative)
@@ -31,6 +32,8 @@ internal sealed class ProductListView
 
         productSearch.DataContext = viewModel;
         productGrid.DataContext = viewModel;
+        productAdd.DataContext = viewModel;
+        productEdit.DataContext = viewModel;
     }
 
     internal string SearchQuery => viewModel.SearchQuery;

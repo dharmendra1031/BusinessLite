@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Windows.Input;
 using BusinessLite.Core.Products;
 using BusinessLite.Core.Setup;
 
@@ -18,6 +19,15 @@ internal sealed class ProductListViewModel : INotifyPropertyChanged
 {
     private IReadOnlyList<ProductDisplay> rows = Array.Empty<ProductDisplay>();
     private string searchQuery = "";
+
+    public ICommand AddCommand { get; }
+    public ICommand EditCommand { get; }
+
+    internal ProductListViewModel(Action add, Action edit)
+    {
+        AddCommand = new DelegateCommand(add);
+        EditCommand = new DelegateCommand(edit);
+    }
 
     public IReadOnlyList<ProductDisplay> Rows => rows;
 

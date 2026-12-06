@@ -2,7 +2,7 @@ name: Native application setup
 on:
   push:
     branches: [development]
-    paths: ['src/**', '.github/workflows/native-apps.yml']
+    paths: ['src/**', '.editorconfig', '.github/workflows/native-apps.yml']
 permissions:
   contents: read
 jobs:
@@ -25,7 +25,7 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Build native application
         shell: pwsh
-        run: dotnet build src/BusinessLite.${{ matrix.host }}/BusinessLite.${{ matrix.host }}.csproj -c Release -p:PlatformTarget=x64
+        run: dotnet build src/BusinessLite.${{ matrix.host }}/BusinessLite.${{ matrix.host }}.csproj -c Release -p:PlatformTarget=x64 -warnaserror
       - name: Verify normal binary rejects test mode
         shell: pwsh
         run: |
@@ -35,7 +35,7 @@ jobs:
           if ($p.ExitCode -ne 2) { throw "Release unexpectedly accepted UI test mode: $($p.ExitCode)" }
       - name: Build dedicated smoke executable
         shell: pwsh
-        run: dotnet build src/BusinessLite.${{ matrix.host }}/BusinessLite.${{ matrix.host }}.csproj -c Smoke -p:PlatformTarget=x64
+        run: dotnet build src/BusinessLite.${{ matrix.host }}/BusinessLite.${{ matrix.host }}.csproj -c Smoke -p:PlatformTarget=x64 -warnaserror
       - name: Execute setup UI smoke
         shell: pwsh
         run: |

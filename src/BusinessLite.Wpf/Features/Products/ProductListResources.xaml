@@ -19,8 +19,8 @@
     <TextBox x:Key="ProductSearch" x:Shared="False" MaxLength="300"
              Text="{Binding SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
     <Button x:Key="ProductFind" x:Shared="False" Content="Search" />
-    <Button x:Key="ProductAdd" x:Shared="False" Content="New product" />
-    <Button x:Key="ProductEdit" x:Shared="False" Content="Edit selling price" />
+    <Button x:Key="ProductAdd" x:Shared="False" Content="New product" Command="{Binding AddCommand}" />
+    <Button x:Key="ProductEdit" x:Shared="False" Content="Edit selling price" Command="{Binding EditCommand}" />
     <DataGrid x:Key="ProductGrid" x:Shared="False" AutomationProperties.Name="Products"
               ItemsSource="{Binding Rows, Mode=OneWay}"
               IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
