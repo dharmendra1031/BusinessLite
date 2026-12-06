@@ -17,6 +17,14 @@ public enum SetupPage
     ProductPrice
 }
 
+public enum SetupWorkspaceKind
+{
+    SignedOut,
+    Developer,
+    OwnerSelection,
+    OwnerBusiness
+}
+
 // Page identity is independent of display text.
 public static class SetupNavigation
 {
@@ -38,6 +46,11 @@ public static class SetupNavigation
 
     public static bool IsProductPage(SetupPage page) =>
         page is SetupPage.Products or SetupPage.ProductCreate or SetupPage.ProductPrice;
+
+    public static SetupWorkspaceKind WorkspaceKind(bool developerSignedIn, bool ownerMode, bool hasBusiness) =>
+        developerSignedIn ? SetupWorkspaceKind.Developer :
+        !ownerMode ? SetupWorkspaceKind.SignedOut :
+        hasBusiness ? SetupWorkspaceKind.OwnerBusiness : SetupWorkspaceKind.OwnerSelection;
 
     public static string WorkspaceLabel(bool developerSignedIn, bool ownerMode) =>
         developerSignedIn ? "DEVELOPER WORKSPACE" : ownerMode ? "OWNER WORKSPACE" : "OFFLINE RETAIL SOFTWARE";

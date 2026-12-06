@@ -34,6 +34,14 @@ try
         == "SETTINGS  /  NEW BUSINESS", "Shared developer breadcrumb");
     Check(BusinessLite.Core.Presentation.SetupNavigation.WorkspaceLabel(false, true) == "OWNER WORKSPACE",
         "Shared owner workspace label");
+    Check(BusinessLite.Core.Presentation.SetupNavigation.WorkspaceKind(false, false, false)
+        == BusinessLite.Core.Presentation.SetupWorkspaceKind.SignedOut, "Signed-out navigation");
+    Check(BusinessLite.Core.Presentation.SetupNavigation.WorkspaceKind(true, false, false)
+        == BusinessLite.Core.Presentation.SetupWorkspaceKind.Developer, "Developer navigation");
+    Check(BusinessLite.Core.Presentation.SetupNavigation.WorkspaceKind(false, true, false)
+        == BusinessLite.Core.Presentation.SetupWorkspaceKind.OwnerSelection, "Unselected owner navigation");
+    Check(BusinessLite.Core.Presentation.SetupNavigation.WorkspaceKind(false, true, true)
+        == BusinessLite.Core.Presentation.SetupWorkspaceKind.OwnerBusiness, "Selected owner navigation");
     var path = Path.Combine(folder, "test.db");
     Reject<SqliteException>("Missing file does not initialize", () => { using var db = LocalDatabase.Open(path); });
     Check(!File.Exists(path), "Missing DB not created");

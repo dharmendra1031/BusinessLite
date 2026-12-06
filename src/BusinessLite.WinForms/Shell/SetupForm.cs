@@ -88,16 +88,16 @@ internal sealed partial class SetupForm : Form
         profile.Items.AddRange(Enum.GetValues<ShopProfile>().Cast<object>().ToArray());
         profile.SelectedIndex=0;
         profile.SelectedIndexChanged += (_,_) => { if(profile.SelectedItem is ShopProfile selected) modules.Text=DeveloperSetup.ProfileDescription(selected); };
-        commission.Click += (_,_) => Commission();
-        login.Click += (_,_) => Login();
-        save.Click += (_,_) => Save();
+        commission.Click += (_,_) => CommissionInstallation();
+        login.Click += (_,_) => SignInDeveloper();
+        save.Click += (_,_) => CreateStagedBusiness();
         logout.Click += (_,_) => LoginPage();
-        listShops.Click += (_,_) => ListShops();
+        listShops.Click += (_,_) => ShowBusinessModules();
         newShop.Click += (_,_) => BusinessPage();
-        saveModules.Click += (_,_) => SaveModules();
+        saveModules.Click += (_,_) => SaveBusinessModules();
         shops.SelectedIndexChanged += (_,_) => LoadModules();
         existingOwner.CheckedChanged += (_,_) => ownerName.Enabled=!existingOwner.Checked;
-        licencePage.Click += (_,_) => LicencePage();
+        licencePage.Click += (_,_) => ShowLicencePage();
         activateLicence.Click += (_,_) => LicenceAction(true);
         refreshLicence.Click += (_,_) => LicenceAction(false);
         body.SizeChanged+=(_,_)=>FitPage();
@@ -121,7 +121,6 @@ internal sealed partial class SetupForm : Form
 #endif
     }
 
-    private static readonly Color Navy=ThemePalette.Navy;
     private static readonly Color Ink=ThemePalette.Ink;
     private static readonly Color Muted=ThemePalette.Muted;
     private static readonly Color Teal=ThemePalette.Primary;
@@ -168,57 +167,14 @@ internal sealed partial class SetupForm : Form
         newShop.Text="New business";refreshLicence.Text="Refresh status";
     }
 
-    private void NavButton(Button button, bool selected)
-    {
-        button.BackColor=selected?ThemePalette.Selected:Navy;
-        button.FlatAppearance.MouseOverBackColor=ThemePalette.Selected;button.FlatAppearance.MouseDownBackColor=Color.FromArgb(41,75,120);
-        button.ForeColor=Color.White;button.Width=Px(182);button.Margin=new Padding(0,3,0,3);
-        button.TextAlign=ContentAlignment.MiddleLeft;button.Padding=new Padding(10,0,0,0);
-        navigation.Controls.Add(button);
-    }
-
     private FlowLayoutPanel Page(SetupPage page)
     {
         string title = SetupNavigation.Title(page);
         ClearFieldError();headingTimer.Stop();ClearProductControls();
         PageLifecycle.Clear(Reusable(), body, footer, contentHost, navigation);
         shell.ColumnStyles[0].Width=Px(signedIn||preview is not null?222:310);
-        navigation.Controls.Add(new Label { Text="BusinessLite",ForeColor=Color.White,AutoSize=true,
-            Font=new Font("Segoe UI",18,FontStyle.Bold),Margin=new Padding(4,0,0,2) });
-        navigation.Controls.Add(new Label { Name="FrameworkLabel", Text="WinForms edition", AutoSize=true,
-            Font=new Font("Segoe UI",10,FontStyle.Bold),ForeColor=ThemePalette.Edition,Margin=new Padding(4,2,0,8) });
-        workspace.ForeColor=ThemePalette.Line;workspace.Text=SetupNavigation.WorkspaceLabel(signedIn, ownerMode);
-        navigation.Controls.Add(workspace);
-        if(signedIn)
-        {
-            NavButton(newShop,page == SetupPage.BusinessSetup);
-            NavButton(listShops,page == SetupPage.BusinessModules);
-            NavButton(licencePage,page == SetupPage.Licence);
-            NavButton(logout,false);
-            navigation.Controls.Add(new Label { Text="LOCAL INSTALLATION\nDevelopment build",AutoSize=true,
-                ForeColor=ThemePalette.Line,Margin=new Padding(4,26,0,0) });
-        }
-        else if(ownerMode)
-        {
-            if(preview is not null)
-            {
-                navigation.Controls.Add(new Label {Text=preview.BusinessName+"\n"+preview.LocationName,AutoSize=true,
-                    MaximumSize=new Size(Px(180),0),BackColor=ThemePalette.Identity,ForeColor=Color.White,
-                    Padding=new Padding(10),Margin=new Padding(0,8,0,12),UseMnemonic=false});
-                navigation.Controls.Add(new Label {Text="MASTERS",AutoSize=true,ForeColor=ThemePalette.Line,
-                    Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(10,6,0,4)});
-                NavButton(productsNav,SetupNavigation.IsProductPage(page));
-                NavButton(ownerSwitch,false);
-            }
-            NavButton(ownerBack,false);
-        }
-        else
-        {
-            navigation.Controls.Add(new Label { Text="Your business.\nYour data.\nAlways local.",AutoSize=true,
-                ForeColor=Color.White,Font=new Font("Segoe UI",20,FontStyle.Bold),Margin=new Padding(4,32,0,0) });
-            navigation.Controls.Add(new Label { Text="Private, offline Windows workspace",AutoSize=true,
-                MaximumSize=new Size(240,0),ForeColor=ThemePalette.Line,Margin=new Padding(4,20,0,0) });
-        }
+        SidebarView.Render(navigation, workspace, DeviceDpi, page, signedIn, ownerMode, preview,
+            newShop, listShops, licencePage, logout, productsNav, ownerSwitch, ownerBack);
         var panel=new FlowLayoutPanel { Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,
             WrapContents=false,AutoScroll=true,Padding=new Padding(20),BackColor=Canvas };
         body.Controls.Add(panel);
@@ -422,7 +378,7 @@ internal sealed partial class SetupForm : Form
         finally { password.Clear(); }
     }
 
-    private void Commission()
+    private void CommissionInstallation()
     {
         if(!ValidateLogin(true)) return;
         try
@@ -434,7 +390,7 @@ internal sealed partial class SetupForm : Form
         finally { password.Clear(); }
     }
 
-    private void Login()
+    private void SignInDeveloper()
     {
         if(!ValidateLogin(false)) return;
         try
@@ -468,7 +424,7 @@ internal sealed partial class SetupForm : Form
         panel.Controls.Add(confirmation);Actions(save);PrepareKeyboard(business);
     }
 
-    private void Save()
+    private void CreateStagedBusiness()
     {
         if(!signedIn || !ValidateBusiness()) return;
         try
@@ -482,7 +438,7 @@ internal sealed partial class SetupForm : Form
         finally { password.Clear(); ownerPassword.Clear(); }
     }
 
-    private void ListShops()
+    private void ShowBusinessModules()
     {
         if(!signedIn) return;
         if(!RequirePasswordInput()) return;
@@ -517,7 +473,7 @@ internal sealed partial class SetupForm : Form
             if(flag!=ShopModules.None) switches.Items.Add(flag,shop.Modules.HasFlag(flag));
     }
 
-    private void SaveModules()
+    private void SaveBusinessModules()
     {
         if(!signedIn) return;
         ClearFieldError();
@@ -536,7 +492,7 @@ internal sealed partial class SetupForm : Form
         finally { password.Clear();ownerPassword.Clear(); }
     }
 
-    private void LicencePage()
+    private void ShowLicencePage()
     {
         if (!signedIn) return;
         if (!RequirePasswordInput() || !ConfirmLicenceAccess()) return;

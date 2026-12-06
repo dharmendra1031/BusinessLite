@@ -85,13 +85,13 @@ internal sealed partial class SetupWindow : Window
         Grid.SetColumn(contentHost,1);shell.Children.Add(contentHost);InstallBusyCard();
         body.SizeChanged+=(_,_)=>FitPage();
         ApplyStyle();
-        commission.Click+=(_,_)=>Commission(); login.Click+=(_,_)=>Login();
-        save.Click+=(_,_)=>Save(); logout.Click+=(_,_)=>LoginPage();
-        listShops.Click+=(_,_)=>ListShops();newShop.Click+=(_,_)=>BusinessPage();
-        saveModules.Click+=(_,_)=>SaveModules();shops.SelectionChanged+=(_,_)=>LoadModules();
+        commission.Click+=(_,_)=>CommissionInstallation(); login.Click+=(_,_)=>SignInDeveloper();
+        save.Click+=(_,_)=>CreateStagedBusiness(); logout.Click+=(_,_)=>LoginPage();
+        listShops.Click+=(_,_)=>ShowBusinessModules();newShop.Click+=(_,_)=>BusinessPage();
+        saveModules.Click+=(_,_)=>SaveBusinessModules();shops.SelectionChanged+=(_,_)=>LoadModules();
         existingOwner.Checked+=(_,_)=>ownerName.IsEnabled=false;
         existingOwner.Unchecked+=(_,_)=>ownerName.IsEnabled=true;
-        licencePage.Click+=(_,_)=>LicencePage();
+        licencePage.Click+=(_,_)=>ShowLicencePage();
         activateLicence.Click+=(_,_)=>LicenceAction(true);
         refreshLicence.Click+=(_,_)=>LicenceAction(false);
         ownerEntry.Click+=(_,_)=>OwnerLoginPage();
@@ -159,14 +159,6 @@ internal sealed partial class SetupWindow : Window
     private static TextBlock Copy(string text,double size=14,Brush? color=null,bool bold=false)
         => new() {Text=text,FontSize=size,Foreground=color??Ink,FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,TextWrapping=TextWrapping.Wrap};
 
-    private void NavButton(Button button,bool selected)
-    {
-        button.Background=selected?ThemePalette.Get("Selected"):Navy.Clone();
-        button.Foreground=Brushes.White;button.HorizontalAlignment=HorizontalAlignment.Stretch;
-        button.HorizontalContentAlignment=HorizontalAlignment.Left;button.Margin=new Thickness(0,3,0,3);
-        navigation.Children.Add(button);
-    }
-
     private void Page(SetupPage page)
     {
         string title = SetupNavigation.Title(page);
@@ -178,38 +170,8 @@ internal sealed partial class SetupWindow : Window
         body.HorizontalAlignment=signedIn||preview is not null?HorizontalAlignment.Stretch:HorizontalAlignment.Center;
         body.MaxWidth=signedIn||preview is not null?double.PositiveInfinity:460;
         shell.ColumnDefinitions[0].Width=new GridLength(signedIn||preview is not null?222:310);
-        navigation.Children.Add(Copy("BusinessLite",29,Brushes.White,true));
-        var edition=Copy("WPF edition",14,ThemePalette.Get("Edition"),true);
-        edition.Name="FrameworkLabel";edition.Margin=new Thickness(0,2,0,8);navigation.Children.Add(edition);
-        var subtitle=Copy(SetupNavigation.WorkspaceLabel(signedIn, ownerMode),12,ThemePalette.Get("Line"),true);
-        subtitle.Margin=new Thickness(0,5,0,24);navigation.Children.Add(subtitle);
-        if(signedIn)
-        {
-            NavButton(newShop,page == SetupPage.BusinessSetup);NavButton(listShops,page == SetupPage.BusinessModules);
-            NavButton(licencePage,page == SetupPage.Licence);NavButton(logout,false);
-            var local=Copy("LOCAL INSTALLATION\nDevelopment build",12,ThemePalette.Get("Line"));
-            local.Margin=new Thickness(0,26,0,0);navigation.Children.Add(local);
-        }
-        else if(ownerMode)
-        {
-            if(preview is not null)
-            {
-                var identity=new Border {Background=ThemePalette.Get("Identity"),CornerRadius=new CornerRadius(8),
-                    Padding=new Thickness(12),Margin=new Thickness(0,0,0,14),Child=Copy(preview.BusinessName+"\n"+preview.LocationName,14,Brushes.White,true)};
-                navigation.Children.Add(identity);
-                var masters=Copy("MASTERS",11,ThemePalette.Get("Line"),true);
-                masters.Margin=new Thickness(8,6,0,5);navigation.Children.Add(masters);
-                NavButton(productsNav,SetupNavigation.IsProductPage(page));
-                NavButton(ownerSwitch,false);
-            }
-            NavButton(ownerBack,false);
-        }
-        else
-        {
-            var intro=Copy("Your business.\nYour data.\nAlways local.",28,Brushes.White,true);
-            intro.Margin=new Thickness(0,32,0,18);navigation.Children.Add(intro);
-            navigation.Children.Add(Copy("Private, offline Windows workspace",14,ThemePalette.Get("Line")));
-        }
+        SidebarView.Render(navigation, page, signedIn, ownerMode, preview,
+            newShop, listShops, licencePage, logout, productsNav, ownerSwitch, ownerBack);
         body.Children.Add(Copy(SetupNavigation.Breadcrumb(page, signedIn, preview is not null),12,Muted,true));
         var heading=Copy(title,preview is not null?26:32,Ink,true);heading.Margin=new Thickness(0,7,0,6);body.Children.Add(heading);AnimateHeading(heading);
         var desc=Copy(SetupNavigation.Description(signedIn, ownerMode, preview),14,Muted);
@@ -393,7 +355,7 @@ internal sealed partial class SetupWindow : Window
         finally { password.Clear(); }
     }
 
-    private void Commission()
+    private void CommissionInstallation()
     {
         if(!ValidateLogin(true)) return;
         try
@@ -405,7 +367,7 @@ internal sealed partial class SetupWindow : Window
         finally { password.Clear(); }
     }
 
-    private void Login()
+    private void SignInDeveloper()
     {
         if(!ValidateLogin(false)) return;
         try
@@ -435,7 +397,7 @@ internal sealed partial class SetupWindow : Window
         Field(confirmation,"Developer password",password);Actions(save);PrepareKeyboard(business);
     }
 
-    private void Save()
+    private void CreateStagedBusiness()
     {
         if(!signedIn || !ValidateBusiness()) return;
         try
@@ -449,7 +411,7 @@ internal sealed partial class SetupWindow : Window
         finally { password.Clear();ownerPassword.Clear(); }
     }
 
-    private void ListShops()
+    private void ShowBusinessModules()
     {
         if(!signedIn) return;
         if(!RequirePasswordInput()) return;
@@ -479,7 +441,7 @@ internal sealed partial class SetupWindow : Window
         int index=0;OrderTabs(body,ref index);OrderTabs(footer,ref index);OrderTabs(navigation,ref index);
     }
 
-    private void SaveModules()
+    private void SaveBusinessModules()
     {
         if(!signedIn) return;
         ClearFieldError();
@@ -499,7 +461,7 @@ internal sealed partial class SetupWindow : Window
         finally { password.Clear();ownerPassword.Clear(); }
     }
 
-    private void LicencePage()
+    private void ShowLicencePage()
     {
         if (!signedIn) return;
         if (!RequirePasswordInput() || !ConfirmLicenceAccess()) return;
