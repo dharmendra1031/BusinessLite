@@ -168,6 +168,10 @@ internal sealed partial class SetupWindow
                 !System.Windows.Data.BindingOperations.IsDataBound(productFeature.List.productSearch, TextBox.TextProperty) ||
                 productFeature.List.productGrid.Columns.Count != 5)
                 throw new Exception("Product XAML bindings or columns missing");
+            if (productFeature.List.Parent != body ||
+                !ReferenceEquals(productFeature.List.FindName("productGrid"), productFeature.List.productGrid) ||
+                !ReferenceEquals(productFeature.List.FindName("productSearch"), productFeature.List.productSearch))
+                throw new InvalidOperationException("Product list is not hosted as an intact XAML UserControl.");
             if (productFeature.List.productGrid.Items.Count != 0) throw new Exception("Unexpected initial products");
             Click(productFeature.List.productAdd);
             if (!System.Windows.Data.BindingOperations.IsDataBound(productFeature.Editor.productName, TextBox.TextProperty) ||
@@ -191,6 +195,10 @@ internal sealed partial class SetupWindow
             productFeature.Editor.productBarcode.SetCurrentValue(TextBox.TextProperty, "4006381333931");
             Capture("10-product-create");
             Click(productFeature.Editor.productSave); await CommandCompletion(productFeature.Editor.productSave);
+            if (productFeature.List.Parent != body ||
+                productFeature.List.productGrid.Parent is null ||
+                productFeature.List.productSearch.Parent is null)
+                throw new InvalidOperationException("Returning to the catalogue detached its XAML controls.");
             if (productFeature.List.productGrid.Items.Count != 1) throw new Exception("Product create UI failed");
             Capture("09-products");
             if (feedback.LastOutcome != "success" || feedback.IsBusy || !shell.IsEnabled) throw new Exception("Success feedback or action restoration missing");

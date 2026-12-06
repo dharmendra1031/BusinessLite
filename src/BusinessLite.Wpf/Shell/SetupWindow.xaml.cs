@@ -117,9 +117,15 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private static readonly Brush Teal = ThemePalette.Get("Primary");
     private static readonly Brush Line = ThemePalette.Get("Line");
 
-    private FrameworkElement[] Reusable() => [username,password,developerName,business,type,owner,ownerName,ownerPassword,
-        profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,newShop,
-        licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses,ownerSwitch,.. productFeature.ReusableControls];
+    private FrameworkElement[] SharedPageControls() =>
+    [
+        username, password, developerName, business, type, owner, ownerName, ownerPassword,
+        profile, modules, commission, login, save, logout, existingOwner, listShops, shops, switches,
+        saveModules, newShop, licencePage, computerId, licenceKey, licenceStatus, activateLicence,
+        refreshLicence, status, ownerEntry, ownerLogin, ownerSelect, ownerBack, ownerBusinesses, ownerSwitch
+    ];
+
+    private FrameworkElement[] Reusable() => [.. SharedPageControls(), .. productFeature.ReusableControls];
 
     private sealed class ProfileTextConverter : System.Windows.Data.IValueConverter
     {
@@ -201,7 +207,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         ownerLogin.IsDefault = false;
         ownerSelect.IsDefault = false;
         productFeature.Reset();
-        PageLifecycle.Clear(Reusable(), body, navigation, footer, footerFrame);
+        PageLifecycle.Clear([.. SharedPageControls(), .. productFeature.ControlsToDetach], body, navigation, footer, footerFrame);
         status.Text = "";
         body.HorizontalAlignment = signedIn || preview is not null ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
         body.MaxWidth = signedIn || preview is not null ? double.PositiveInfinity : 460;
@@ -237,7 +243,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     }
 
     private void FitWorkArea() => NativeLayout.FitWorkArea(this);
-    private void FitPage() => NativeLayout.FitPage(body, contentHost, productFeature.List.productGrid, signedIn || preview is not null);
+    private void FitPage() => NativeLayout.FitPage(body, contentHost, productFeature.List, signedIn || preview is not null);
 
     private Control? invalidField;
     StackPanel ISetupPageHost.OpenPage(SetupPage page)

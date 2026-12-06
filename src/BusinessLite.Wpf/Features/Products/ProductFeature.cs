@@ -46,6 +46,14 @@ internal sealed class ProductFeature
         Editor.productTrack, Editor.productSave, Editor.productCancel
     ];
 
+    // Keep the XAML-owned search controls attached to their view during navigation.
+    internal FrameworkElement[] ControlsToDetach =>
+    [
+        NavigationButton, List, List.productAdd, List.productEdit,
+        Editor.productName, Editor.productUnit, Editor.productPrice, Editor.productSku, Editor.productBarcode,
+        Editor.productTrack, Editor.productSave, Editor.productCancel
+    ];
+
     internal void Reset()
     {
         Editor.productSave.IsDefault = false;
@@ -64,7 +72,7 @@ internal sealed class ProductFeature
         List.Render(panel);
         host.ShowActions(List.productAdd, List.productEdit, List.productFind, List.productSearch);
         await workflow.RefreshAsync(List.SearchQuery, afterSave);
-        if (List.productGrid.Parent is not null)
+        if (List.Parent is not null)
             host.FocusField(List.productSearch);
     }
 
@@ -107,7 +115,7 @@ internal sealed class ProductFeature
 
     private async Task SearchAsync()
     {
-        if (!CanOperate || List.productGrid.Parent is null) return;
+        if (!CanOperate || List.Parent is null) return;
 
         string query = List.SearchQuery;
         await workflow.SearchAsync(query);

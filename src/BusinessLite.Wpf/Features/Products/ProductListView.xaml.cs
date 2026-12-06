@@ -1,0 +1,48 @@
+using System.Windows;
+using System.Windows.Controls;
+using BusinessLite.Core.Setup;
+
+namespace BusinessLite.Wpf;
+
+// The XAML view owns its visual tree; the feature supplies commands and state.
+internal sealed partial class ProductListView : UserControl
+{
+    // These two buttons remain in the shared persistent action footer.
+    internal Button productAdd { get; } = new() { Content = "New product" };
+    internal Button productEdit { get; } = new() { Content = "Edit selling price" };
+
+    private ProductListViewModel ViewModel => (ProductListViewModel)DataContext;
+
+    public ProductListView()
+    {
+        InitializeComponent();
+    }
+
+    internal ProductListView(Action add, Action edit, Func<Task> search, Action<Exception> onError)
+        : this()
+    {
+        var viewModel = new ProductListViewModel(add, edit, search, onError);
+        DataContext = viewModel;
+        // Footer buttons live outside this UserControl and need an explicit data context.
+        productAdd.DataContext = viewModel;
+        productEdit.DataContext = viewModel;
+        productAdd.SetBinding(Button.CommandProperty, new System.Windows.Data.Binding(nameof(ProductListViewModel.AddCommand)));
+        productEdit.SetBinding(Button.CommandProperty, new System.Windows.Data.Binding(nameof(ProductListViewModel.EditCommand)));
+    }
+
+    internal string SearchQuery => ViewModel.SearchQuery;
+
+    internal void Render(StackPanel body)
+    {
+        Width = NativeLayout.FitWidth(body, 1200);
+        // The existing application applies common button styling during initialization.
+        productFind.Margin = new Thickness(0, 0, 0, 10);
+        body.Children.Add(this);
+    }
+
+    internal StagedProduct? SelectedProduct => (productGrid.SelectedItem as ProductDisplay)?.Source;
+
+    internal void Bind(IReadOnlyList<StagedProduct> rows) => ViewModel.ReplaceRows(rows);
+    internal void ClearRows() => ViewModel.ClearRows();
+    internal void Reset() => ViewModel.Reset();
+}

@@ -1,0 +1,87 @@
+<UserControl x:Class="BusinessLite.Wpf.ProductListView"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d"
+             d:DesignWidth="850"
+             d:DesignHeight="420"
+             HorizontalAlignment="Left"
+             VerticalAlignment="Top"
+             Margin="0,0,12,12">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/BusinessLite.Wpf;component/Themes/ThemeResources.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="ProductGridHeaderStyle" TargetType="{x:Type DataGridColumnHeader}">
+                <Setter Property="Background" Value="{StaticResource GridHeaderBrush}" />
+                <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Padding" Value="8" />
+            </Style>
+            <Style x:Key="ProductGridPriceStyle" TargetType="{x:Type TextBlock}">
+                <Setter Property="TextAlignment" Value="Right" />
+                <Setter Property="Margin" Value="4,0,8,0" />
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Border Background="White"
+            BorderBrush="{StaticResource LineBrush}"
+            BorderThickness="1"
+            CornerRadius="8">
+        <StackPanel Margin="14">
+            <TextBlock Text="My products"
+                       FontSize="18"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource InkBrush}"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="Catalogue staging • Up to 100 matches • Billing not enabled"
+                       FontSize="13"
+                       Foreground="{StaticResource MutedBrush}"
+                       TextWrapping="Wrap"
+                       Margin="0,4,0,7" />
+            <TextBlock Text="Search name, SKU or barcode"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource InkBrush}"
+                       TextWrapping="Wrap"
+                       Margin="0,5,0,4" />
+            <TextBox x:Name="productSearch"
+                     AutomationProperties.Name="Search name, SKU or barcode"
+                     MaxLength="300"
+                     MaxWidth="1200"
+                     Height="36"
+                     HorizontalAlignment="Stretch"
+                     Margin="0,0,0,4"
+                     Text="{Binding SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <Button x:Name="productFind"
+                    Content="Search"
+                    Command="{Binding SearchCommand}"
+                    HorizontalAlignment="Left"
+                    HorizontalContentAlignment="Center"
+                    MinWidth="112"
+                    Margin="0,0,0,10" />
+            <DataGrid x:Name="productGrid" AutomationProperties.Name="Products"
+                      ItemsSource="{Binding Rows, Mode=OneWay}"
+                      IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
+                      AutoGenerateColumns="False" SelectionMode="Single" SelectionUnit="FullRow"
+                      HeadersVisibility="Column" Height="230" EnableRowVirtualization="True" EnableColumnVirtualization="True" Background="White" RowHeight="32"
+                      GridLinesVisibility="Horizontal"
+                      AlternatingRowBackground="{StaticResource CanvasBrush}"
+                      HorizontalGridLinesBrush="{StaticResource GridLineBrush}"
+                      ColumnHeaderStyle="{StaticResource ProductGridHeaderStyle}">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2.5*" MinWidth="100" />
+                    <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="1*" MinWidth="52" />
+                    <DataGridTextColumn Header="Selling price" Binding="{Binding Price}" Width="1.4*" MinWidth="95"
+                                        ElementStyle="{StaticResource ProductGridPriceStyle}" />
+                    <DataGridTextColumn Header="SKU" Binding="{Binding Sku}" Width="1.2*" MinWidth="72" />
+                    <DataGridTextColumn Header="Barcode" Binding="{Binding Barcode}" Width="1.6*" MinWidth="100" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </StackPanel>
+    </Border>
+</UserControl>

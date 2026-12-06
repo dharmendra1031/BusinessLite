@@ -18,11 +18,15 @@ internal static class NativeLayout
     internal static double FitWidth(StackPanel body, double preferred)
         => Math.Min(preferred, Math.Max(220, (body.ActualWidth > 0 ? body.ActualWidth : 680) - 12));
 
-    internal static void FitPage(StackPanel body, Grid contentHost, DataGrid productGrid, bool workspaceOpen)
+    internal static void FitPage(StackPanel body, Grid contentHost, ProductListView products, bool workspaceOpen)
     {
         body.HorizontalAlignment = workspaceOpen ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
         body.MaxWidth = workspaceOpen ? double.PositiveInfinity : 460;
-        if (productGrid.Parent is not null) productGrid.Height = Math.Max(180, contentHost.ActualHeight - 260);
+        if (products.Parent is not null)
+        {
+            products.Width = FitWidth(body, 1200);
+            products.productGrid.Height = Math.Max(180, contentHost.ActualHeight - 260);
+        }
         foreach (var element in body.Children)
         {
             if (element is Border card && card.Tag is double width) card.Width = FitWidth(body, width);
