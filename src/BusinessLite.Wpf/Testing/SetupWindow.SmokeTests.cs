@@ -1,0 +1,194 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using BusinessLite.Core.Setup;
+using BusinessLite.Licensing;
+using BusinessLite.Core.Database;
+
+namespace BusinessLite.Wpf;
+
+internal sealed partial class SetupWindow
+{
+    private void Capture(string name)
+    {
+        CaptureAtCurrentSize(name);
+        if(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE"))) return;
+        double originalWidth=Width,originalHeight=Height;
+        try
+        {
+            Width=800;Height=600;UpdateLayout();FitPage();CaptureAtCurrentSize(name+"-compact");
+            Width=680;Height=500;UpdateLayout();FitPage();CaptureAtCurrentSize(name+"-narrow");
+        }
+        finally {Width=originalWidth;Height=originalHeight;UpdateLayout();FitPage();}
+    }
+
+    private void CaptureAtCurrentSize(string name)
+    {
+        string? output=Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE");
+        if(string.IsNullOrEmpty(output)) return;
+        Directory.CreateDirectory(output);UpdateLayout();
+        var dpi=VisualTreeHelper.GetDpi(shell);
+        File.AppendAllText(Path.Combine(output,"display-metrics.txt"),$"{name}; dpi={dpi.PixelsPerInchX:0}x{dpi.PixelsPerInchY:0}; windowDIP={ActualWidth:0}x{ActualHeight:0}; clientDIP={shell.ActualWidth:0}x{shell.ActualHeight:0}; workAreaDIP={SystemParameters.WorkArea.Width:0}x{SystemParameters.WorkArea.Height:0}\n");
+        if(!Title.Contains("WPF") || !navigation.Children.OfType<TextBlock>().Any(label=>
+            label.Name=="FrameworkLabel" && label.Text=="WPF edition" && label.IsVisible))
+            throw new Exception("WPF identity label missing: "+name);
+        if(signedIn || name.StartsWith("09-") || name.StartsWith("10-") || name.StartsWith("11-"))
+        {
+            Button[] required=name.StartsWith("09-") ? [productAdd,productEdit] :
+                name.StartsWith("10-") || name.StartsWith("11-") ? [productSave,productCancel] :
+                new[] {save,saveModules,activateLicence,refreshLicence}.Where(b=>b.IsVisible).ToArray();
+            if(!footerFrame.IsVisible || required.Length==0 || status.Parent!=footer)
+                throw new Exception("Persistent action area missing: "+name);
+            var viewport=new Rect(0,0,shell.ActualWidth,shell.ActualHeight);
+            var footerBounds=footerFrame.TransformToAncestor(shell).TransformBounds(new Rect(0,0,footerFrame.ActualWidth,footerFrame.ActualHeight));
+            foreach(var button in required)
+            {
+                var bounds=button.TransformToAncestor(shell).TransformBounds(new Rect(0,0,button.ActualWidth,button.ActualHeight));
+                if(!viewport.Contains(bounds) || !footerBounds.Contains(bounds) || bounds.Width<=0 || bounds.Height<=0)
+                    throw new Exception("Action outside visible footer: "+name+" "+button.Content);
+            }
+        }
+        var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap(
+            (int)Math.Ceiling(shell.ActualWidth*dpi.DpiScaleX),(int)Math.Ceiling(shell.ActualHeight*dpi.DpiScaleY),dpi.PixelsPerInchX,dpi.PixelsPerInchY,PixelFormats.Pbgra32);
+        bitmap.Render(shell);
+        var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        using var file=File.Create(Path.Combine(output,name+".png"));encoder.Save(file);
+    }
+
+    private async void TestFlow()
+    {
+        try
+        {
+            string secret="Test-"+Guid.NewGuid().ToString("N");
+            username.Text="developer";developerName.Text="Test Developer";password.Password=secret;
+            password.Clear();Capture("01-initial-setup");password.Password=secret;
+            Click(commission);Capture("02-login");
+            AssertTab(username,password,true);AssertTab(password,username,false);
+            if(!login.IsDefault || commission.IsDefault) throw new Exception("Login default action missing");
+            username.Clear();password.Password="wrong";Click(login);
+            if(signedIn || invalidField!=username || !status.Text.Contains("username")) throw new Exception("Required login field not highlighted");
+            username.Text="developer";password.Password="wrong";Click(login);
+            if(signedIn) throw new Exception("Wrong login accepted");
+            password.Password=secret;Click(login);
+            if(!signedIn) throw new Exception("Correct login denied");
+            AssertTab(business,type,true);AssertTab(type,business,false);
+            if(!save.IsDefault || login.IsDefault) throw new Exception("Business default action missing");
+            Click(save);
+            if(invalidField!=business || !status.Text.Contains("business name")) throw new Exception("Required business field not highlighted");
+            business.Text="Snack Shop";Click(save);
+            if(invalidField!=type || business.Text!="Snack Shop") throw new Exception("Validation lost input");
+            ClearFieldError();status.Text="";
+            business.Text="Snack Shop";Capture("03-business-setup");
+            if(business.Text!="Snack Shop") throw new Exception("Resize lost business input");
+            business.Text="Snack Shop";type.Text="Counter";owner.Text="owner";ownerName.Text="Owner";
+            ownerPassword.Password=secret;profile.SelectedItem=ShopProfile.BillingOnly;password.Password=secret;
+            double normalWidth=Width,normalHeight=Height;
+            Width=800;Height=600;UpdateLayout();FitPage();
+            Click(save);
+            Width=normalWidth;Height=normalHeight;UpdateLayout();FitPage();
+            if(!status.Text.Contains("saved")) throw new Exception("Setup failed");
+            using var db=LocalDatabase.Open(path);
+            using var cmd=db.CreateCommand();
+            cmd.CommandText="SELECT COUNT(*) FROM Businesses WHERE SetupComplete=0 AND InventoryEnabled=0;";
+            if(Convert.ToInt64(cmd.ExecuteScalar())!=1) throw new Exception("Staged business missing");
+            Click(listShops);
+            if(!status.Text.Contains("Enter the developer password")) throw new Exception("Navigation prompt missing");
+            password.Password=secret;Click(listShops);
+            if(shops.SelectedItem is not StagedShop) throw new Exception("Business navigation failed");
+            if(!saveModules.IsDefault || save.IsDefault) throw new Exception("Module default action missing");
+            var discount=switches.Children.OfType<CheckBox>().Single(box=>box.Tag is ShopModules flag && flag==ShopModules.Discount);
+            discount.IsChecked=true;owner.Text="owner";ownerPassword.Password=secret;password.Password=secret;Click(saveModules);
+            if(!status.Text.Contains("Modules saved") || shops.SelectedItem is not StagedShop changed || !changed.Modules.HasFlag(ShopModules.Discount))
+                throw new Exception("Module UI persistence failed");
+            Capture("04-modules");
+            password.Password=secret;Click(licencePage);Capture("05-licence");
+            if(!licenceStatus.Text.Contains("StateMissing")) throw new Exception("Missing licence state not shown");
+            if(!activateLicence.IsDefault || saveModules.IsDefault) throw new Exception("Licence default action missing");
+            AssertTab(licenceKey,password,true);AssertTab(password,licenceKey,false);
+            licenceKey.Text="invalid";password.Password="wrong";Click(activateLicence);
+            if(!status.Text.Contains("authentication failed") || licenceKey.Text.Length!=0)
+                throw new Exception("Licence reauthentication failed");
+            licenceKey.Text="invalid";password.Password=secret;Click(activateLicence);
+            if(!licenceStatus.Text.Contains("StateMissing") || !status.Text.Contains("billing remains disabled") ||
+                licenceKey.Text.Length!=0 || password.Password.Length!=0 ||
+                File.Exists(Path.Combine(Path.GetDirectoryName(path)!,"licence.state")))
+                throw new Exception("Unprovisioned activation accepted");
+            Click(logout);
+            if(signedIn || password.Password.Length!=0) throw new Exception("Logout failed");
+            DeveloperSetup.StageBusiness(path,"developer",secret,"Other shop","Retail",ShopProfile.FullRetail,"other","Other",secret);
+            DeveloperSetup.StageBusiness(path,"developer",secret,"Tea Shop","Counter",ShopProfile.BillingOnly,"owner","",secret,true);
+            Click(ownerEntry);Capture("06-owner-login");
+            username.Text="developer";password.Password=secret;Click(ownerLogin);
+            if(!ownerMode || ownerSession is not null || !status.Text.Contains("denied")) throw new Exception("Developer entered owner mode");
+            username.Text="owner";password.Password=secret;Click(ownerLogin);
+            if(!ownerMode || signedIn || ownerBusinesses.Items.Count!=2 || password.Password.Length!=0) throw new Exception("Owner selection isolation failed");
+            Capture("07-owner-selection");
+            Click(ownerSelect);
+            if(preview is null || preview.BusinessName!="Snack Shop" || signedIn || password.Password.Length!=0 ||
+                navigation.Children.Contains(newShop)) throw new Exception("Owner preview failed");
+            Capture("08-owner-dashboard");
+            Click(productsNav);
+            if(productGrid.Items.Count!=0) throw new Exception("Unexpected initial products");
+            Click(productAdd);
+            if(productName.Parent is null || productPrice.Parent is null || productName.Parent==productPrice.Parent ||
+                !navigation.Children.OfType<Border>().Any(border=>border.Child is TextBlock label && label.Text.Contains("Snack Shop")))
+                throw new Exception("Business SaaS-inspired product layout missing.");
+            if(productTrack.Parent is not null) throw new Exception("Inventory OFF shows tracking");
+            Click(productSave);await pendingProductAction;
+            if(invalidField!=productName) throw new Exception("Product name validation missing");
+            productName.Text="Samosa";productPrice.Text="10";productSku.Text="SN-1";productBarcode.Text="4006381333932";
+            Click(productSave);await pendingProductAction;
+            if(invalidField!=productBarcode) throw new Exception("Invalid barcode not highlighted");
+            productBarcode.Text="4006381333931";
+            Capture("10-product-create");
+            Click(productSave);await pendingProductAction;
+            if(productGrid.Items.Count!=1) throw new Exception("Product create UI failed");
+            Capture("09-products");
+            if(lastOutcome!="success" || actionBusy || !shell.IsEnabled) throw new Exception("Success feedback or action restoration missing");
+            Click(productAdd);productName.Text="Duplicate";productPrice.Text="11";productSku.Text="SN-1";
+            Click(productSave);await pendingProductAction;
+            if(lastOutcome!="failure" || productName.Text!="Duplicate" || actionBusy || !productSave.IsEnabled)
+                throw new Exception("Failure popup or input retention missing");
+            Click(productCancel);
+            if(productGrid.Items.Count!=1) throw new Exception("Duplicate product was committed");
+            productSearch.Text="missing";Click(productFind);await pendingProductAction;
+            if(productGrid.Items.Count!=0) throw new Exception("Product search failed");
+            productSearch.Text="SN-1";Click(productFind);await pendingProductAction;
+            if(productGrid.Items.Count!=1) throw new Exception("Product SKU search failed");
+            productSearch.Text="04006381333931";Click(productFind);await pendingProductAction;
+            if(productGrid.Items.Count!=1) throw new Exception("Equivalent barcode UI search failed");
+            productGrid.SelectedIndex=0;Click(productEdit);
+            productPrice.Text="12.50";Capture("11-product-price");
+            Click(productSave);await pendingProductAction;
+            if(productGrid.Items.Count!=1 || productGrid.Items[0] is not ProductDisplay changedProduct || changedProduct.Source.SellingPricePaise!=1250)
+                throw new Exception("Product price UI failed");
+            Click(ownerSwitch);
+            if(ownerBusinesses.Items.Count!=2 || password.Password.Length!=0) throw new Exception("Business switch list failed");
+            ownerBusinesses.SelectedIndex=1;
+            Click(ownerSelect);
+            if(preview?.BusinessName!="Tea Shop" || password.Password.Length!=0) throw new Exception("Passwordless authorized switch failed");
+            Click(productsNav);
+            if(productGrid.Items.Count!=0) throw new Exception("Other business catalogue leaked");
+            var former=ownerSession;
+            Click(ownerBack);
+            if(ownerMode || preview is not null || ownerSession is not null || ownerBusinesses.Items.Count!=0) throw new Exception("Owner logout failed");
+            if(former is null || !former.IsExpired) throw new Exception("Owner session not invalidated");
+            ExitCode=0;
+        }
+        catch(Exception ex)
+        {
+            string? output=Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE");
+            if(!string.IsNullOrEmpty(output))
+            {
+                Directory.CreateDirectory(output);
+                File.AppendAllText(Path.Combine(output,"diagnostics.txt"),ex.GetType().Name+"\n"+ex.Message+"\n"+ex.StackTrace+"\n");
+            }
+            ExitCode=1;
+        }
+        Close();
+    }
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+}

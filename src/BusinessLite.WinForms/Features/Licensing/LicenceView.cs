@@ -1,0 +1,23 @@
+using BusinessLite.Core.Setup;
+using BusinessLite.Licensing;
+
+namespace BusinessLite.WinForms;
+
+// Owns Licensing native controls and their presentation state.
+internal sealed class LicenceView
+{
+    internal Button LicencePage { get; } = new() { Text="Software licence", AutoSize=true };
+    internal TextBox ComputerId { get; } = new() { Width=550, ReadOnly=true };
+    internal TextBox LicenceKey { get; } = new() { Width=550, Height=110, Multiline=true, ScrollBars=ScrollBars.Vertical, MaxLength=65536 };
+    internal Label LicenceStatus { get; } = new() { AutoSize=true, MaximumSize=new Size(620,0) };
+    internal Button ActivateLicence { get; } = new() { Text="Activate licence", AutoSize=true };
+    internal Button RefreshLicence { get; } = new() { Text="Refresh status", AutoSize=true };
+
+    internal void Show(OfflineLicense licence, BusinessLite.Licensing.LicenceStatus result)
+    {
+        try { ComputerId.Text=licence.ComputerId; }
+        catch { ComputerId.Text="Device not provisioned"; }
+        LicenceStatus.Text="Status: "+result.Status+" | Expiry (UTC): "+
+            (result.ExpiresUtc?.ToString("yyyy-MM-dd HH:mm:ss") ?? "—");
+    }
+}
