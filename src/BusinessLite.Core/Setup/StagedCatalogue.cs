@@ -1,5 +1,6 @@
 using BusinessLite.Core.Database;
 using BusinessLite.Core.Products;
+using BusinessLite.Core.Security;
 using Microsoft.Data.Sqlite;
 
 namespace BusinessLite.Core.Setup;
@@ -36,7 +37,7 @@ public sealed partial class OwnerPreviewSession
             if(IsExpired) { closed=true;throw new UnauthorizedAccessException("Owner preview expired."); }
             using var db=LocalDatabase.Open(path);
             using var tx=db.BeginTransaction(deferred:!write);
-            var rows=OwnerAccess.ReadScopes(db,tx,ownerId,businessId,locationId,installationId,securityRevision);
+            var rows=OwnerScopeRepository.ReadScopes(db,tx,ownerId,businessId,locationId,installationId,securityRevision);
             if(rows.Count!=1) { closed=true;throw new UnauthorizedAccessException("Catalogue access denied."); }
             var scope=rows[0];
             if(scope.InstallationSetupComplete || scope.BusinessSetupComplete)
@@ -62,7 +63,7 @@ public sealed partial class OwnerPreviewSession
         ValidatePrice(input.SellingPricePaise);
         string? sku=string.IsNullOrWhiteSpace(input.Sku)?null:input.Sku.Trim().ToUpperInvariant();
         if(sku?.Length>128) throw new ArgumentException("SKU is too long.");
-        string? barcode=NormalizeBarcode(input.Barcode);
+        string? barcode=BarcodeNormalizer.Normalize(input.Barcode);
         return Catalogue(businessId,locationId,expectedSettingsRevision,true,(db,tx,scope)=>
         {
             if(input.TrackStock && !scope.Modules.HasFlag(ShopModules.Inventory))
@@ -76,7 +77,7 @@ public sealed partial class OwnerPreviewSession
         if(limit is <1 or >200) throw new ArgumentOutOfRangeException(nameof(limit));
         string key=(search??"").Trim().ToUpperInvariant();
         if(key.Length>300) throw new ArgumentException("Search is too long.");
-        string exactCode=TryCanonicalGtin(key)??key;
+        string exactCode=BarcodeNormalizer.TryCanonicalGtin(key)??key;
         string prefix=key.Replace("!","!!").Replace("%","!%").Replace("_","!_")+"%";
         return Catalogue<IReadOnlyList<StagedProduct>>(businessId,locationId,null,false,(db,tx,scope)=>
         {
