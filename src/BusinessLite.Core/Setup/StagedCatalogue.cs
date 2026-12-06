@@ -100,6 +100,27 @@ public sealed partial class OwnerPreviewSession
             (db, tx, scope) => ProductRepository.ReadUnits(db, tx, scope, listingId));
     }
 
+    // Atomic setup-only unit edit; a replacement receives a new identity.
+    public long ChangeStagedProductUnits(long businessId, long locationId, long expectedSettingsRevision,
+        long listingId, long expectedProductRevision, IReadOnlyList<AlternateUnitDraft> additions,
+        long? retireUnitId = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(listingId);
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedProductRevision);
+        ArgumentNullException.ThrowIfNull(additions);
+        if (retireUnitId is <= 0)
+            throw new ArgumentOutOfRangeException(nameof(retireUnitId));
+        if (additions.Count == 0 && !retireUnitId.HasValue)
+            throw new ArgumentException("Add or retire at least one alternate unit.");
+        if (additions.Count > 100)
+            throw new ArgumentException("Configure at most 100 alternate units in one request.");
+
+        var drafts = additions.ToArray();
+        return ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, true,
+            (db, tx, scope) => ProductRepository.ChangeUnits(db, tx, scope, listingId,
+                expectedProductRevision, retireUnitId, drafts));
+    }
+
     public long UpdateStagedPrice(long businessId, long locationId, long expectedSettingsRevision,
         long listingId, long expectedProductRevision, long? sellingPricePaise)
     {

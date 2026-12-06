@@ -143,6 +143,49 @@ internal static class StagedProductTests
             """;
         Check(Convert.ToInt64(command.ExecuteScalar()) == 1,
             "Alternate unit failure leaves no partial product, unit, audit or stock");
+
+        command.CommandText = "DROP TRIGGER FailAlternateInsert;";
+        command.ExecuteNonQuery();
+        var oldBag = units.Single(u => u.UnitCode == "BAG" && u.Numerator == 50);
+        var baseUnit = units.Single(u => u.IsBase);
+        Reject<ArgumentException>(() => session.ChangeStagedProductUnits(a, x.LocationId, x.SettingsRevision,
+            rice, 0, [new("BAG", 50, 2)]), "Existing equivalent factor rejected");
+        Reject<ArgumentException>(() => session.ChangeStagedProductUnits(a, x.LocationId, x.SettingsRevision,
+            rice, 0, [], baseUnit.Id), "Cannot retire base unit");
+        Reject<InvalidOperationException>(() => session.ChangeStagedProductUnits(b, y.LocationId, y.SettingsRevision,
+            rice, 0, [new("BAG", 75)]), "Cross-business unit mutation denied");
+        Check(session.ChangeStagedProductUnits(a, x.LocationId, x.SettingsRevision, rice, 0,
+            [new("BAG", 75)], oldBag.Id) == 1, "Atomic replacement increments product revision");
+        var updated = session.ReadStagedProductUnits(a, x.LocationId, rice);
+        Check(updated.All(u => u.Id != oldBag.Id) && updated.Any(u => u.UnitCode == "BAG" && u.Numerator == 75),
+            "Replacement has new active identity");
+        command.CommandText = $"SELECT COUNT(*) FROM ProductUnits WHERE Id={oldBag.Id} AND Active=0 AND Numerator=50;";
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 1, "Retired original conversion remains");
+        Reject<InvalidOperationException>(() => session.ChangeStagedProductUnits(a, x.LocationId, x.SettingsRevision,
+            rice, 0, [new("BAG", 100)]), "Stale unit revision denied");
+        var currentBag = updated.Single(u => u.UnitCode == "BAG" && u.Numerator == 75);
+        command.CommandText = $"INSERT INTO ProductCodes(BusinessId,BusinessProductId,ProductUnitId,CodeKey) VALUES({a},{rice},{currentBag.Id},'TEST-BAG75');";
+        command.ExecuteNonQuery();
+        Reject<InvalidOperationException>(() => session.ChangeStagedProductUnits(a, x.LocationId, x.SettingsRevision,
+            rice, 1, [new("BAG", 100)], currentBag.Id), "Barcode-bound unit retirement rejected");
+        command.CommandText = """
+            CREATE TRIGGER FailAlternateEdit BEFORE INSERT ON ProductUnits
+            WHEN NEW.IsBase=0 BEGIN SELECT RAISE(ABORT,'Synthetic alternate edit failure'); END;
+            """;
+        command.ExecuteNonQuery();
+        var smallBag = updated.Single(u => u.UnitCode == "BAG" && u.Numerator == 25);
+        Reject<SqliteException>(() => session.ChangeStagedProductUnits(a, x.LocationId, x.SettingsRevision,
+            rice, 1, [new("PACK", 2)], smallBag.Id), "Replacement insertion failure rejected");
+        Check(session.SearchStagedProducts(a, x.LocationId, "Rice").Single().Revision == 1 &&
+            session.ReadStagedProductUnits(a, x.LocationId, rice).Any(u => u.Id == smallBag.Id),
+            "Failed replacement rolls back revision and retirement");
+        command.CommandText = """
+            SELECT (SELECT COUNT(*) FROM AuditEvents WHERE Action='StageProductUnits')=1
+                AND NOT EXISTS(SELECT 1 FROM Units WHERE Code='PACK')
+                AND NOT EXISTS(SELECT 1 FROM Documents)
+                AND NOT EXISTS(SELECT 1 FROM StockBalances);
+            """;
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 1, "Unit edits are atomic catalogue-only changes");
     }
 
     private static void ProductApplicationTests(string folder)

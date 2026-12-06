@@ -61,6 +61,17 @@ internal static class ProductRepository
             cmd.Parameters.AddWithValue("$code", barcode);
             if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Base barcode could not be attached.");
         }
+        InsertAlternates(db, tx, businessId, listingId, alternateUnits);
+
+        WriteCatalogueAudit(db, tx, scope, "StageProduct", listingId);
+        return listingId;
+    }
+
+    private static void InsertAlternates(SqliteConnection db, SqliteTransaction tx, long businessId,
+        long listingId, IReadOnlyList<ValidatedAlternateUnit> alternateUnits)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
         foreach (var alternate in alternateUnits)
         {
             long alternateId = EnsureStandardUnit(db, tx, alternate.Unit);
@@ -76,9 +87,57 @@ internal static class ProductRepository
             cmd.Parameters.AddWithValue("$denominator", alternate.Denominator);
             cmd.ExecuteNonQuery();
         }
+    }
 
-        WriteCatalogueAudit(db, tx, scope, "StageProduct", listingId);
-        return listingId;
+    internal static long ChangeUnits(SqliteConnection db, SqliteTransaction tx, OwnerBusinessPreview scope,
+        long listingId, long expectedRevision, long? retireUnitId, IReadOnlyList<AlternateUnitDraft> additions)
+    {
+        var active = ReadUnits(db, tx, scope, listingId);
+        var baseUnit = OwnerPreviewSession.StandardUnits.SingleOrDefault(u => u.Code == active[0].UnitCode
+            && u.TicksPerUnit == active[0].TicksPerUnit)
+            ?? throw new InvalidOperationException("Unsupported base unit definition.");
+        var validated = ProductUnitConversion.Validate(baseUnit, additions);
+        if (retireUnitId.HasValue && !active.Any(u => u.Id == retireUnitId.Value && !u.IsBase))
+            throw new ArgumentException("Select an active alternate unit of this product.");
+
+        foreach (var unit in validated)
+            if (active.Any(u => u.Id != retireUnitId && u.UnitCode == unit.Unit.Code &&
+                u.Numerator == unit.Numerator && u.Denominator == unit.Denominator))
+                throw new ArgumentException("This unit and conversion are already configured.");
+
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            UPDATE BusinessProducts SET Revision=Revision+1
+            WHERE BusinessId=$business AND Id=$listing AND Active=1 AND Revision=$revision
+            RETURNING Revision;
+            """;
+        cmd.Parameters.AddWithValue("$business", scope.BusinessId);
+        cmd.Parameters.AddWithValue("$listing", listingId);
+        cmd.Parameters.AddWithValue("$revision", expectedRevision);
+        object? revision = cmd.ExecuteScalar();
+        if (revision is null) throw new InvalidOperationException("Product unavailable or changed; reload.");
+
+        if (retireUnitId.HasValue)
+        {
+            cmd.Parameters.Clear();
+            cmd.Parameters.AddWithValue("$business", scope.BusinessId);
+            cmd.Parameters.AddWithValue("$listing", listingId);
+            cmd.Parameters.AddWithValue("$unit", retireUnitId.Value);
+            cmd.CommandText = """
+                UPDATE ProductUnits SET Active=0
+                WHERE BusinessId=$business AND BusinessProductId=$listing AND Id=$unit
+                  AND Active=1 AND IsBase=0
+                  AND NOT EXISTS(SELECT 1 FROM ProductCodes
+                    WHERE BusinessId=$business AND BusinessProductId=$listing AND ProductUnitId=$unit);
+                """;
+            if (cmd.ExecuteNonQuery() != 1)
+                throw new InvalidOperationException("Unit cannot retire while a barcode is attached.");
+        }
+
+        InsertAlternates(db, tx, scope.BusinessId, listingId, validated);
+        WriteCatalogueAudit(db, tx, scope, "StageProductUnits", listingId);
+        return Convert.ToInt64(revision);
     }
 
     private static long EnsureStandardUnit(SqliteConnection db, SqliteTransaction tx, StandardUnit unit)
