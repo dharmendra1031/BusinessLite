@@ -92,55 +92,18 @@ internal sealed partial class SetupForm
     {
         if (feedback.IsBusy || !HasProductScope()) return;
         var panel = Page(SetupPage.Products);
-        var card = Card("My products", "Catalogue staging • Up to 100 matches • Billing not enabled", 1200);
-        var toolbar = Row();
-        var searchField = new FlowLayoutPanel
-        {
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            Tag = 440,
-            Margin = new Padding(0, 0, 8, 0)
-        };
-        Field(searchField, "Search name, SKU or barcode", productSearch, 420); toolbar.Controls.Add(searchField);
-        Primary(toolbar, productFind); productFind.Width = Px(112); productFind.Margin = new Padding(0, Px(26), 0, Px(4));
-        card.Controls.Add(toolbar);
-        productGrid.Tag = 1160; productGrid.AccessibleName = "Products"; card.Controls.Add(productGrid); panel.Controls.Add(card);
+        productList.Render(panel, body.ClientSize.Width, DeviceDpi);
         Actions(productAdd, productEdit); AcceptButton = productFind; PrepareKeyboard(productSearch);
         await productWorkflow.RefreshAsync(productSearch.Text, afterSave);
         if (productGrid.Parent is not null) PrepareKeyboard(productSearch);
     }
 
-    private static string PriceText(long? price) => ProductApplicationService.FormatPrice(price);
     private void ProductEditor(StagedProduct? row)
     {
         if (!HasProductScope()) return;
         var panel = Page(row is null ? SetupPage.ProductCreate : SetupPage.ProductPrice);
-        editingProduct = row;
-        if (row is null)
-        {
-            var fields = Row();
-            var identity = Card("Product details", "Name and base unit are required.", 330);
-            Field(identity, "Product name *", productName, 294); Field(identity, "Base stock unit *", productUnit, 294);
-            productUnit.SelectedIndex = 0;
-            Field(identity, "Item code / SKU (optional)", productSku, 294);
-            Field(identity, "Barcode (optional)", productBarcode, 294);
-            fields.Controls.Add(identity);
-            var pricing = Card("Pricing & inventory", "Set a price per base unit, not per pack.", 330);
-            Field(pricing, "Selling price (" + preview!.Currency + ", optional)", productPrice, 294);
-            pricing.Controls.Add(new Label { Text = "Leave blank if the item is not priced yet.", AutoSize = true, ForeColor = Muted, MaximumSize = new Size(294, 0) });
-            if (preview.Modules.HasFlag(ShopModules.Inventory))
-            { productTrack.Checked = true; pricing.Controls.Add(productTrack); }
-            fields.Controls.Add(pricing); panel.Controls.Add(fields);
-        }
-        else
-        {
-            var card = Card("Selling price", row.Name + " • " + row.BaseUnitCode, 550);
-            Field(card, "Price per " + row.BaseUnitCode + " (" + preview!.Currency + ", optional)", productPrice, 500);
-            productPrice.Text = row.SellingPricePaise.HasValue ? PriceText(row.SellingPricePaise) : "";
-            panel.Controls.Add(card);
-        }
+        productEditor.Render(panel, body.ClientSize.Width, row, preview!.Currency,
+            preview.Modules.HasFlag(ShopModules.Inventory));
         Actions(productSave, productCancel); AcceptButton = productSave; PrepareKeyboard(row is null ? productName : productPrice);
     }
 

@@ -1,3 +1,4 @@
+using static BusinessLite.WinForms.PageElements;
 using BusinessLite.Core.Setup;
 using BusinessLite.Core.Products;
 
@@ -19,6 +20,34 @@ internal sealed class ProductEditorView
     internal ProductEditorView()
     {
         productUnit.Items.AddRange(OwnerPreviewSession.StandardUnits.Cast<object>().ToArray());
+    }
+
+    internal void Render(FlowLayoutPanel panel, int bodyWidth, StagedProduct? row, string currency, bool allowInventory)
+    {
+        EditingProduct = row;
+        if (row is null)
+        {
+            var fields = Row(bodyWidth);
+            var identity = Card("Product details", "Name and base unit are required.", 330);
+            Field(identity, "Product name *", productName, 294); Field(identity, "Base stock unit *", productUnit, 294);
+            productUnit.SelectedIndex = 0;
+            Field(identity, "Item code / SKU (optional)", productSku, 294);
+            Field(identity, "Barcode (optional)", productBarcode, 294);
+            fields.Controls.Add(identity);
+            var pricing = Card("Pricing & inventory", "Set a price per base unit, not per pack.", 330);
+            Field(pricing, "Selling price (" + currency + ", optional)", productPrice, 294);
+            pricing.Controls.Add(new Label { Text = "Leave blank if the item is not priced yet.", AutoSize = true, ForeColor = ThemePalette.Muted, MaximumSize = new Size(294, 0) });
+            if (allowInventory)
+            { productTrack.Checked = true; pricing.Controls.Add(productTrack); }
+            fields.Controls.Add(pricing); panel.Controls.Add(fields);
+        }
+        else
+        {
+            var card = Card("Selling price", row.Name + " • " + row.BaseUnitCode, 550);
+            Field(card, "Price per " + row.BaseUnitCode + " (" + currency + ", optional)", productPrice, 500);
+            productPrice.Text = row.SellingPricePaise.HasValue ? ProductApplicationService.FormatPrice(row.SellingPricePaise) : "";
+            panel.Controls.Add(card);
+        }
     }
 
     internal void Reset()

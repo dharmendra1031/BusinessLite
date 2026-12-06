@@ -1,3 +1,4 @@
+using static BusinessLite.WinForms.PageElements;
 using BusinessLite.Core.Setup;
 using BusinessLite.Core.Products;
 
@@ -42,6 +43,26 @@ internal sealed class ProductListView
         productGrid.AlternatingRowsDefaultCellStyle.BackColor = canvas;
         productGrid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(224, 236, 255);
         productGrid.DefaultCellStyle.SelectionForeColor = ink;
+    }
+
+    internal void Render(FlowLayoutPanel panel, int bodyWidth, int dpi)
+    {
+        int Scale(int value) => (int)Math.Round(value * dpi / 96.0);
+        var card = Card("My products", "Catalogue staging • Up to 100 matches • Billing not enabled", 1200);
+        var toolbar = Row(bodyWidth);
+        var searchField = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            Tag = 440,
+            Margin = new Padding(0, 0, 8, 0)
+        };
+        Field(searchField, "Search name, SKU or barcode", productSearch, 420); toolbar.Controls.Add(searchField);
+        Primary(toolbar, productFind); productFind.Width = Scale(112); productFind.Margin = new Padding(0, Scale(26), 0, Scale(4));
+        card.Controls.Add(toolbar);
+        productGrid.Tag = 1160; productGrid.AccessibleName = "Products"; card.Controls.Add(productGrid); panel.Controls.Add(card);
     }
 
     internal StagedProduct? SelectedProduct =>

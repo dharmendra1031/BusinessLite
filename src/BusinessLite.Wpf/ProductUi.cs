@@ -81,10 +81,7 @@ internal sealed partial class SetupWindow
     {
         if (feedback.IsBusy || !HasProductScope()) return;
         Page(SetupPage.Products);
-        var card = Card(body, "My products", "Catalogue staging • Up to 100 matches • Billing not enabled", 1200);
-        Field(card, "Search name, SKU or barcode", productSearch, 1200);
-        Primary(card, productFind); productFind.MinWidth = 112; productFind.Margin = new Thickness(0, 0, 0, 10);
-        card.Children.Add(productGrid); Actions(productAdd, productEdit);
+        productList.Render(body); Actions(productAdd, productEdit);
         productFind.IsDefault = true; PrepareKeyboard(productSearch);
         await productWorkflow.RefreshAsync(productList.SearchQuery, afterSave);
         if (productGrid.Parent is not null) PrepareKeyboard(productSearch);
@@ -94,25 +91,8 @@ internal sealed partial class SetupWindow
     {
         if (!HasProductScope()) return;
         Page(row is null ? SetupPage.ProductCreate : SetupPage.ProductPrice);
-        bool allowInventory = preview!.Modules.HasFlag(ShopModules.Inventory);
-        productEditor.Begin(row, allowInventory);
-        if (row is null)
-        {
-            var fields = new WrapPanel { Orientation = Orientation.Horizontal }; body.Children.Add(fields);
-            var identity = Card(fields, "Product details", "Name and base unit are required.", 330);
-            Field(identity, "Product name *", productName, 294); Field(identity, "Base stock unit *", productUnit, 294);
-            Field(identity, "Item code / SKU (optional)", productSku, 294);
-            Field(identity, "Barcode (optional)", productBarcode, 294);
-            var pricing = Card(fields, "Pricing & inventory", "Set a price per base unit, not per pack.", 330);
-            Field(pricing, "Selling price (" + preview!.Currency + ", optional)", productPrice, 294);
-            pricing.Children.Add(Copy("Leave blank if the item is not priced yet.", 12, Muted));
-            if (allowInventory) pricing.Children.Add(productTrack);
-        }
-        else
-        {
-            var card = Card(body, "Selling price", row.Name + " • " + row.BaseUnitCode, 550);
-            Field(card, "Price per " + row.BaseUnitCode + " (" + preview!.Currency + ", optional)", productPrice, 500);
-        }
+        productEditor.Render(body, row, preview!.Currency,
+            preview.Modules.HasFlag(ShopModules.Inventory));
         Actions(productSave, productCancel); productSave.IsDefault = true; PrepareKeyboard(row is null ? productName : productPrice);
     }
 

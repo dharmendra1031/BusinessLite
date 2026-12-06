@@ -1,3 +1,4 @@
+using static BusinessLite.Wpf.PageElements;
 using System.Windows;
 using System.Windows.Controls;
 using BusinessLite.Core.Setup;
@@ -38,6 +39,14 @@ internal sealed class ProductListView
     }
 
     internal string SearchQuery => viewModel.SearchQuery;
+    internal void Render(StackPanel body)
+    {
+        var card = Card(body, body, "My products", "Catalogue staging • Up to 100 matches • Billing not enabled", 1200);
+        Field(card, "Search name, SKU or barcode", productSearch, 1200);
+        Primary(card, productFind); productFind.MinWidth = 112; productFind.Margin = new Thickness(0, 0, 0, 10);
+        card.Children.Add(productGrid);
+    }
+
     internal StagedProduct? SelectedProduct => (productGrid.SelectedItem as ProductDisplay)?.Source;
 
     internal void Bind(IReadOnlyList<StagedProduct> rows) => viewModel.ReplaceRows(rows);
