@@ -44,12 +44,15 @@ internal sealed partial class SetupWindow
         button.Content=label;button.Background=processing?new SolidColorBrush(Color.FromRgb(37,99,235)):Muted;
         status.Text=processing?"Processing — please wait.":"Loading products…";
         Cursor=System.Windows.Input.Cursors.Wait;shell.IsEnabled=false;ShowBusyCard(processing);
+#if BUSINESSLITE_UI_SMOKE
         if(uiTest)
         {
             try { CaptureBusy(button,label,processing); }
             catch { EndAction(button);throw; }
         }
+#endif
     }
+#if BUSINESSLITE_UI_SMOKE
     private void CaptureBusy(Button button,string label,bool processing)
     {
         if(!actionBusy || shell.IsEnabled || button.IsEnabled || !Equals(button.Content,label) ||
@@ -80,6 +83,8 @@ internal sealed partial class SetupWindow
         using var stream=File.Create(file);encoder.Save(stream);
         return bitmap;
     }
+
+#endif
 
     private void EndAction(Button button)
     {
@@ -114,6 +119,7 @@ internal sealed partial class SetupWindow
         if(!uiTest && SystemParameters.MenuAnimation)
             panel.BeginAnimation(OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(0.8,1,TimeSpan.FromMilliseconds(180))
                 {FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop});
+#if BUSINESSLITE_UI_SMOKE
         Exception? captureError=null;
         if(uiTest) dialog.Loaded+=(_,_)=>dialog.Dispatcher.BeginInvoke(new Action(()=>{
             try
@@ -149,7 +155,10 @@ internal sealed partial class SetupWindow
             catch(Exception ex) {captureError=ex;}
             finally {dialog.Close();}
         }));
+#endif
         dialog.ShowDialog();
+#if BUSINESSLITE_UI_SMOKE
         if(captureError is not null) throw new InvalidOperationException("Outcome capture failed.",captureError);
+#endif
     }
 }

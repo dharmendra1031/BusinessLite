@@ -1,8 +1,6 @@
 using BusinessLite.Core.Diagnostics;
 using BusinessLite.Core.Setup;
 using BusinessLite.Licensing;
-using BusinessLite.Core.Database;
-using Microsoft.Data.Sqlite;
 
 namespace BusinessLite.WinForms;
 
@@ -60,7 +58,7 @@ internal sealed partial class SetupForm : Form
     private OwnerBusinessPreview? preview => workspaceState.SelectedBusiness;
     private bool fitting;
     private bool signedIn => workspaceState.DeveloperSignedIn;
-    private string developer => workspaceState.DeveloperUsername;
+    partial void ReportTestError(Exception ex);
     internal int ExitCode { get; private set; }
 
     internal SetupForm(DevelopmentWorkspace workspaceState, OfflineLicense licence, bool test)
@@ -118,7 +116,9 @@ internal sealed partial class SetupForm : Form
         LoginPage();
         Shown+=(_,_)=> { FitWorkArea();FitPage();username.Focus(); };
         DpiChanged+=(_,_)=>BeginInvoke(new Action(()=> { FitWorkArea();FitPage(); }));
+#if BUSINESSLITE_UI_SMOKE
         if (test) Shown += (_,_) => TestFlow();
+#endif
     }
 
     private static readonly Color Navy=ThemePalette.Navy;

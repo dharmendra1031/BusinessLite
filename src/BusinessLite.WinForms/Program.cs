@@ -13,7 +13,11 @@ internal static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         // Development-only host. No production DB path or automatic recovery.
+#if BUSINESSLITE_UI_SMOKE
         bool test = args.SequenceEqual(new[] {"--ui-test"});
+#else
+        const bool test = false;
+#endif
         if (!test && !args.SequenceEqual(new[] {"--development"})) return 2;
         string folder = test
             ? Path.Combine(Path.GetTempPath(), "BusinessLite-WinForms-" + Guid.NewGuid())

@@ -6,6 +6,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <!-- Smoke is an explicit, separate CI build; Release/Debug cannot execute embedded test fixtures. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Smoke'">
+    <DefineConstants>$(DefineConstants);BUSINESSLITE_UI_SMOKE</DefineConstants>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' != 'Smoke'">
+    <Compile Remove="Testing/**/*.cs" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../BusinessLite.Core/BusinessLite.Core.csproj" />
     <ProjectReference Include="../BusinessLite.Licensing/BusinessLite.Licensing.csproj" />

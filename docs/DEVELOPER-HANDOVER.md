@@ -1,0 +1,44 @@
+# BusinessLite — Developer handover / refactoring baseline
+
+Scope: development-only native setup and product staging. This is not an operational POS or release approval.
+
+## Source responsibilities
+
+| Area | Location / responsibility |
+| --- | --- |
+| Native startup | WinForms and WPF Program.cs: construct workspace and licence, start host |
+| Setup state and protected operations | Core/Setup/DevelopmentWorkspace.cs |
+| Authentication / owner authorization | Core/Security, Core/Setup/OwnerPreviewSession.cs |
+| Catalogue application boundary | Core/Products/ProductApplicationService.cs |
+| Catalogue SQL | Core/Products/ProductRepository.cs, existing scoped transaction in OwnerPreviewSession |
+| Page metadata | Core/Presentation/SetupNavigation.cs |
+| Native presentation | Native Features, Shell, PageLifecycle, NativeLayout, ActionFeedback |
+| WPF bindings | Feature resources and non-secret view models |
+| Diagnostics | Core/Diagnostics/LocalDiagnostics.cs: bounded, sanitized, best-effort local log |
+| Regression tests | tests/BusinessLite.DatabaseTests, tests/BusinessLite.LicensingTests, native Testing folders |
+
+## Build and verification
+
+On a Windows development machine, install .NET 10 SDK. Check out the pinned Dharmu.Security dependency as documented in .github/workflows/native-apps.yml. Use development branch only.
+
+- Normal native builds: dotnet build src/BusinessLite.WinForms/BusinessLite.WinForms.csproj -c Release and corresponding Wpf project.
+- Explicit UI smoke builds: same projects with -c Smoke. Use --ui-test only with this configuration; it creates a disposable synthetic database. Release and Debug exclude Testing sources and reject the test argument. The CI builds both variants and checks rejection, then executes the existing smoke scenarios and verifies 37 captures per host.
+- Database regression: dotnet run --project tests/BusinessLite.DatabaseTests -c Release.
+- To run the normal development host, use --development. No real customer data or production deployment.
+
+## Refactoring exit criteria
+
+The accepted starting baseline dc119b6 passed WinForms, WPF and both SQLite regression jobs. Final acceptance requires the new commit's same CI jobs to pass, including Release test-mode rejection and Smoke capture verification. No schema changes or new packages are included.
+
+Architectural choice: do not split an already small development feature into additional frameworks or interfaces merely to remove line counts. Shell still coordinates native screen composition and events; WPF uses resource dictionaries and bound state, not full command-based MVVM. The dedicated Smoke binary isolates test fixtures from normal builds without widening private UI access for a separate test project. This is an explicit tradeoff, not a claim of full MVVM or independently linked UI test assembly.
+
+## Remaining operational product work (not refactoring)
+
+- Final Windows host selection, 4 GB physical-machine performance and 50,000-product search benchmark.
+- Alternate units, operational POS posting, inventory/purchase and settlement/return workflows, depending on agreed feature scope.
+- Operational role enforcement, signed licence enforcement, RDLC printing and verified backup/restore UI.
+- Installer/OS authorization for commissioning, real device testing and production acceptance.
+- Normal startup and all future billing logic must remain offline-first. Current owner access is a development preview, not a production authorization boundary.
+- Multi-process logging coordination remains unverified. AuditEvents and SQLite transactions are separate from best-effort diagnostics.
+
+Do not call this project production-ready based only on refactoring or passing development CI. Preserve existing authorization, transaction invariants, and test assertions when implementing remaining product functions.

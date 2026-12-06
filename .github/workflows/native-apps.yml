@@ -26,10 +26,20 @@ jobs:
       - name: Build native application
         shell: pwsh
         run: dotnet build src/BusinessLite.${{ matrix.host }}/BusinessLite.${{ matrix.host }}.csproj -c Release -p:PlatformTarget=x64
-      - name: Execute setup UI smoke
+      - name: Verify normal binary rejects test mode
         shell: pwsh
         run: |
           $exe = Resolve-Path "src/BusinessLite.${{ matrix.host }}/bin/Release/net10.0-windows/BusinessLite.${{ matrix.host }}.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList '--ui-test' -PassThru
+          if (!$p.WaitForExit(15000)) { Stop-Process -Id $p.Id -Force; throw "Release test-mode rejection timed out" }
+          if ($p.ExitCode -ne 2) { throw "Release unexpectedly accepted UI test mode: $($p.ExitCode)" }
+      - name: Build dedicated smoke executable
+        shell: pwsh
+        run: dotnet build src/BusinessLite.${{ matrix.host }}/BusinessLite.${{ matrix.host }}.csproj -c Smoke -p:PlatformTarget=x64
+      - name: Execute setup UI smoke
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path "src/BusinessLite.${{ matrix.host }}/bin/Smoke/net10.0-windows/BusinessLite.${{ matrix.host }}.exe"
           $env:BUSINESSLITE_UI_CAPTURE = Join-Path $PWD "ui-captures"
           $p = Start-Process -FilePath $exe -ArgumentList '--ui-test' -PassThru
           if (!$p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw "UI timeout" }

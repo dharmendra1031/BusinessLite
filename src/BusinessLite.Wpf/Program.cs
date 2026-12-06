@@ -12,7 +12,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+#if BUSINESSLITE_UI_SMOKE
         bool test = args.SequenceEqual(new[] {"--ui-test"});
+#else
+        const bool test = false;
+#endif
         if (!test && !args.SequenceEqual(new[] {"--development"})) return 2;
         string folder = test
             ? Path.Combine(Path.GetTempPath(), "BusinessLite-Wpf-" + Guid.NewGuid())

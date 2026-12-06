@@ -5,7 +5,6 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using BusinessLite.Core.Setup;
 using BusinessLite.Licensing;
-using BusinessLite.Core.Database;
 
 namespace BusinessLite.Wpf;
 
@@ -60,7 +59,6 @@ internal sealed partial class SetupWindow : Window
     private readonly Button ownerSwitch=new() { Content="Switch business" };
     private OwnerBusinessPreview? preview => workspaceState.SelectedBusiness;
     private bool signedIn => workspaceState.DeveloperSignedIn;
-    private string developer => workspaceState.DeveloperUsername;
     internal int ExitCode { get; private set; }
 
     internal SetupWindow(DevelopmentWorkspace workspaceState, OfflineLicense licence, bool test)
@@ -105,7 +103,9 @@ internal sealed partial class SetupWindow : Window
         sessionTimer.Start();
         LoginPage();
         Loaded+=(_,_)=> { FitWorkArea();FitPage();username.Focus(); };
+#if BUSINESSLITE_UI_SMOKE
         if(test) Loaded+=(_,_)=>Dispatcher.BeginInvoke(new Action(TestFlow));
+#endif
     }
 
     private static readonly Brush Navy=ThemePalette.Get("Navy");

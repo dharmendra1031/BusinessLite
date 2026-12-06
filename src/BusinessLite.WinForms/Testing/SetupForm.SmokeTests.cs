@@ -7,7 +7,7 @@ namespace BusinessLite.WinForms;
 
 internal sealed partial class SetupForm
 {
-    private void ReportTestError(Exception ex)
+    partial void ReportTestError(Exception ex)
     {
         if(!test) return;
         string? output=Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE");
