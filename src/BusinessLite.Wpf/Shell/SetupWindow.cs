@@ -1,3 +1,4 @@
+using BusinessLite.Core.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -105,12 +106,12 @@ internal sealed partial class SetupWindow : Window
         if(test) Loaded+=(_,_)=>Dispatcher.BeginInvoke(new Action(TestFlow));
     }
 
-    private static readonly Brush Navy=new SolidColorBrush(Color.FromRgb(19,39,68));
-    private static readonly Brush Ink=new SolidColorBrush(Color.FromRgb(23,36,55));
-    private static readonly Brush Muted=new SolidColorBrush(Color.FromRgb(71,85,105));
-    private static readonly Brush Teal=new SolidColorBrush(Color.FromRgb(25,72,143));
-    private static readonly Brush Canvas=new SolidColorBrush(Color.FromRgb(244,247,252));
-    private static readonly Brush Line=new SolidColorBrush(Color.FromRgb(203,213,225));
+    private static readonly Brush Navy=ThemePalette.Get("Navy");
+    private static readonly Brush Ink=ThemePalette.Get("Ink");
+    private static readonly Brush Muted=ThemePalette.Get("Muted");
+    private static readonly Brush Teal=ThemePalette.Get("Primary");
+    private static readonly Brush Canvas=ThemePalette.Get("Canvas");
+    private static readonly Brush Line=ThemePalette.Get("Line");
 
     private FrameworkElement[] Reusable()=>[username,password,developerName,business,type,owner,ownerName,ownerPassword,
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,newShop,
@@ -175,7 +176,7 @@ internal sealed partial class SetupWindow : Window
 
     private void NavButton(Button button,bool selected)
     {
-        button.Background=selected?new SolidColorBrush(Color.FromRgb(32,81,154)):Navy.Clone();
+        button.Background=selected?ThemePalette.Get("Selected"):Navy.Clone();
         button.Foreground=Brushes.White;button.HorizontalAlignment=HorizontalAlignment.Stretch;
         button.HorizontalContentAlignment=HorizontalAlignment.Left;button.Margin=new Thickness(0,3,0,3);
         navigation.Children.Add(button);
@@ -193,25 +194,25 @@ internal sealed partial class SetupWindow : Window
         body.MaxWidth=signedIn||preview is not null?double.PositiveInfinity:460;
         shell.ColumnDefinitions[0].Width=new GridLength(signedIn||preview is not null?222:310);
         navigation.Children.Add(Copy("BusinessLite",29,Brushes.White,true));
-        var edition=Copy("WPF edition",14,new SolidColorBrush(Color.FromRgb(94,234,212)),true);
+        var edition=Copy("WPF edition",14,ThemePalette.Get("Edition"),true);
         edition.Name="FrameworkLabel";edition.Margin=new Thickness(0,2,0,8);navigation.Children.Add(edition);
-        var subtitle=Copy(signedIn?"DEVELOPER WORKSPACE":ownerMode?"OWNER WORKSPACE":"OFFLINE RETAIL SOFTWARE",12,new SolidColorBrush(Color.FromRgb(203,213,225)),true);
+        var subtitle=Copy(signedIn?"DEVELOPER WORKSPACE":ownerMode?"OWNER WORKSPACE":"OFFLINE RETAIL SOFTWARE",12,ThemePalette.Get("Line"),true);
         subtitle.Margin=new Thickness(0,5,0,24);navigation.Children.Add(subtitle);
         if(signedIn)
         {
             NavButton(newShop,page == SetupPage.BusinessSetup);NavButton(listShops,page == SetupPage.BusinessModules);
             NavButton(licencePage,page == SetupPage.Licence);NavButton(logout,false);
-            var local=Copy("LOCAL INSTALLATION\nDevelopment build",12,new SolidColorBrush(Color.FromRgb(203,213,225)));
+            var local=Copy("LOCAL INSTALLATION\nDevelopment build",12,ThemePalette.Get("Line"));
             local.Margin=new Thickness(0,26,0,0);navigation.Children.Add(local);
         }
         else if(ownerMode)
         {
             if(preview is not null)
             {
-                var identity=new Border {Background=new SolidColorBrush(Color.FromRgb(28,52,85)),CornerRadius=new CornerRadius(8),
+                var identity=new Border {Background=ThemePalette.Get("Identity"),CornerRadius=new CornerRadius(8),
                     Padding=new Thickness(12),Margin=new Thickness(0,0,0,14),Child=Copy(preview.BusinessName+"\n"+preview.LocationName,14,Brushes.White,true)};
                 navigation.Children.Add(identity);
-                var masters=Copy("MASTERS",11,new SolidColorBrush(Color.FromRgb(203,213,225)),true);
+                var masters=Copy("MASTERS",11,ThemePalette.Get("Line"),true);
                 masters.Margin=new Thickness(8,6,0,5);navigation.Children.Add(masters);
                 NavButton(productsNav,SetupNavigation.IsProductPage(page));
                 NavButton(ownerSwitch,false);
@@ -222,7 +223,7 @@ internal sealed partial class SetupWindow : Window
         {
             var intro=Copy("Your business.\nYour data.\nAlways local.",28,Brushes.White,true);
             intro.Margin=new Thickness(0,32,0,18);navigation.Children.Add(intro);
-            navigation.Children.Add(Copy("Private, offline Windows workspace",14,new SolidColorBrush(Color.FromRgb(203,213,225))));
+            navigation.Children.Add(Copy("Private, offline Windows workspace",14,ThemePalette.Get("Line")));
         }
         body.Children.Add(Copy(signedIn?"SETTINGS  /  "+title.ToUpperInvariant():preview is not null?"WORKSPACE  /  "+title.ToUpperInvariant():"SECURE LOCAL ACCESS",12,Muted,true));
         var heading=Copy(title,preview is not null?26:32,Ink,true);heading.Margin=new Thickness(0,7,0,6);body.Children.Add(heading);AnimateHeading(heading);
@@ -312,9 +313,9 @@ internal sealed partial class SetupWindow : Window
     {
         ClearFieldError();
         invalidField=field;
-        field.Background=new SolidColorBrush(Color.FromRgb(254,242,242));
-        field.BorderBrush=new SolidColorBrush(Color.FromRgb(185,28,28));
-        status.Foreground=new SolidColorBrush(Color.FromRgb(185,28,28));
+        field.Background=ThemePalette.Get("ErrorBackground");
+        field.BorderBrush=ThemePalette.Get("ErrorText");
+        status.Foreground=ThemePalette.Get("ErrorText");
         status.Text=message;
         field.BringIntoView();field.Focus();
         return false;
@@ -403,7 +404,7 @@ internal sealed partial class SetupWindow : Window
             ownerSession=OwnerAccess.SignIn(path,loginView.UsernameValue,password.Password);
             ShowOwnerSelection();
         }
-        catch { OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerLogin, ex); OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
         finally { password.Clear(); }
     }
 
@@ -420,7 +421,7 @@ internal sealed partial class SetupWindow : Window
             Field(card,"Business and location",ownerBusinesses,400);
             Actions(ownerSelect);ownerSelect.IsDefault=true;PrepareKeyboard(ownerBusinesses);
         }
-        catch { OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerSelection, ex); OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
         finally { password.Clear(); }
     }
 
@@ -438,7 +439,7 @@ internal sealed partial class SetupWindow : Window
             DashboardView.Render(body, selected, Card, Copy, ModuleLabel, Ink, Muted);
             FitPage();PrepareKeyboard(ownerBack);
         }
-        catch { OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerSelection, ex); OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
         finally { password.Clear(); }
     }
 
@@ -450,7 +451,7 @@ internal sealed partial class SetupWindow : Window
             DeveloperSetup.Commission(path,loginView.UsernameValue,loginView.DeveloperNameValue,password.Password);
             LoginPage(); status.Text="New test database initialized. Sign in.";
         }
-        catch { status.Text="Initialization failed. Existing data was not replaced."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.InstallationSetup, ex); status.Text="Initialization failed. Existing data was not replaced."; }
         finally { password.Clear(); }
     }
 
@@ -463,7 +464,7 @@ internal sealed partial class SetupWindow : Window
             { status.Text="Login denied. Check credentials or temporary lockout."; return; }
             developer=loginView.UsernameValue; signedIn=true; BusinessPage();
         }
-        catch { status.Text="Login unavailable. Check database and input."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.DeveloperLogin, ex); status.Text="Login unavailable. Check database and input."; }
         finally { password.Clear(); }
     }
 
@@ -493,8 +494,8 @@ internal sealed partial class SetupWindow : Window
                 businessSetupView.SelectedProfile,businessSetupView.OwnerUsernameValue,businessSetupView.OwnerNameValue,ownerPassword.Password,businessSetupView.UseExistingOwner);
             status.Text=$"Business {id} saved — setup incomplete; billing disabled.";
         }
-        catch(UnauthorizedAccessException) { LoginPage();status.Text="Developer authentication failed."; }
-        catch { status.Text="Setup failed. No partial business was saved."; }
+        catch(UnauthorizedAccessException ex) { LocalDiagnostics.Record(DiagnosticOperation.BusinessSetup, ex); LoginPage();status.Text="Developer authentication failed."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.BusinessSetup, ex); status.Text="Setup failed. No partial business was saved."; }
         finally { password.Clear();ownerPassword.Clear(); }
     }
 
@@ -515,7 +516,7 @@ internal sealed partial class SetupWindow : Window
             Field(right,"Owner username",owner);Field(right,"Owner password",ownerPassword);
             Field(right,"Developer password",password);Actions(saveModules);PrepareKeyboard(shops);
         }
-        catch { status.Text="Business list unavailable. Confirm developer password."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.BusinessList, ex); status.Text="Business list unavailable. Confirm developer password."; }
         finally { password.Clear();ownerPassword.Clear(); }
     }
 
@@ -545,7 +546,7 @@ internal sealed partial class SetupWindow : Window
             shops.ItemsSource=rows;shops.SelectedItem=rows.First(x=>x.Id==shop.Id);
             LoadModules();status.Text="Modules saved.";
         }
-        catch { status.Text="Module save denied. Check credentials, dependencies or refresh the business list."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.ModuleSave, ex); status.Text="Module save denied. Check credentials, dependencies or refresh the business list."; }
         finally { password.Clear();ownerPassword.Clear(); }
     }
 
@@ -577,7 +578,7 @@ internal sealed partial class SetupWindow : Window
             if (signedIn && DeveloperSetup.VerifyDeveloper(path,developer,password.Password)) return true;
             status.Text="Developer authentication failed.";
         }
-        catch { status.Text="Developer authentication unavailable."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.LicenceVerification, ex); status.Text="Developer authentication unavailable."; }
         finally { password.Clear(); }
         return false;
     }

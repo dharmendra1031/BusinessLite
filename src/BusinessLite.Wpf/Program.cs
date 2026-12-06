@@ -1,3 +1,5 @@
+using BusinessLite.Core.Diagnostics;
+
 using System.IO;
 using System.Windows;
 
@@ -14,6 +16,8 @@ internal static class Program
             ? Path.Combine(Path.GetTempPath(), "BusinessLite-Wpf-" + Guid.NewGuid())
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BusinessLite-Development", "Wpf");
         Directory.CreateDirectory(folder);
+        LocalDiagnostics.Initialize(Path.Combine(folder, "logs"));
+        LocalDiagnostics.Record(DiagnosticOperation.ApplicationStart);
         try
         {
             var app=new Application { ShutdownMode=ShutdownMode.OnMainWindowClose };
@@ -21,6 +25,11 @@ internal static class Program
             app.Run(window);
             return window.ExitCode;
         }
-        finally { if(test) Directory.Delete(folder,true); }
+        finally
+        {
+            LocalDiagnostics.Record(DiagnosticOperation.ApplicationStop);
+            LocalDiagnostics.Stop();
+            if (test) Directory.Delete(folder, true);
+        }
     }
 }

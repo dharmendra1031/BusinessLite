@@ -5,6 +5,26 @@ var folder = Path.Combine(Path.GetTempPath(), "BusinessLite-DatabaseTest-" + Gui
 Directory.CreateDirectory(folder);
 try
 {
+    BusinessLite.Core.Diagnostics.LocalDiagnostics.Initialize(Path.Combine(folder, "logs"));
+    try
+    {
+        BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(
+            BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave,
+            new InvalidOperationException("SENSITIVE_TEST_VALUE"));
+        string logPath = Path.Combine(folder, "logs", "application.log");
+        string log = File.ReadAllText(logPath);
+        Check(log.Contains("ProductSave | InvalidOperation") && !log.Contains("SENSITIVE_TEST_VALUE"), "Diagnostic log excludes exception messages");
+        File.WriteAllText(logPath, new string('x', 1024 * 1024));
+        BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(BusinessLite.Core.Diagnostics.DiagnosticOperation.ApplicationStart);
+        Check(File.Exists(Path.Combine(folder, "logs", "application.previous.log")) &&
+            new FileInfo(logPath).Length < 1024, "Diagnostic log rotation");
+        string unavailable = Path.Combine(folder, "logs-as-file");
+        File.WriteAllText(unavailable, "blocked");
+        BusinessLite.Core.Diagnostics.LocalDiagnostics.Initialize(unavailable);
+        BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSearch);
+        Check(File.ReadAllText(unavailable) == "blocked", "Logging failure is non-blocking");
+    }
+    finally { BusinessLite.Core.Diagnostics.LocalDiagnostics.Stop(); }
     var path = Path.Combine(folder, "test.db");
     Reject<SqliteException>("Missing file does not initialize", () => { using var db = LocalDatabase.Open(path); });
     Check(!File.Exists(path), "Missing DB not created");

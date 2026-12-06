@@ -1,3 +1,4 @@
+using BusinessLite.Core.Diagnostics;
 using BusinessLite.Core.Setup;
 using BusinessLite.Licensing;
 using BusinessLite.Core.Database;
@@ -12,11 +13,11 @@ internal sealed partial class SetupForm : Form
     private readonly LicenceView licenceView = new();
     private readonly string path;
     private readonly bool test;
-    private readonly Panel body = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.FromArgb(244,247,252) };
+    private readonly Panel body = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = ThemePalette.Canvas };
     private readonly TableLayoutPanel contentHost=new() { Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty };
     private readonly FlowLayoutPanel footer=new() { Dock=DockStyle.Fill,AutoSize=false,Height=90,
         FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(18,6,18,8),Margin=Padding.Empty,BackColor=Color.White };
-    private readonly FlowLayoutPanel navigation = new() { Dock=DockStyle.Fill, FlowDirection=FlowDirection.TopDown, WrapContents=false, Padding=new Padding(16,24,16,16), BackColor=Color.FromArgb(19,39,68) };
+    private readonly FlowLayoutPanel navigation = new() { Dock=DockStyle.Fill, FlowDirection=FlowDirection.TopDown, WrapContents=false, Padding=new Padding(16,24,16,16), BackColor=ThemePalette.Navy };
     private readonly TableLayoutPanel shell = new() { Dock=DockStyle.Fill, ColumnCount=2, RowCount=1, Margin=Padding.Empty };
     private readonly Label workspace = new() { Text="Developer workspace", AutoSize=true, ForeColor=Color.FromArgb(148,163,184), Margin=new Padding(4,4,0,20) };
     private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(640, 0) };
@@ -71,7 +72,7 @@ internal sealed partial class SetupForm : Form
         ClientSize=new Size(1120,720); MinimumSize=new Size(640,460);
         AutoScaleDimensions=new SizeF(96,96);
         AutoScaleMode=AutoScaleMode.Dpi;
-        Font=new Font("Segoe UI",10); BackColor=Color.FromArgb(244,247,252);
+        Font=new Font("Segoe UI",10); BackColor=ThemePalette.Canvas;
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,222));
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
@@ -119,11 +120,11 @@ internal sealed partial class SetupForm : Form
         if (test) Shown += (_,_) => TestFlow();
     }
 
-    private static readonly Color Navy=Color.FromArgb(19,39,68);
-    private static readonly Color Ink=Color.FromArgb(23,36,55);
-    private static readonly Color Muted=Color.FromArgb(71,85,105);
-    private static readonly Color Teal=Color.FromArgb(25,72,143);
-    private static readonly Color Canvas=Color.FromArgb(244,247,252);
+    private static readonly Color Navy=ThemePalette.Navy;
+    private static readonly Color Ink=ThemePalette.Ink;
+    private static readonly Color Muted=ThemePalette.Muted;
+    private static readonly Color Teal=ThemePalette.Primary;
+    private static readonly Color Canvas=ThemePalette.Canvas;
 
     private Control[] Reusable() => [username,password,developerName,business,type,owner,ownerName,ownerPassword,
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,
@@ -168,7 +169,7 @@ internal sealed partial class SetupForm : Form
                 button.BackColor=Teal;button.ForeColor=Color.White;button.AutoSize=false;
                 button.Size=new Size(190,38);button.Margin=new Padding(0,6,8,6);
                 button.Cursor=Cursors.Hand;
-                button.FlatAppearance.MouseOverBackColor=Color.FromArgb(32,81,154);
+                button.FlatAppearance.MouseOverBackColor=ThemePalette.Selected;
                 button.FlatAppearance.MouseDownBackColor=Color.FromArgb(19,59,126);
             }
         }
@@ -189,8 +190,8 @@ internal sealed partial class SetupForm : Form
 
     private void NavButton(Button button, bool selected)
     {
-        button.BackColor=selected?Color.FromArgb(32,81,154):Navy;
-        button.FlatAppearance.MouseOverBackColor=Color.FromArgb(32,81,154);button.FlatAppearance.MouseDownBackColor=Color.FromArgb(41,75,120);
+        button.BackColor=selected?ThemePalette.Selected:Navy;
+        button.FlatAppearance.MouseOverBackColor=ThemePalette.Selected;button.FlatAppearance.MouseDownBackColor=Color.FromArgb(41,75,120);
         button.ForeColor=Color.White;button.Width=Px(182);button.Margin=new Padding(0,3,0,3);
         button.TextAlign=ContentAlignment.MiddleLeft;button.Padding=new Padding(10,0,0,0);
         navigation.Controls.Add(button);
@@ -211,8 +212,8 @@ internal sealed partial class SetupForm : Form
         navigation.Controls.Add(new Label { Text="BusinessLite",ForeColor=Color.White,AutoSize=true,
             Font=new Font("Segoe UI",18,FontStyle.Bold),Margin=new Padding(4,0,0,2) });
         navigation.Controls.Add(new Label { Name="FrameworkLabel", Text="WinForms edition", AutoSize=true,
-            Font=new Font("Segoe UI",10,FontStyle.Bold),ForeColor=Color.FromArgb(94,234,212),Margin=new Padding(4,2,0,8) });
-        workspace.ForeColor=Color.FromArgb(203,213,225);workspace.Text=signedIn?"DEVELOPER WORKSPACE":ownerMode?"OWNER WORKSPACE":"OFFLINE RETAIL SOFTWARE";
+            Font=new Font("Segoe UI",10,FontStyle.Bold),ForeColor=ThemePalette.Edition,Margin=new Padding(4,2,0,8) });
+        workspace.ForeColor=ThemePalette.Line;workspace.Text=signedIn?"DEVELOPER WORKSPACE":ownerMode?"OWNER WORKSPACE":"OFFLINE RETAIL SOFTWARE";
         navigation.Controls.Add(workspace);
         if(signedIn)
         {
@@ -221,16 +222,16 @@ internal sealed partial class SetupForm : Form
             NavButton(licencePage,page == SetupPage.Licence);
             NavButton(logout,false);
             navigation.Controls.Add(new Label { Text="LOCAL INSTALLATION\nDevelopment build",AutoSize=true,
-                ForeColor=Color.FromArgb(203,213,225),Margin=new Padding(4,26,0,0) });
+                ForeColor=ThemePalette.Line,Margin=new Padding(4,26,0,0) });
         }
         else if(ownerMode)
         {
             if(preview is not null)
             {
                 navigation.Controls.Add(new Label {Text=preview.BusinessName+"\n"+preview.LocationName,AutoSize=true,
-                    MaximumSize=new Size(Px(180),0),BackColor=Color.FromArgb(28,52,85),ForeColor=Color.White,
+                    MaximumSize=new Size(Px(180),0),BackColor=ThemePalette.Identity,ForeColor=Color.White,
                     Padding=new Padding(10),Margin=new Padding(0,8,0,12),UseMnemonic=false});
-                navigation.Controls.Add(new Label {Text="MASTERS",AutoSize=true,ForeColor=Color.FromArgb(203,213,225),
+                navigation.Controls.Add(new Label {Text="MASTERS",AutoSize=true,ForeColor=ThemePalette.Line,
                     Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(10,6,0,4)});
                 NavButton(productsNav,SetupNavigation.IsProductPage(page));
                 NavButton(ownerSwitch,false);
@@ -242,7 +243,7 @@ internal sealed partial class SetupForm : Form
             navigation.Controls.Add(new Label { Text="Your business.\nYour data.\nAlways local.",AutoSize=true,
                 ForeColor=Color.White,Font=new Font("Segoe UI",20,FontStyle.Bold),Margin=new Padding(4,32,0,0) });
             navigation.Controls.Add(new Label { Text="Private, offline Windows workspace",AutoSize=true,
-                MaximumSize=new Size(240,0),ForeColor=Color.FromArgb(203,213,225),Margin=new Padding(4,20,0,0) });
+                MaximumSize=new Size(240,0),ForeColor=ThemePalette.Line,Margin=new Padding(4,20,0,0) });
         }
         var panel=new FlowLayoutPanel { Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,
             WrapContents=false,AutoScroll=true,Padding=new Padding(20),BackColor=Canvas };
@@ -283,7 +284,7 @@ internal sealed partial class SetupForm : Form
     private static void Primary(FlowLayoutPanel panel,Button button)
     {
         button.BackColor=Teal;button.ForeColor=Color.White;
-        button.FlatAppearance.MouseOverBackColor=Color.FromArgb(32,81,154);button.FlatAppearance.MouseDownBackColor=Color.FromArgb(19,59,126);
+        button.FlatAppearance.MouseOverBackColor=ThemePalette.Selected;button.FlatAppearance.MouseDownBackColor=Color.FromArgb(19,59,126);
         button.TextAlign=ContentAlignment.MiddleCenter;button.Padding=Padding.Empty;
         panel.Controls.Add(button);
     }
@@ -405,8 +406,8 @@ internal sealed partial class SetupForm : Form
     {
         ClearFieldError();
         invalidField=field;
-        field.BackColor=Color.FromArgb(254,226,226);
-        status.ForeColor=Color.FromArgb(185,28,28);
+        field.BackColor=ThemePalette.ErrorBackground;
+        status.ForeColor=ThemePalette.ErrorText;
         status.Text=message;
         if(body.Controls.Count==1 && body.Controls[0] is ScrollableControl scroll)
             scroll.ScrollControlIntoView(field);
@@ -496,7 +497,7 @@ internal sealed partial class SetupForm : Form
             ownerSession=OwnerAccess.SignIn(path,username.Text,password.Text);
             ShowOwnerSelection();
         }
-        catch { OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerLogin, ex); OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
         finally { password.Clear(); }
     }
 
@@ -515,7 +516,7 @@ internal sealed partial class SetupForm : Form
             panel.Controls.Add(card);
             Actions(ownerSelect);AcceptButton=ownerSelect;PrepareKeyboard(ownerBusinesses);
         }
-        catch { OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerSelection, ex); OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
         finally { password.Clear(); }
     }
 
@@ -533,7 +534,7 @@ internal sealed partial class SetupForm : Form
             DashboardView.Render(panel, selected, Card, ModuleLabel, Ink, Muted);
             AcceptButton=null;FitPage();PrepareKeyboard(ownerBack);
         }
-        catch { OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerSelection, ex); OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
         finally { password.Clear(); }
     }
 
@@ -545,7 +546,7 @@ internal sealed partial class SetupForm : Form
             DeveloperSetup.Commission(path,username.Text,developerName.Text,password.Text);
             LoginPage(); status.Text="New test database initialized. Sign in.";
         }
-        catch { status.Text="Initialization failed. Existing data was not replaced."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.InstallationSetup, ex); status.Text="Initialization failed. Existing data was not replaced."; }
         finally { password.Clear(); }
     }
 
@@ -558,7 +559,7 @@ internal sealed partial class SetupForm : Form
             { status.Text="Login denied. Check credentials or temporary lockout."; return; }
             developer=username.Text; signedIn=true; BusinessPage();
         }
-        catch(Exception ex) { ReportTestError(ex); LoginPage(); status.Text="Login unavailable. Check database and input."; }
+        catch(Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.DeveloperLogin, ex); ReportTestError(ex); LoginPage(); status.Text="Login unavailable. Check database and input."; }
         finally { password.Clear(); }
     }
 
@@ -592,8 +593,8 @@ internal sealed partial class SetupForm : Form
                 (ShopProfile)profile.SelectedItem!,owner.Text,ownerName.Text,ownerPassword.Text,existingOwner.Checked);
             status.Text=$"Business {id} saved — setup incomplete; billing disabled.";
         }
-        catch(UnauthorizedAccessException) { LoginPage(); status.Text="Developer authentication failed."; }
-        catch { status.Text="Setup failed. No partial business was saved."; }
+        catch(UnauthorizedAccessException ex) { LocalDiagnostics.Record(DiagnosticOperation.BusinessSetup, ex); LoginPage(); status.Text="Developer authentication failed."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.BusinessSetup, ex); status.Text="Setup failed. No partial business was saved."; }
         finally { password.Clear(); ownerPassword.Clear(); }
     }
 
@@ -614,7 +615,7 @@ internal sealed partial class SetupForm : Form
             Field(right,"Developer password",password);
             row.Controls.Add(right);panel.Controls.Add(row);Actions(saveModules);PrepareKeyboard(shops);
         }
-        catch(Exception ex) { ReportTestError(ex); status.Text="Business list unavailable. Confirm developer password."; }
+        catch(Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.BusinessList, ex); ReportTestError(ex); status.Text="Business list unavailable. Confirm developer password."; }
         finally { password.Clear();ownerPassword.Clear(); }
     }
 
@@ -649,7 +650,7 @@ internal sealed partial class SetupForm : Form
             SetShops(DeveloperSetup.ListStagedBusinesses(path,developer,password.Text),shop.Id);
             LoadModules();status.Text="Modules saved.";
         }
-        catch { status.Text="Module save denied. Check credentials, dependencies or refresh the business list."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.ModuleSave, ex); status.Text="Module save denied. Check credentials, dependencies or refresh the business list."; }
         finally { password.Clear();ownerPassword.Clear(); }
     }
 
@@ -682,7 +683,7 @@ internal sealed partial class SetupForm : Form
             if (signedIn && DeveloperSetup.VerifyDeveloper(path,developer,password.Text)) return true;
             status.Text="Developer authentication failed.";
         }
-        catch { status.Text="Developer authentication unavailable."; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.LicenceVerification, ex); status.Text="Developer authentication unavailable."; }
         finally { password.Clear(); }
         return false;
     }

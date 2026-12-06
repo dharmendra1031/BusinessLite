@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using BusinessLite.Core.Diagnostics;
 using System.Globalization;
 using BusinessLite.Core.Setup;
 using Microsoft.Data.Sqlite;
@@ -116,10 +116,7 @@ public static class ProductApplicationService
 
     private static void ReportFailure(string operation, Exception exception)
     {
-        // Avoid logging product data, credentials, SQL parameter values or paths.
-        string detail = exception is SqliteException sqlite
-            ? $"SQLite {sqlite.SqliteErrorCode}/{sqlite.SqliteExtendedErrorCode}"
-            : exception.GetType().Name;
-        Trace.TraceError("Product {0} failed: {1}", operation, detail);
+        LocalDiagnostics.Record(operation == "Save"
+            ? DiagnosticOperation.ProductSave : DiagnosticOperation.ProductSearch, exception);
     }
 }

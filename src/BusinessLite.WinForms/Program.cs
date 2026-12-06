@@ -1,3 +1,5 @@
+using BusinessLite.Core.Diagnostics;
+
 namespace BusinessLite.WinForms;
 
 internal static class Program
@@ -15,12 +17,19 @@ internal static class Program
             ? Path.Combine(Path.GetTempPath(), "BusinessLite-WinForms-" + Guid.NewGuid())
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BusinessLite-Development", "WinForms");
         Directory.CreateDirectory(folder);
+        LocalDiagnostics.Initialize(Path.Combine(folder, "logs"));
+        LocalDiagnostics.Record(DiagnosticOperation.ApplicationStart);
         try
         {
             using var window = new SetupForm(Path.Combine(folder, "Development.db"), test);
             Application.Run(window);
             return window.ExitCode;
         }
-        finally { if (test) Directory.Delete(folder, true); }
+        finally
+        {
+            LocalDiagnostics.Record(DiagnosticOperation.ApplicationStop);
+            LocalDiagnostics.Stop();
+            if (test) Directory.Delete(folder, true);
+        }
     }
 }
