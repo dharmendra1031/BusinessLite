@@ -23,7 +23,8 @@ On a Windows development machine, install Git, PowerShell 7 and a stable .NET 10
 
 - Normal native builds: dotnet build src/BusinessLite.WinForms/BusinessLite.WinForms.csproj -c Release and corresponding Wpf project.
 - Explicit UI smoke builds: same projects with -c Smoke. Use --ui-test only with this configuration; it creates a disposable synthetic database. Release and Debug exclude Testing sources and reject the test argument. The CI builds both variants and checks rejection, then executes the existing smoke scenarios and verifies 37 captures per host.
-- Database regression: dotnet run --project tests/BusinessLite.DatabaseTests -c Release.
+- Database regression: `dotnet test tests/BusinessLite.DatabaseTests -c Release`.
+- WPF command and view-model regression: `dotnet test tests/BusinessLite.Wpf.Tests -c Release` on Windows.
 - To run the normal development host, use --development. No real customer data or production deployment.
 
 ## Refactoring exit criteria
@@ -84,3 +85,7 @@ ProductWorkflow now coordinates catalogue refresh, save and search for both nati
 ## Asynchronous catalogue navigation
 
 Initial product catalogue refresh, cancel-to-list and post-save list refresh now await the same background SQLite search used for explicit search. The shared workflow restores the native busy state before binding or error navigation and awaits post-save navigation. WinForms event tasks are observed with sanitized failure logging; WPF navigation and cancel use observable asynchronous commands. Native smoke scenarios await the navigation tasks before interacting with the resulting list, and the shared workflow regression checks that save completion waits for navigation. This is product-page I/O separation, not a claim that all setup queries are asynchronous. The UI remains temporarily disabled during a catalogue operation by design to prevent scope changes and overlapping commands. No schema or third-party dependency changes.
+
+## Standard test infrastructure
+
+The SQLite and WPF command/view-model test projects now use MSTest and Microsoft.NET.Test.Sdk with pinned test-only dependencies. The original database foundation assertions and all five setup/owner/catalogue/workflow suites remain present as six independently discoverable test scenarios; database scenarios use isolated temporary folders and nonparallel execution. Three existing WPF test scenarios are individually discoverable. Open Test Explorer in Visual Studio or run the dotnet test commands above. CI verifies exact discovered/passed counts and uploads TRX results, so zero-test discovery cannot pass. Native UI smoke, disposable licensing integration and benchmark executables intentionally remain separate; they are not converted to unit tests. No production dependencies or database schema changes. This batch requires successful restore, compilation, formatting and test execution in CI before acceptance.

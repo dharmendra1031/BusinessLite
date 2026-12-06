@@ -20,4 +20,16 @@ jobs:
       - name: Build database tests and Core with warnings as errors
         run: dotnet build tests/BusinessLite.DatabaseTests -c Release -warnaserror
       - name: Run actual SQLite integration tests
-        run: dotnet run --project tests/BusinessLite.DatabaseTests -c Release --no-build
+        shell: pwsh
+        run: |
+          dotnet test tests/BusinessLite.DatabaseTests -c Release --no-build --logger "trx;LogFileName=database.trx" --results-directory TestResults/database
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          [xml]$report = Get-Content -Raw TestResults/database/database.trx
+          $counts = $report.TestRun.ResultSummary.Counters
+          if ([int]$counts.total -ne 6 -or [int]$counts.passed -ne 6) { throw "Expected six passing database test scenarios." }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: database-test-results-${{ matrix.os }}
+          path: TestResults/database/
+          if-no-files-found: warn
