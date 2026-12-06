@@ -56,7 +56,7 @@ public sealed class DatabaseFoundationTests
             Check(!File.Exists(path), "Missing DB not created");
             LocalDatabase.Create(path);
             using var connection = LocalDatabase.Open(path);
-            Check(Convert.ToInt64(Scalar("PRAGMA user_version;")) == 3, "Schema version");
+            Check(Convert.ToInt64(Scalar("PRAGMA user_version;")) == 4, "Schema version");
             Check(Convert.ToInt64(Scalar("PRAGMA foreign_keys;")) == 1, "Foreign keys enabled");
             Check(Convert.ToInt64(Scalar("PRAGMA synchronous;")) == 2, "FULL durability");
             Check((string?)Scalar("PRAGMA journal_mode;") == "wal", "WAL");
@@ -131,7 +131,7 @@ public sealed class DatabaseFoundationTests
             Reject<InvalidOperationException>("Unknown newer schema rejected", () => { using var db = LocalDatabase.Open(path); });
             Run("PRAGMA user_version=1;");
             Reject<InvalidOperationException>("Older schema requires controlled upgrade", () => { using var db = LocalDatabase.Open(path); });
-            Run("PRAGMA user_version=3;");
+            Run("PRAGMA user_version=4;");
             var foreign = Path.Combine(folder, "foreign.db");
             using (var db = new SqliteConnection($"Data Source={foreign};Pooling=False"))
             { db.Open(); }
@@ -171,6 +171,24 @@ public sealed class DatabaseFoundationTests
             Constraint("Posted document cannot edit", "UPDATE Documents SET TotalPaise=900,DiscountPaise=100 WHERE Id=1;");
             Constraint("Posted line cannot edit", "UPDATE DocumentLines SET NetPaise=900,DiscountPaise=100 WHERE Id=1;");
             Constraint("Posted line cannot delete", "DELETE FROM DocumentLines WHERE Id=1;");
+
+            // Multiple active packaging sizes and immutable conversion versions.
+            Run("""
+                INSERT INTO ProductUnits(Id,BusinessId,BusinessProductId,UnitId,Numerator,Denominator)
+                VALUES(5,1,1,2,24,1);
+                """);
+            Constraint("Duplicate active factor", "INSERT INTO ProductUnits(BusinessId,BusinessProductId,UnitId,Numerator,Denominator) VALUES(1,1,2,24,1);");
+            Constraint("Conversion identity immutable", "UPDATE ProductUnits SET Numerator=25 WHERE Id=4;");
+            Constraint("Base unit cannot retire", "UPDATE ProductUnits SET Active=0 WHERE Id=1;");
+            Constraint("Base identity cannot change", "UPDATE Products SET BaseUnitId=2 WHERE Id=1;");
+            Constraint("Referenced precision cannot change", "UPDATE Units SET TicksPerUnit=1000 WHERE Id=1;");
+            Constraint("Unit identity cannot delete", "DELETE FROM ProductUnits WHERE Id=4;");
+            Run("UPDATE ProductUnits SET Active=0 WHERE Id=4;");
+            Run("INSERT INTO ProductUnits(Id,BusinessId,BusinessProductId,UnitId,Numerator,Denominator) VALUES(6,1,1,2,10,1);");
+            Constraint("Retired version cannot reactivate", "UPDATE ProductUnits SET Active=1 WHERE Id=4;");
+            Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM ProductUnits WHERE BusinessProductId=1 AND UnitId=2;")) == 3 &&
+                Convert.ToInt64(Scalar("SELECT COUNT(*) FROM ProductUnits WHERE BusinessProductId=1 AND UnitId=2 AND Active=1;")) == 2,
+                "Retired factor retained; replacement receives a new identity");
             Constraint("Used receipt immutable", "UPDATE ReceiptProfiles SET MerchantName='Wrong' WHERE Id=1;");
             Constraint("Payment immutable", "UPDATE Payments SET AmountPaise=2000 WHERE Id=1;");
             Constraint("Allocation immutable", "DELETE FROM PaymentAllocations WHERE Id=1;");
@@ -179,6 +197,8 @@ public sealed class DatabaseFoundationTests
             Constraint("Duplicate payment drawer movement", "INSERT INTO CashRegisterMovements(BusinessId,LocationId,SessionId,PaymentId,DeltaPaise,Kind,CreatedUtc,ActorUserId,RequestKey) VALUES(1,1,1,1,1000,'Payment','2026-12-05T00:00:00Z',1,'drawer-2');");
             Check((string?)Scalar("PRAGMA integrity_check;") == "ok", "Transaction schema integrity");
             Check(Scalar("PRAGMA foreign_key_check;") is null, "Transaction schema foreign keys");
+
+            UnitSchemaUpgradeTests.Run(folder);
 
             object? Scalar(string sql)
             {

@@ -4,7 +4,7 @@ namespace BusinessLite.Core.Database;
 
 public static class LocalDatabase
 {
-    public const int SchemaVersion = 3;
+    public const int SchemaVersion = 4;
     private const int ApplicationId = 0x424C4954; // BLIT
     private static readonly string[] Tables =
     [
@@ -46,11 +46,12 @@ public static class LocalDatabase
         using var transactionReader = new StreamReader(transactionResource);
         command.CommandText = transactionReader.ReadToEnd();
         command.ExecuteNonQuery();
+        ApplyUnitSchema(connection, transaction);
         command.CommandText = """
             INSERT INTO InstallationSettings(Id,InstallationId,CreatedUtc)
             VALUES(1,$id,$time);
             PRAGMA application_id=1112295764;
-            PRAGMA user_version=3;
+            PRAGMA user_version=4;
             """;
         command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString());
         command.Parameters.AddWithValue("$time", DateTimeOffset.UtcNow.ToString("O"));
@@ -72,6 +73,80 @@ public static class LocalDatabase
         }
         transaction.Commit();
         Validate(connection);
+    }
+
+    // Explicit offline administrative copy only. Never upgrade or overwrite the source.
+    // The caller must stop application use and choose a new destination path.
+    public static void CreateUnitSchemaUpgradeCopy(string sourcePath, string destinationPath)
+    {
+        sourcePath = Path.GetFullPath(sourcePath);
+        destinationPath = Path.GetFullPath(destinationPath);
+
+        using var source = Connect(sourcePath);
+        Validate(source, 3);
+        Execute(source, "PRAGMA query_only=ON;");
+
+        // CreateNew refuses an existing destination, including the original database.
+        using (File.Open(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
+        using var destination = Connect(destinationPath);
+        source.BackupDatabase(destination);
+        Execute(destination, "PRAGMA journal_mode=WAL;");
+        Validate(destination, 3);
+
+        // SQLite parent-table rebuild with dependent foreign keys. Disable only on
+        // this private copy connection and check every foreign key before commit.
+        Execute(destination, "PRAGMA foreign_keys=OFF;");
+        try
+        {
+            using var transaction = destination.BeginTransaction(deferred: false);
+            ApplyUnitSchema(destination, transaction);
+            using var command = destination.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "PRAGMA foreign_key_check;";
+            using (var rows = command.ExecuteReader())
+            {
+                if (rows.Read())
+                    throw new InvalidOperationException("Unit schema upgrade violates foreign keys.");
+            }
+            command.CommandText = "PRAGMA user_version=4;";
+            command.ExecuteNonQuery();
+            transaction.Commit();
+        }
+        finally
+        {
+            Execute(destination, "PRAGMA foreign_keys=ON;");
+        }
+
+        Validate(destination);
+        if (!string.Equals(Convert.ToString(Scalar(destination, "PRAGMA integrity_check;")),
+                "ok", StringComparison.Ordinal))
+            throw new InvalidOperationException("Upgraded copy failed integrity verification.");
+    }
+
+    private static void ApplyUnitSchema(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using var resource = typeof(LocalDatabase).Assembly.GetManifestResourceStream("BusinessLite.SchemaV4.sql")
+            ?? throw new InvalidOperationException("Missing unit schema resource.");
+        using var reader = new StreamReader(resource);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = reader.ReadToEnd();
+        command.ExecuteNonQuery();
+
+        // Reject previously inconsistent base identities instead of silently fixing them.
+        command.CommandText = """
+            SELECT EXISTS (
+                SELECT 1 FROM BusinessProducts bp JOIN Products p ON p.Id=bp.ProductId
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM ProductUnits pu WHERE pu.BusinessId=bp.BusinessId
+                        AND pu.BusinessProductId=bp.Id AND pu.IsBase=1 AND pu.UnitId=p.BaseUnitId AND pu.Active=1)
+                OR EXISTS (
+                    SELECT 1 FROM ProductUnits pu WHERE pu.BusinessId=bp.BusinessId
+                        AND pu.BusinessProductId=bp.Id AND pu.IsBase=0 AND pu.UnitId=p.BaseUnitId)
+            );
+            """;
+        if (Convert.ToInt64(command.ExecuteScalar()) != 0)
+            throw new InvalidOperationException("Existing product base units require reviewed correction.");
     }
 
     // Read-write only: opening an absent database must never create one.
@@ -115,10 +190,10 @@ public static class LocalDatabase
         }
     }
 
-    private static void Validate(SqliteConnection connection)
+    private static void Validate(SqliteConnection connection, int expectedVersion = SchemaVersion)
     {
         if (Convert.ToInt64(Scalar(connection, "PRAGMA application_id;")) != ApplicationId ||
-            Convert.ToInt64(Scalar(connection, "PRAGMA user_version;")) != SchemaVersion)
+            Convert.ToInt64(Scalar(connection, "PRAGMA user_version;")) != expectedVersion)
             throw new InvalidOperationException("Unknown or unsupported database version. Recovery required.");
         if (!string.Equals(Convert.ToString(Scalar(connection, "PRAGMA journal_mode;")),
             "wal", StringComparison.OrdinalIgnoreCase))

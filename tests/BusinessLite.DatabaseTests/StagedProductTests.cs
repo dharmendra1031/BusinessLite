@@ -83,11 +83,13 @@ internal static class StagedProductTests
 
         long rice = session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision,
             new("Rice", "KG", 6000, AlternateUnits:
-                [new("BAG", 50), new("QTL", 100), new("G", 2, 2000)]));
+                [new("BAG", 50), new("BAG", 25), new("QTL", 100), new("G", 2, 2000)]));
         var units = session.ReadStagedProductUnits(a, x.LocationId, rice);
-        Check(units.Count == 4 && units[0] is { UnitCode: "KG", IsBase: true } &&
+        Check(units.Count == 5 && units[0] is { UnitCode: "KG", IsBase: true } &&
             units.Any(unit => unit is { UnitCode: "G", Numerator: 1, Denominator: 1000 }) &&
             units.Any(unit => unit is { UnitCode: "BAG", Numerator: 50, Denominator: 1 }) &&
+            units.Any(unit => unit is { UnitCode: "BAG", Numerator: 25, Denominator: 1 }) &&
+            units.Select(unit => unit.Id).Distinct().Count() == 5 &&
             units.Any(unit => unit is { UnitCode: "QTL", Numerator: 100, Denominator: 1 }),
             "Billing-only product stores exact reduced alternate factors");
 
@@ -113,7 +115,7 @@ internal static class StagedProductTests
             new("Invalid count", "PCS", 100, AlternateUnits: [new("BOX", 3, 2)])),
             "Indivisible count conversion rejected");
         Reject<ArgumentException>(() => session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision,
-            new("Duplicate unit", "KG", 100, AlternateUnits: [new("BAG", 25), new("bag", 50)])),
+            new("Duplicate unit", "KG", 100, AlternateUnits: [new("BAG", 25), new("bag", 50, 2)])),
             "Duplicate alternate unit rejected");
 
         using var db = LocalDatabase.Open(path);
@@ -133,7 +135,7 @@ internal static class StagedProductTests
         command.CommandText = """
             SELECT (SELECT COUNT(*) FROM Products)=2
                 AND (SELECT COUNT(*) FROM BusinessProducts)=2
-                AND (SELECT COUNT(*) FROM ProductUnits)=6
+                AND (SELECT COUNT(*) FROM ProductUnits)=7
                 AND NOT EXISTS(SELECT 1 FROM Units WHERE Code='PACK')
                 AND (SELECT COUNT(*) FROM AuditEvents WHERE Action='StageProduct')=2
                 AND NOT EXISTS(SELECT 1 FROM StockBalances)

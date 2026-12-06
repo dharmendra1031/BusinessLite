@@ -5,7 +5,7 @@ namespace BusinessLite.Core.Products;
 // Factors always express whole alternate units in whole base units, not ticks.
 public sealed record AlternateUnitDraft(string UnitCode, long Numerator, long Denominator = 1);
 
-public sealed record StagedProductUnit(string UnitCode, long Numerator, long Denominator, bool IsBase, int TicksPerUnit);
+public sealed record StagedProductUnit(string UnitCode, long Numerator, long Denominator, bool IsBase, int TicksPerUnit, long Id = 0);
 
 internal sealed record ValidatedAlternateUnit(StandardUnit Unit, long Numerator, long Denominator);
 
@@ -18,10 +18,11 @@ internal static class ProductUnitConversion
             return Array.Empty<ValidatedAlternateUnit>();
 
         var units = OwnerPreviewSession.StandardUnits;
-        if (drafts.Count >= units.Count)
-            throw new ArgumentException("Too many alternate units.");
+        // Bound an individual request without limiting a product to one pack per unit code.
+        if (drafts.Count > 100)
+            throw new ArgumentException("Configure at most 100 alternate units in one request.");
 
-        var seen = new HashSet<string>(StringComparer.Ordinal) { baseUnit.Code };
+        var seen = new HashSet<(string Code, long Numerator, long Denominator)>();
         var result = new List<ValidatedAlternateUnit>();
         foreach (var draft in drafts)
         {
@@ -30,8 +31,8 @@ internal static class ProductUnitConversion
             var unit = units.SingleOrDefault(candidate => candidate.Code == code)
                 ?? throw new ArgumentException("Select a standard alternate unit.");
 
-            if (!seen.Add(unit.Code))
-                throw new ArgumentException("A product unit can only be configured once.");
+            if (unit.Code == baseUnit.Code)
+                throw new ArgumentException("The base unit cannot also be an alternate unit.");
 
             if (draft.Numerator is < 1 or > QuantityConversion.MaximumFactor ||
                 draft.Denominator is < 1 or > QuantityConversion.MaximumFactor)
@@ -40,6 +41,9 @@ internal static class ProductUnitConversion
             long divisor = GreatestCommonDivisor(draft.Numerator, draft.Denominator);
             long numerator = draft.Numerator / divisor;
             long denominator = draft.Denominator / divisor;
+
+            if (!seen.Add((unit.Code, numerator, denominator)))
+                throw new ArgumentException("This unit and conversion are already configured.");
 
             ValidateDimension(baseUnit, unit, numerator, denominator);
 

@@ -109,14 +109,14 @@ internal static class ProductRepository
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            SELECT u.Code,pu.Numerator,pu.Denominator,pu.IsBase,u.TicksPerUnit
+            SELECT u.Code,pu.Numerator,pu.Denominator,pu.IsBase,u.TicksPerUnit,pu.Id
             FROM ProductUnits pu
             JOIN Units u ON u.Id=pu.UnitId
             JOIN BusinessProducts bp ON bp.BusinessId=pu.BusinessId AND bp.Id=pu.BusinessProductId
             JOIN Products p ON p.Id=bp.ProductId
             WHERE pu.BusinessId=$business AND pu.BusinessProductId=$listing
                 AND pu.Active=1 AND u.Active=1 AND bp.Active=1 AND p.Active=1
-            ORDER BY pu.IsBase DESC,u.Code;
+            ORDER BY pu.IsBase DESC,u.Code,pu.Numerator,pu.Denominator,pu.Id;
             """;
         cmd.Parameters.AddWithValue("$business", scope.BusinessId);
         cmd.Parameters.AddWithValue("$listing", listingId);
@@ -125,7 +125,7 @@ internal static class ProductRepository
         while (reader.Read())
         {
             units.Add(new StagedProductUnit(reader.GetString(0), reader.GetInt64(1),
-                reader.GetInt64(2), reader.GetInt64(3) == 1, reader.GetInt32(4)));
+                reader.GetInt64(2), reader.GetInt64(3) == 1, reader.GetInt32(4), reader.GetInt64(5)));
         }
 
         if (units.Count == 0 || !units[0].IsBase)
