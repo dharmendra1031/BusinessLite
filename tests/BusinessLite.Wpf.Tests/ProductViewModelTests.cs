@@ -77,6 +77,14 @@ public sealed class ProductViewModelTests
         Check(saves == 1 && cancels == 1, "Editor commands routed once");
         editor.Reset();
         Check(editor.Name == "" && editor.Unit is null && editor.EditingProduct is null, "Editor reset");
+        editor.Begin(null, true);
+        editor.Name = "Tracked tea";
+        Check(editor.TrackStock && editor.CreateInput(1000) is { TrackStock: true }, "Enabled inventory default");
+        var existing = new StagedProduct(1, "Tea", "PCS", 1000, true, null, 1);
+        editor.Begin(existing, true);
+        Check(editor.EditingProduct == existing && editor.Price == "10.00" &&
+            !editor.TrackStock && editor.CreateInput(1250) is null && editor.ValidateDraft().IsValid,
+            "Price-only draft cannot create a product or change identity");
     }
 
     [TestMethod]

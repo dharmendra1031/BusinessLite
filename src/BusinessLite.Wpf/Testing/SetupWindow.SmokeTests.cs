@@ -186,7 +186,14 @@ internal sealed partial class SetupWindow
             if (productFeature.Editor.productName.Parent is null || productFeature.Editor.productPrice.Parent is null || productFeature.Editor.productName.Parent == productFeature.Editor.productPrice.Parent ||
                 !navigation.Children.OfType<Border>().Any(border => border.Child is TextBlock label && label.Text.Contains("Snack Shop")))
                 throw new Exception("Business SaaS-inspired product layout missing.");
-            if (productFeature.Editor.productTrack.Parent is not null) throw new Exception("Inventory OFF shows tracking");
+            if (productFeature.Editor.Parent != body ||
+                !ReferenceEquals(productFeature.Editor.FindName("productName"), productFeature.Editor.productName) ||
+                !ReferenceEquals(productFeature.Editor.FindName("productPrice"), productFeature.Editor.productPrice))
+                throw new InvalidOperationException("Product editor is not hosted as an intact XAML UserControl.");
+            if (productFeature.Editor.productTrack.Visibility != Visibility.Collapsed ||
+                productFeature.Editor.productTrack.IsVisible ||
+                productFeature.Editor.productTrack.IsChecked == true)
+                throw new Exception("Inventory OFF shows or enables tracking");
             Click(productFeature.Editor.productSave); await CommandCompletion(productFeature.Editor.productSave);
             if (invalidField != productFeature.Editor.productName) throw new Exception("Product name validation missing");
             productFeature.Editor.productName.SetCurrentValue(TextBox.TextProperty, "Samosa"); productFeature.Editor.productPrice.SetCurrentValue(TextBox.TextProperty, "10"); productFeature.Editor.productSku.SetCurrentValue(TextBox.TextProperty, "SN-1"); productFeature.Editor.productBarcode.SetCurrentValue(TextBox.TextProperty, "4006381333932");
@@ -219,6 +226,12 @@ internal sealed partial class SetupWindow
             productFeature.List.productSearch.SetCurrentValue(TextBox.TextProperty, "04006381333931"); Click(productFeature.List.productFind); await CommandCompletion(productFeature.List.productFind);
             if (productFeature.List.productGrid.Items.Count != 1) throw new Exception("Equivalent barcode UI search failed");
             productFeature.List.productGrid.SelectedIndex = 0; Click(productFeature.List.productEdit);
+            if (productFeature.Editor.Parent != body ||
+                productFeature.Editor.identityCard.Visibility != Visibility.Collapsed ||
+                productFeature.Editor.productName.IsVisible ||
+                productFeature.Editor.productTrack.Visibility != Visibility.Collapsed ||
+                !productFeature.Editor.productPrice.IsVisible)
+                throw new Exception("Price-only editor exposed identity or inventory controls");
             productFeature.Editor.productPrice.SetCurrentValue(TextBox.TextProperty, "12.50"); Capture("11-product-price");
             Click(productFeature.Editor.productSave); await CommandCompletion(productFeature.Editor.productSave);
             if (productFeature.List.productGrid.Items.Count != 1 || productFeature.List.productGrid.Items[0] is not ProductDisplay changedProduct || changedProduct.Source.SellingPricePaise != 1250)

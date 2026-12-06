@@ -46,12 +46,11 @@ internal sealed class ProductFeature
         Editor.productTrack, Editor.productSave, Editor.productCancel
     ];
 
-    // Keep the XAML-owned search controls attached to their view during navigation.
+    // Detach complete views, never the XAML-owned fields inside them.
     internal FrameworkElement[] ControlsToDetach =>
     [
         NavigationButton, List, List.productAdd, List.productEdit,
-        Editor.productName, Editor.productUnit, Editor.productPrice, Editor.productSku, Editor.productBarcode,
-        Editor.productTrack, Editor.productSave, Editor.productCancel
+        Editor, Editor.productSave, Editor.productCancel
     ];
 
     internal void Reset()
@@ -101,7 +100,7 @@ internal sealed class ProductFeature
 
     private async Task SaveAsync()
     {
-        if (!CanOperate || Editor.productPrice.Parent is null) return;
+        if (!CanOperate || Editor.Parent is null) return;
         host.ClearValidation();
 
         var validation = Editor.ValidateDraft();

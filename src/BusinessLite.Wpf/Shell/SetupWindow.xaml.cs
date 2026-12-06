@@ -243,7 +243,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     }
 
     private void FitWorkArea() => NativeLayout.FitWorkArea(this);
-    private void FitPage() => NativeLayout.FitPage(body, contentHost, productFeature.List, signedIn || preview is not null);
+    private void FitPage() => NativeLayout.FitPage(body, contentHost, productFeature.List, productFeature.Editor, signedIn || preview is not null);
 
     private Control? invalidField;
     StackPanel ISetupPageHost.OpenPage(SetupPage page)
