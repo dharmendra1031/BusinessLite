@@ -72,3 +72,7 @@ Native CI runs tests/Visual/Verify-NativeCaptures.ps1 in a separate process afte
 ## Handover onboarding acceptance
 
 The root solution groups all ten first-party application, library, test and benchmark projects. A stable .NET 10 SDK policy is recorded in global.json. The original external security dependency is retained and pinned; the bootstrap script deliberately does not force-update an existing checkout. IDE launch profiles target development databases only. Actual Visual Studio interactive launch must still be confirmed on a developer Windows workstation. The console-based integration test runners and existing native UI orchestration are unchanged in this batch.
+
+## Native feedback ownership
+
+ActionFeedback is an independent class per native host, not a partial shell declaration. It owns the busy overlay, action state, button feedback and modal outcomes, and receives only native controls and the owner window. It does not access catalogue, login, database or navigation state. Smoke capture assertions are retained behind the existing dedicated build symbol; the smoke scenario reads the feedback state through its API. Product UI coordination remains in the shell's ProductUi partial; this change deliberately avoids introducing a large delegate-based facade merely to move that remaining code. The existing developer setup and native behaviour are unchanged. Acceptance requires strict native build, smoke and visual artifact verification.

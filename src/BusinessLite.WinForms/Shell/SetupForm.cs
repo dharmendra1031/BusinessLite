@@ -10,6 +10,7 @@ internal sealed partial class SetupForm : Form
     private readonly BusinessSetupView businessSetupView = new();
     private readonly LicenceView licenceView = new();
     private readonly DevelopmentWorkspace workspaceState;
+    private readonly ActionFeedback feedback;
     private string path => workspaceState.DatabasePath;
     private readonly bool test;
     private readonly Panel body = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = ThemePalette.Canvas };
@@ -90,7 +91,7 @@ internal sealed partial class SetupForm : Form
         body.Margin = Padding.Empty;
         contentHost.Controls.Add(body, 0, 0); contentHost.Controls.Add(footer, 0, 1);
         footer.Visible = false;
-        shell.Controls.Add(navigation, 0, 0); shell.Controls.Add(contentHost, 1, 0); InstallBusyCard();
+        shell.Controls.Add(navigation, 0, 0); shell.Controls.Add(contentHost, 1, 0); feedback = new ActionFeedback(this, shell, status, contentHost, footer, test);
         ApplyStyle();
         profile.FormattingEnabled = true;
         profile.Format += (_, e) => { if (e.ListItem is ShopProfile selected) e.Value = SetupNavigation.ProfileLabel(selected); };
@@ -118,8 +119,8 @@ internal sealed partial class SetupForm : Form
         ownerSwitch.Click += (_, _) => ShowOwnerSelection();
         WireProducts();
         var sessionTimer = new System.Windows.Forms.Timer { Interval = 5000 };
-        sessionTimer.Tick += (_, _) => { if (!actionBusy && ownerSession?.IsExpired == true) { LoginPage(); status.Text = "Owner access timed out. Sign in again."; } };
-        FormClosing += (_, e) => { if (actionBusy) e.Cancel = true; };
+        sessionTimer.Tick += (_, _) => { if (!feedback.IsBusy && ownerSession?.IsExpired == true) { LoginPage(); status.Text = "Owner access timed out. Sign in again."; } };
+        FormClosing += (_, e) => { if (feedback.IsBusy) e.Cancel = true; };
         FormClosed += (_, _) => { sessionTimer.Stop(); sessionTimer.Dispose(); headingTimer.Stop(); headingTimer.Dispose(); workspaceState.Dispose(); };
         sessionTimer.Start();
         LoginPage();

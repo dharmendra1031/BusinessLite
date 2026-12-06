@@ -5,6 +5,7 @@ namespace BusinessLite.WinForms;
 
 internal sealed partial class SetupForm
 {
+    private Task pendingProductAction = Task.CompletedTask;
     private readonly Button productsNav = new() { Text = "Products" };
     private readonly ProductListView productList = new(Canvas, Ink);
     private readonly ProductEditorView productEditor = new();
@@ -155,7 +156,7 @@ internal sealed partial class SetupForm
 
     private async Task SaveProductAsync()
     {
-        if (actionBusy || !HasProductScope() || productPrice.Parent is null) return;
+        if (feedback.IsBusy || !HasProductScope() || productPrice.Parent is null) return;
         ClearFieldError();
 
         var validation = productEditor.ValidateDraft();
@@ -171,55 +172,55 @@ internal sealed partial class SetupForm
         NewStagedProduct? input = productEditor.CreateInput(price);
 
         ProductOperationResult<long> result;
-        BeginAction(productSave, "Saving…", true);
+        feedback.BeginAction(productSave, "Saving…", true);
         try
         {
             result = await workspaceState.SaveProductAsync(input, existing, price);
         }
-        finally { EndAction(productSave); }
+        finally { feedback.EndAction(productSave); }
 
         if (result.Error == ProductOperationError.AccessDenied)
         {
             OwnerLoginPage();
             status.Text = result.Message!;
-            ShowOutcome(false, "Access denied", result.Message!);
+            feedback.ShowOutcome(false, "Access denied", result.Message!);
             return;
         }
 
         if (!result.Succeeded)
         {
             status.Text = result.Message!;
-            SetOutcomeButton(productSave, false);
-            try { ShowOutcome(false, "Product not saved", result.Message!); }
-            finally { ResetOutcomeButton(productSave); }
+            feedback.SetOutcomeButton(productSave, false);
+            try { feedback.ShowOutcome(false, "Product not saved", result.Message!); }
+            finally { feedback.ResetOutcomeButton(productSave); }
             return;
         }
 
-        SetOutcomeButton(productSave, true);
+        feedback.SetOutcomeButton(productSave, true);
         status.Text = "Product saved.";
-        try { ShowOutcome(true, "Product saved", "Your product changes were committed successfully."); }
-        finally { ResetOutcomeButton(productSave); }
+        try { feedback.ShowOutcome(true, "Product saved", "Your product changes were committed successfully."); }
+        finally { feedback.ResetOutcomeButton(productSave); }
         ProductsPage(afterSave: true);
     }
 
     private async Task SearchProductsAsync()
     {
-        if (actionBusy || !HasProductScope() || productGrid.Parent is null) return;
+        if (feedback.IsBusy || !HasProductScope() || productGrid.Parent is null) return;
         string query = productSearch.Text;
 
         ProductOperationResult<IReadOnlyList<StagedProduct>> result;
-        BeginAction(productFind, "Loading…", false);
+        feedback.BeginAction(productFind, "Loading…", false);
         try
         {
             result = await workspaceState.SearchProductsAsync(query);
         }
-        finally { EndAction(productFind); }
+        finally { feedback.EndAction(productFind); }
 
         if (result.Error == ProductOperationError.AccessDenied)
         {
             OwnerLoginPage();
             status.Text = result.Message!;
-            ShowOutcome(false, "Access denied", result.Message!);
+            feedback.ShowOutcome(false, "Access denied", result.Message!);
             return;
         }
 
@@ -227,9 +228,9 @@ internal sealed partial class SetupForm
         {
             productList.ClearRows();
             status.Text = result.Message!;
-            SetOutcomeButton(productFind, false);
-            try { ShowOutcome(false, "Search failed", result.Message!); }
-            finally { ResetOutcomeButton(productFind); }
+            feedback.SetOutcomeButton(productFind, false);
+            try { feedback.ShowOutcome(false, "Search failed", result.Message!); }
+            finally { feedback.ResetOutcomeButton(productFind); }
             return;
         }
 

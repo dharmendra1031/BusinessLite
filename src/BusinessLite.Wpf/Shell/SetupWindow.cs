@@ -14,6 +14,7 @@ internal sealed partial class SetupWindow : Window
     private readonly BusinessSetupView businessSetupView = new();
     private readonly LicenceView licenceView = new();
     private readonly DevelopmentWorkspace workspaceState;
+    private readonly ActionFeedback feedback;
     private string path => workspaceState.DatabasePath;
     private readonly StackPanel body = new() { Margin = new Thickness(20) };
     private readonly Grid shell = new();
@@ -82,7 +83,7 @@ internal sealed partial class SetupWindow : Window
         contentHost.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         contentHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         contentHost.Children.Add(scroll); footerFrame.Child = footer; Grid.SetRow(footerFrame, 1); contentHost.Children.Add(footerFrame);
-        Grid.SetColumn(contentHost, 1); shell.Children.Add(contentHost); InstallBusyCard();
+        Grid.SetColumn(contentHost, 1); shell.Children.Add(contentHost); feedback = new ActionFeedback(this, shell, status, test);
         body.SizeChanged += (_, _) => FitPage();
         ApplyStyle();
         commission.Click += (_, _) => CommissionInstallation(); login.Click += (_, _) => SignInDeveloper();
@@ -101,8 +102,8 @@ internal sealed partial class SetupWindow : Window
         ownerSwitch.Click += (_, _) => ShowOwnerSelection();
         WireProducts();
         var sessionTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        sessionTimer.Tick += (_, _) => { if (!actionBusy && ownerSession?.IsExpired == true) { LoginPage(); status.Text = "Owner access timed out. Sign in again."; } };
-        Closing += (_, e) => { if (actionBusy) e.Cancel = true; };
+        sessionTimer.Tick += (_, _) => { if (!feedback.IsBusy && ownerSession?.IsExpired == true) { LoginPage(); status.Text = "Owner access timed out. Sign in again."; } };
+        Closing += (_, e) => { if (feedback.IsBusy) e.Cancel = true; };
         Closed += (_, _) => { sessionTimer.Stop(); workspaceState.Dispose(); };
         sessionTimer.Start();
         LoginPage();

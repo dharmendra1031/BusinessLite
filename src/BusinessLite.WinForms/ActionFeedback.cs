@@ -2,20 +2,46 @@ using System.Drawing.Imaging;
 
 namespace BusinessLite.WinForms;
 
-internal sealed partial class SetupForm
+// Owns native operation feedback, without depending on a specific setup window.
+internal sealed class ActionFeedback
 {
+    private readonly Form owner;
+    private readonly Control shell;
+    private readonly Label status;
+    private readonly Control contentHost;
+    private readonly Control footer;
+    private readonly bool test;
+    private static Color Ink => ThemePalette.Ink;
+    private static Color Muted => ThemePalette.Muted;
+    private static Color Teal => ThemePalette.Primary;
+
     private readonly Panel feedbackRoot = new() { Dock = DockStyle.Fill };
     private readonly Panel busyCard = new() { BackColor = Color.White, BorderStyle = BorderStyle.FixedSingle, Visible = false };
     private readonly Label busyTitle = new() { AutoSize = false, Font = new Font("Segoe UI", 15, FontStyle.Bold), ForeColor = Ink };
     private readonly Label busyDetail = new() { AutoSize = false, ForeColor = Muted };
     private readonly ProgressBar busyProgress = new() { Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 0 };
-    private bool actionBusy;
+    internal bool IsBusy { get; private set; }
+    internal string LastOutcome { get; private set; } = "";
+
+    internal ActionFeedback(Form owner, Control shell, Label status,
+        Control contentHost, Control footer, bool test)
+    {
+        this.owner = owner;
+        this.shell = shell;
+        this.status = status;
+        this.contentHost = contentHost;
+        this.footer = footer;
+        this.test = test;
+        InstallBusyCard();
+    }
+
+    private int Px(int value) => (int)Math.Round(value * owner.DeviceDpi / 96.0);
 
     private void InstallBusyCard()
     {
         feedbackRoot.Controls.Add(shell); feedbackRoot.Controls.Add(busyCard); busyCard.BringToFront();
         busyCard.Controls.Add(busyTitle); busyCard.Controls.Add(busyDetail); busyCard.Controls.Add(busyProgress);
-        Controls.Add(feedbackRoot);
+        owner.Controls.Add(feedbackRoot);
         feedbackRoot.Resize += (_, _) => PositionBusyCard();
     }
 
@@ -39,17 +65,15 @@ internal sealed partial class SetupForm
         busyProgress.Style = busyProgress.MarqueeAnimationSpeed == 0 ? ProgressBarStyle.Blocks : ProgressBarStyle.Marquee;
         PositionBusyCard(); busyCard.Visible = true; busyCard.BringToFront();
     }
-    private Task pendingProductAction = Task.CompletedTask;
-    private string lastOutcome = "";
     private string normalActionText = "";
 
-    private void BeginAction(Button button, string label, bool processing)
+    internal void BeginAction(Button button, string label, bool processing)
     {
-        if (actionBusy) throw new InvalidOperationException("An action is already running.");
-        actionBusy = true; normalActionText = button.Text;
+        if (IsBusy) throw new InvalidOperationException("An action is already running.");
+        IsBusy = true; normalActionText = button.Text;
         button.Text = label; button.BackColor = processing ? Color.FromArgb(37, 99, 235) : Muted;
         status.Text = processing ? "Processing — please wait." : "Loading products…";
-        UseWaitCursor = true; shell.Enabled = false; ShowBusyCard(processing);
+        owner.UseWaitCursor = true; shell.Enabled = false; ShowBusyCard(processing);
 #if BUSINESSLITE_UI_SMOKE
         if(test)
         {
@@ -61,7 +85,7 @@ internal sealed partial class SetupForm
 #if BUSINESSLITE_UI_SMOKE
     private void CaptureBusy(Button button,string label,bool processing)
     {
-        if(!actionBusy || shell.Enabled || button.Enabled || button.Text!=label ||
+        if(!IsBusy || shell.Enabled || button.Enabled || button.Text!=label ||
             !status.Text.Contains(processing?"Processing":"Loading"))
             throw new Exception("Busy action state was not applied.");
         string? output=Environment.GetEnvironmentVariable("BUSINESSLITE_UI_CAPTURE");
@@ -83,24 +107,24 @@ internal sealed partial class SetupForm
 
 #endif
 
-    private void EndAction(Button button)
+    internal void EndAction(Button button)
     {
         busyProgress.MarqueeAnimationSpeed = 0; busyCard.Visible = false;
-        shell.Enabled = true; UseWaitCursor = false;
-        button.Text = normalActionText; button.BackColor = Teal; actionBusy = false;
+        shell.Enabled = true; owner.UseWaitCursor = false;
+        button.Text = normalActionText; button.BackColor = Teal; IsBusy = false;
     }
-    private void SetOutcomeButton(Button button, bool success)
+    internal void SetOutcomeButton(Button button, bool success)
     {
         button.Text = success ? "✓ Saved" : "Retry";
         button.BackColor = success ? Color.FromArgb(21, 128, 61) : Color.FromArgb(185, 28, 28);
     }
-    private void ResetOutcomeButton(Button button)
+    internal void ResetOutcomeButton(Button button)
     { button.Text = normalActionText; button.BackColor = Teal; }
 
     // Native owned modal: no automatic dismissal for actual users.
-    private void ShowOutcome(bool success, string title, string message)
+    internal void ShowOutcome(bool success, string title, string message)
     {
-        lastOutcome = success ? "success" : "failure";
+        LastOutcome = success ? "success" : "failure";
         Color accent = success ? Color.FromArgb(21, 128, 61) : Color.FromArgb(185, 28, 28);
         using var dialog = new Form
         {
@@ -167,7 +191,7 @@ internal sealed partial class SetupForm
             finally {dialog.Close();}
         }));
 #endif
-        dialog.ShowDialog(this);
+        dialog.ShowDialog(owner);
 #if BUSINESSLITE_UI_SMOKE
         if(captureError is not null) throw new InvalidOperationException("Outcome capture failed.",captureError);
 #endif

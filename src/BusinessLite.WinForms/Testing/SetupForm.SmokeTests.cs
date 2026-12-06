@@ -183,10 +183,10 @@ internal sealed partial class SetupForm
             productSave.PerformClick(); await pendingProductAction;
             if (productGrid.Rows.Count != 1) throw new Exception("Product create UI failed");
             CaptureScreen("09-products");
-            if (lastOutcome != "success" || actionBusy || !shell.Enabled) throw new Exception("Success feedback or action restoration missing");
+            if (feedback.LastOutcome != "success" || feedback.IsBusy || !shell.Enabled) throw new Exception("Success feedback or action restoration missing");
             productAdd.PerformClick(); productName.Text = "Duplicate"; productPrice.Text = "11"; productSku.Text = "SN-1";
             productSave.PerformClick(); await pendingProductAction;
-            if (lastOutcome != "failure" || productName.Text != "Duplicate" || actionBusy || !productSave.Enabled)
+            if (feedback.LastOutcome != "failure" || productName.Text != "Duplicate" || feedback.IsBusy || !productSave.Enabled)
                 throw new Exception("Failure popup or input retention missing");
             productCancel.PerformClick();
             if (productGrid.Rows.Count != 1) throw new Exception("Duplicate product was committed");

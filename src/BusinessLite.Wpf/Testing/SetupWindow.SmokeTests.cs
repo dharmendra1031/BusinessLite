@@ -177,14 +177,14 @@ internal sealed partial class SetupWindow
             Click(productSave); await CommandCompletion(productSave);
             if (productGrid.Items.Count != 1) throw new Exception("Product create UI failed");
             Capture("09-products");
-            if (lastOutcome != "success" || actionBusy || !shell.IsEnabled) throw new Exception("Success feedback or action restoration missing");
+            if (feedback.LastOutcome != "success" || feedback.IsBusy || !shell.IsEnabled) throw new Exception("Success feedback or action restoration missing");
             Click(productAdd);
             if (productName.Text.Length != 0 || productPrice.Text.Length != 0 ||
                 productSku.Text.Length != 0 || productBarcode.Text.Length != 0)
                 throw new Exception("Product editor draft was not reset");
             productName.SetCurrentValue(TextBox.TextProperty, "Duplicate"); productPrice.SetCurrentValue(TextBox.TextProperty, "11"); productSku.SetCurrentValue(TextBox.TextProperty, "SN-1");
             Click(productSave); await CommandCompletion(productSave);
-            if (lastOutcome != "failure" || productName.Text != "Duplicate" || actionBusy || !productSave.IsEnabled)
+            if (feedback.LastOutcome != "failure" || productName.Text != "Duplicate" || feedback.IsBusy || !productSave.IsEnabled)
                 throw new Exception("Failure popup or input retention missing");
             Click(productCancel);
             if (productGrid.Items.Count != 1) throw new Exception("Duplicate product was committed");
