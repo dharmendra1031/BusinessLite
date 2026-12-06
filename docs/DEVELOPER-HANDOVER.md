@@ -2,6 +2,40 @@
 
 Scope: development-only native setup and product staging. This is not an operational POS or release approval.
 
+## Verified development baseline — 2026-12-06
+
+Reviewed source baseline: [7dbdc8e](https://github.com/dharmendra1031/BusinessLite/commit/7dbdc8e029800cb2006d48ef4d8cb7857c418860). This is a maintainer review, not an independent third-party certification or production approval. The chronological refactoring notes below are historical; this section records the current status.
+
+| Gate | Evidence |
+| --- | --- |
+| Native Release, Smoke and solution build | [Native CI](https://github.com/dharmendra1031/BusinessLite/actions/runs/47621867241): both hosts pass, zero build warnings/errors |
+| SQLite integration | [Database CI](https://github.com/dharmendra1031/BusinessLite/actions/runs/47621867250): six MSTest scenarios pass on each OS |
+| WPF command and view model | Native CI: three MSTest scenarios pass |
+| Source formatting | [Formatting CI](https://github.com/dharmendra1031/BusinessLite/actions/runs/47621867319): pass |
+| Native UI | Both Smoke workflows and their independent 37-capture artifact checks pass; this is not a human visual review or external black-box acceptance |
+
+Repository inventory: 72 C# files under src, including the two native Smoke fixture files. Review of the two shells and all eight native feature coordinators found no direct SQLite command/connection references in those ten files. The four feature coordinators in each host do not reference the concrete shell class. WinForms SetupForm is 340 source lines and WPF SetupWindow 315, excluding separately compiled Smoke partials. These observations establish responsibility boundaries, not a code quality score.
+
+### Where the next developer should work
+
+| Task | Entry point |
+| --- | --- |
+| Sign-in, commissioning and authorized business selection | Features/Authentication/AuthenticationFeature.cs |
+| Staged business creation and module settings | Features/BusinessSetup/BusinessSetupFeature.cs |
+| Product listing, creation, price editing | Features/Products/ProductFeature.cs, ProductListView.cs, ProductEditorView.cs |
+| Shared catalogue operation coordination | Core/Presentation/ProductWorkflow.cs |
+| Shared catalogue validation and SQL | Core/Products/ProductApplicationService.cs and ProductRepository.cs; scoped transactions in OwnerPreviewSession |
+| Licence screen and operations | Features/Licensing/LicenceFeature.cs; cryptographic validation in BusinessLite.Licensing/OfflineLicense.cs |
+| Window navigation and layout | Shell/SetupForm.cs or SetupWindow.cs; ISetupPageHost and native layout helpers |
+
+### Remaining limitations and decision
+
+- WinForms and WPF still duplicate native presentation and some setup/authentication orchestration. Select the production host before investing in a full UI rewrite. WPF has bound view models and resource dictionaries, not a complete UserControl-based MVVM application.
+- Some native controls are reused across setup pages. Developer authentication, business setup, licence checks and other non-catalogue operations remain synchronous. Some methods contain several statements per line; the current whitespace gate does not enforce statement density.
+- MSTest discovers nine grouped scenarios (six database, three WPF); these are not nine individual business assertions. No measured coverage percentage or full static-analysis/security certification is claimed. UI Smoke is a separate configuration, not external black-box automation.
+- The normal app is still a development-only preview. OfflineLicense has no production trust keys configured. Operational POS, alternate units, printing, backup/restore UI, installer authorization and real 4 GB Windows hardware acceptance remain release work. A physical Visual Studio workstation handover and independent developer review have not been performed.
+- Stop broad cosmetic refactoring at this verified baseline. Future changes should address concrete defects or agreed operational requirements with regression evidence. Do not expand abstractions merely to reduce line count. Only development branch changes are permitted.
+
 ## Source responsibilities
 
 | Area | Location / responsibility |
@@ -29,7 +63,7 @@ On a Windows development machine, install Git, PowerShell 7 and a stable .NET 10
 
 ## Refactoring exit criteria
 
-The accepted starting baseline dc119b6 passed WinForms, WPF and both SQLite regression jobs. Final acceptance requires the new commit's same CI jobs to pass, including Release test-mode rejection and Smoke capture verification. No schema changes or new packages are included.
+The accepted starting baseline dc119b6 passed WinForms, WPF and both SQLite regression jobs. Final acceptance requires the new commit's same CI jobs to pass, including Release test-mode rejection and Smoke capture verification. No schema changes or new production packages were introduced by the refactoring; MSTest packages were added to test projects only.
 
 Architectural choice: do not split an already small development feature into additional frameworks or interfaces merely to remove line counts. Shell still coordinates native screen composition and events; WPF uses resource dictionaries and bound state, not full command-based MVVM. The dedicated Smoke binary isolates test fixtures from normal builds without widening private UI access for a separate test project. This is an explicit tradeoff, not a claim of full MVVM or independently linked UI test assembly.
 
