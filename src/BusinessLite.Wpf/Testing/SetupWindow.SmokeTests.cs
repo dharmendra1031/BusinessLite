@@ -10,6 +10,21 @@ namespace BusinessLite.Wpf;
 
 internal sealed partial class SetupWindow
 {
+    private void VerifyXamlShell()
+    {
+        if (!ReferenceEquals(Content, feedbackRoot) ||
+            !ReferenceEquals(shell.Parent, feedbackRoot) ||
+            !ReferenceEquals(busyCard.Parent, feedbackRoot) ||
+            !ReferenceEquals(FindName("shell"), shell) ||
+            !ReferenceEquals(FindName("body"), body) ||
+            !ReferenceEquals(FindName("footer"), footer) ||
+            !ReferenceEquals(FindName("navigation"), navigation) ||
+            busyCard.Visibility != Visibility.Collapsed)
+        {
+            throw new InvalidOperationException("The compiled XAML window layout or feedback overlay is missing.");
+        }
+    }
+
     private void Capture(string name)
     {
         CaptureAtCurrentSize(name);
@@ -61,6 +76,7 @@ internal sealed partial class SetupWindow
     {
         try
         {
+            VerifyXamlShell();
             string secret = "Test-" + Guid.NewGuid().ToString("N");
             if (!System.Windows.Data.BindingOperations.IsDataBound(productFeature.List.productAdd, Button.CommandProperty) ||
                 !System.Windows.Data.BindingOperations.IsDataBound(productFeature.List.productEdit, Button.CommandProperty) ||

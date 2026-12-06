@@ -1,6 +1,4 @@
 using static BusinessLite.Wpf.PageElements;
-using BusinessLite.Core.Diagnostics;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -21,12 +19,6 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private readonly ProductFeature productFeature;
     private readonly bool uiTest;
     private string path => workspaceState.DatabasePath;
-    private readonly StackPanel body = new() { Margin = new Thickness(20) };
-    private readonly Grid shell = new();
-    private readonly Grid contentHost = new();
-    private readonly StackPanel footer = new() { Margin = new Thickness(18, 6, 18, 8) };
-    private readonly Border footerFrame = new() { Background = Brushes.White, Visibility = Visibility.Collapsed };
-    private readonly StackPanel navigation = new() { Margin = new Thickness(16, 24, 16, 16) };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private TextBox username => authentication.View.Username;
     private PasswordBox password => authentication.View.Password;
@@ -70,19 +62,10 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     {
         this.workspaceState = workspaceState;
         uiTest = test;
-        Title = "BusinessLite | WPF | Developer setup (development only)";
-        Width = 1140; Height = 760; MinWidth = 640; MinHeight = 460; WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
-        shell.Background = Canvas;
-        shell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(222) });
-        shell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var side = new Border { Background = Navy, Child = navigation };
-        shell.Children.Add(side);
-        var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        contentHost.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        contentHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        contentHost.Children.Add(scroll); footerFrame.Child = footer; Grid.SetRow(footerFrame, 1); contentHost.Children.Add(footerFrame);
-        Grid.SetColumn(contentHost, 1); shell.Children.Add(contentHost); feedback = new ActionFeedback(this, shell, status, test);
+        InitializeComponent();
+
+        feedback = new ActionFeedback(this, shell, feedbackRoot, busyCard,
+            busyTitle, busyDetail, busyProgress, status, test);
         productFeature = new ProductFeature(this, workspaceState, feedback, status, test);
         authentication = new AuthenticationFeature(this, workspaceState, status,
             () => { ownerPassword.Clear(); licenceKey.Clear(); },
@@ -92,23 +75,46 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
             () => licenceKey.Clear(), authentication.LoginPage);
         body.SizeChanged += (_, _) => FitPage();
         ApplyStyle();
-        var sessionTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        sessionTimer.Tick += (_, _) => { if (!feedback.IsBusy && ownerSession?.IsExpired == true) { authentication.LoginPage(); status.Text = "Owner access timed out. Sign in again."; } };
-        Closing += (_, e) => { if (feedback.IsBusy) e.Cancel = true; };
-        Closed += (_, _) => { sessionTimer.Stop(); workspaceState.Dispose(); };
+        var sessionTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(5)
+        };
+        sessionTimer.Tick += (_, _) =>
+        {
+            if (!feedback.IsBusy && ownerSession?.IsExpired == true)
+            {
+                authentication.LoginPage();
+                status.Text = "Owner access timed out. Sign in again.";
+            }
+        };
+        Closing += (_, e) =>
+        {
+            if (feedback.IsBusy)
+                e.Cancel = true;
+        };
+        Closed += (_, _) =>
+        {
+            sessionTimer.Stop();
+            workspaceState.Dispose();
+        };
+
         sessionTimer.Start();
         authentication.LoginPage();
-        Loaded += (_, _) => { FitWorkArea(); FitPage(); username.Focus(); };
+        Loaded += (_, _) =>
+        {
+            FitWorkArea();
+            FitPage();
+            username.Focus();
+        };
 #if BUSINESSLITE_UI_SMOKE
-        if(test) Loaded+=(_,_)=>Dispatcher.BeginInvoke(new Action(TestFlow));
+        if (test)
+            Loaded += (_, _) => Dispatcher.BeginInvoke(new Action(TestFlow));
 #endif
     }
 
-    private static readonly Brush Navy = ThemePalette.Get("Navy");
     private static readonly Brush Ink = ThemePalette.Get("Ink");
     private static readonly Brush Muted = ThemePalette.Get("Muted");
     private static readonly Brush Teal = ThemePalette.Get("Primary");
-    private static readonly Brush Canvas = ThemePalette.Get("Canvas");
     private static readonly Brush Line = ThemePalette.Get("Line");
 
     private FrameworkElement[] Reusable() => [username,password,developerName,business,type,owner,ownerName,ownerPassword,
@@ -128,24 +134,47 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         var template = new DataTemplate(typeof(ShopProfile));
         var itemLabel = new FrameworkElementFactory(typeof(TextBlock));
         itemLabel.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding { Converter = new ProfileTextConverter() });
-        template.VisualTree = itemLabel; profile.ItemTemplate = template;
+        template.VisualTree = itemLabel;
+        profile.ItemTemplate = template;
         foreach (var item in Reusable())
         {
             if (item is Control control) control.Foreground = Ink;
-            if (item is TextBox text) { text.Padding = new Thickness(9, 6, 9, 6); text.BorderBrush = Line; text.BorderThickness = new Thickness(1); }
-            if (item is PasswordBox pass) { pass.Padding = new Thickness(9, 6, 9, 6); pass.BorderBrush = Line; pass.BorderThickness = new Thickness(1); }
+            if (item is TextBox text)
+            {
+                text.Padding = new Thickness(9, 6, 9, 6);
+                text.BorderBrush = Line;
+                text.BorderThickness = new Thickness(1);
+            }
+            if (item is PasswordBox pass)
+            {
+                pass.Padding = new Thickness(9, 6, 9, 6);
+                pass.BorderBrush = Line;
+                pass.BorderThickness = new Thickness(1);
+            }
             if (item is Button button)
             {
-                button.Background = Teal.Clone(); button.Foreground = Brushes.White; button.BorderThickness = new Thickness(0);
-                button.MinHeight = 40; button.Padding = new Thickness(14, 8, 14, 8); button.Margin = new Thickness(0, 6, 8, 6);
+                button.Background = Teal.Clone();
+                button.Foreground = Brushes.White;
+                button.BorderThickness = new Thickness(0);
+                button.MinHeight = 40;
+                button.Padding = new Thickness(14, 8, 14, 8);
+                button.Margin = new Thickness(0, 6, 8, 6);
                 button.Cursor = System.Windows.Input.Cursors.Hand;
-                button.MouseEnter += (_, _) => AnimateButton(button, true); button.MouseLeave += (_, _) => AnimateButton(button, false);
+                button.MouseEnter += (_, _) => AnimateButton(button, true);
+                button.MouseLeave += (_, _) => AnimateButton(button, false);
             }
         }
-        status.Foreground = Ink; status.MaxWidth = 650; status.Margin = new Thickness(0, 12, 0, 0);
-        modules.Foreground = Muted; modules.MaxWidth = 294; licenceStatus.Foreground = Ink;
-        commission.Content = "Create test installation"; login.Content = "Sign in"; save.Content = "Create business";
-        listShops.Content = "Businesses & modules"; logout.Content = "Sign out";
+        status.Foreground = Ink;
+        status.MaxWidth = 650;
+        status.Margin = new Thickness(0, 12, 0, 0);
+        modules.Foreground = Muted;
+        modules.MaxWidth = 294;
+        licenceStatus.Foreground = Ink;
+        commission.Content = "Create test installation";
+        login.Content = "Sign in";
+        save.Content = "Create business";
+        listShops.Content = "Businesses & modules";
+        logout.Content = "Sign out";
     }
 
     private void AnimateHeading(TextBlock heading)
@@ -169,7 +198,8 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     {
         string title = SetupNavigation.Title(page);
         ClearFieldError();
-        ownerLogin.IsDefault = false; ownerSelect.IsDefault = false;
+        ownerLogin.IsDefault = false;
+        ownerSelect.IsDefault = false;
         productFeature.Reset();
         PageLifecycle.Clear(Reusable(), body, navigation, footer, footerFrame);
         status.Text = "";
@@ -179,9 +209,13 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         SidebarView.Render(navigation, page, signedIn, ownerMode, preview,
             newShop, listShops, licencePage, logout, productFeature.NavigationButton, ownerSwitch, ownerBack);
         body.Children.Add(Copy(SetupNavigation.Breadcrumb(page, signedIn, preview is not null), 12, Muted, true));
-        var heading = Copy(title, preview is not null ? 26 : 32, Ink, true); heading.Margin = new Thickness(0, 7, 0, 6); body.Children.Add(heading); AnimateHeading(heading);
+        var heading = Copy(title, preview is not null ? 26 : 32, Ink, true);
+        heading.Margin = new Thickness(0, 7, 0, 6);
+        body.Children.Add(heading);
+        AnimateHeading(heading);
         var desc = Copy(SetupNavigation.Description(signedIn, ownerMode, preview), 14, Muted);
-        desc.Margin = new Thickness(0, 0, 0, 12); body.Children.Add(desc);
+        desc.Margin = new Thickness(0, 0, 0, 12);
+        body.Children.Add(desc);
     }
 
     private StackPanel Card(Panel parent, string title, string detail, double width = 330) =>
@@ -195,8 +229,10 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
             button.Margin = new Thickness(0, 2, 8, 2);
             Primary(row, button);
         }
-        footer.Children.Add(row); status.Margin = new Thickness(0, 4, 0, 0);
-        footer.Children.Add(status); footerFrame.Visibility = Visibility.Visible;
+        footer.Children.Add(row);
+        status.Margin = new Thickness(0, 4, 0, 0);
+        footer.Children.Add(status);
+        footerFrame.Visibility = Visibility.Visible;
         FitPage();
     }
 
@@ -278,7 +314,8 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         field.BorderBrush = ThemePalette.Get("ErrorText");
         status.Foreground = ThemePalette.Get("ErrorText");
         status.Text = message;
-        field.BringIntoView(); field.Focus();
+        field.BringIntoView();
+        field.Focus();
         return false;
     }
 

@@ -16,35 +16,27 @@ internal sealed class ActionFeedback
     private static Brush Ink => ThemePalette.Get("Ink");
     private static Brush Muted => ThemePalette.Get("Muted");
     private static Brush Teal => ThemePalette.Get("Primary");
-    private static Brush Line => ThemePalette.Get("Line");
 
-    private readonly Grid feedbackRoot = new();
-    private readonly Border busyCard = new()
-    {
-        Visibility = Visibility.Collapsed,
-        Background = Brushes.White,
-        BorderBrush = Line,
-        BorderThickness = new Thickness(1),
-        CornerRadius = new CornerRadius(8),
-        Padding = new Thickness(22),
-        MaxWidth = 390,
-        Margin = new Thickness(12),
-        HorizontalAlignment = HorizontalAlignment.Center,
-        VerticalAlignment = VerticalAlignment.Center
-    };
-    private readonly TextBlock busyTitle = new() { FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = Ink, TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock busyDetail = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 16) };
-    private readonly ProgressBar busyProgress = new() { Height = 7, Foreground = Teal };
+    private readonly Grid feedbackRoot;
+    private readonly Border busyCard;
+    private readonly TextBlock busyTitle;
+    private readonly TextBlock busyDetail;
+    private readonly ProgressBar busyProgress;
     internal bool IsBusy { get; private set; }
     internal string LastOutcome { get; private set; } = "";
 
-    internal ActionFeedback(Window owner, Grid shell, TextBlock status, bool test)
+    internal ActionFeedback(Window owner, Grid shell, Grid feedbackRoot, Border busyCard,
+        TextBlock busyTitle, TextBlock busyDetail, ProgressBar busyProgress, TextBlock status, bool test)
     {
         this.owner = owner;
         this.shell = shell;
+        this.feedbackRoot = feedbackRoot;
+        this.busyCard = busyCard;
+        this.busyTitle = busyTitle;
+        this.busyDetail = busyDetail;
+        this.busyProgress = busyProgress;
         this.status = status;
         uiTest = test;
-        InstallBusyCard();
     }
 
     private static TextBlock Copy(string text, double size, Brush color, bool bold = false) =>
@@ -56,14 +48,6 @@ internal sealed class ActionFeedback
             FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
             TextWrapping = TextWrapping.Wrap
         };
-
-    private void InstallBusyCard()
-    {
-        var panel = new StackPanel { MinWidth = 260 };
-        panel.Children.Add(busyTitle); panel.Children.Add(busyDetail); panel.Children.Add(busyProgress);
-        busyCard.Child = panel; feedbackRoot.Children.Add(shell); feedbackRoot.Children.Add(busyCard); owner.Content = feedbackRoot;
-        System.Windows.Automation.AutomationProperties.SetName(busyCard, "Operation progress");
-    }
 
     private void ShowBusyCard(bool processing)
     {
@@ -77,10 +61,14 @@ internal sealed class ActionFeedback
     internal void BeginAction(Button button, string label, bool processing)
     {
         if (IsBusy) throw new InvalidOperationException("An action is already running.");
-        IsBusy = true; normalActionContent = button.Content;
-        button.Content = label; button.Background = processing ? new SolidColorBrush(Color.FromRgb(37, 99, 235)) : Muted;
+        IsBusy = true;
+        normalActionContent = button.Content;
+        button.Content = label;
+        button.Background = processing ? new SolidColorBrush(Color.FromRgb(37, 99, 235)) : Muted;
         status.Text = processing ? "Processing — please wait." : "Loading products…";
-        owner.Cursor = System.Windows.Input.Cursors.Wait; shell.IsEnabled = false; ShowBusyCard(processing);
+        owner.Cursor = System.Windows.Input.Cursors.Wait;
+        shell.IsEnabled = false;
+        ShowBusyCard(processing);
 #if BUSINESSLITE_UI_SMOKE
         if(uiTest)
         {
@@ -125,9 +113,13 @@ internal sealed class ActionFeedback
 
     internal void EndAction(Button button)
     {
-        busyProgress.IsIndeterminate = false; busyCard.Visibility = Visibility.Collapsed;
-        shell.IsEnabled = true; owner.Cursor = null;
-        button.Content = normalActionContent; button.Background = Teal.Clone(); IsBusy = false;
+        busyProgress.IsIndeterminate = false;
+        busyCard.Visibility = Visibility.Collapsed;
+        shell.IsEnabled = true;
+        owner.Cursor = null;
+        button.Content = normalActionContent;
+        button.Background = Teal.Clone();
+        IsBusy = false;
     }
     internal void SetOutcomeButton(Button button, bool success)
     {
