@@ -119,6 +119,13 @@ internal sealed partial class SetupWindow
             if (signedIn) throw new Exception("Wrong login accepted");
             password.Password = secret; Click(login);
             if (!signedIn) throw new Exception("Correct login denied");
+            if (businessSetupView.Parent != body ||
+                !ReferenceEquals(businessSetupView.FindName("BusinessName"), business) ||
+                !ReferenceEquals(businessSetupView.FindName("OwnerPassword"), ownerPassword) ||
+                businessSetupView.businessCard.Visibility != Visibility.Visible ||
+                businessSetupView.moduleCard.Visibility != Visibility.Collapsed ||
+                ownerPassword.DataContext is not null || password.DataContext is not null)
+                throw new InvalidOperationException("Business setup XAML layout or credential isolation is missing.");
             AssertTab(business, type, true); AssertTab(type, business, false);
             if (!save.IsDefault || login.IsDefault) throw new Exception("Business default action missing");
             Click(save);
@@ -143,6 +150,15 @@ internal sealed partial class SetupWindow
             if (!status.Text.Contains("Enter the developer password")) throw new Exception("Navigation prompt missing");
             password.Password = secret; Click(listShops);
             if (shops.SelectedItem is not StagedShop) throw new Exception("Business navigation failed");
+            if (businessSetupView.Parent != body ||
+                !ReferenceEquals(businessSetupView.FindName("Shops"), shops) ||
+                businessSetupView.moduleCard.Visibility != Visibility.Visible ||
+                businessSetupView.businessCard.Visibility != Visibility.Collapsed ||
+                businessSetupView.confirmationCard.Visibility != Visibility.Collapsed ||
+                ownerName.IsVisible || existingOwner.IsVisible ||
+                !ReferenceEquals(password.Parent, businessSetupView.modulePasswordHost) ||
+                password.Password.Length != 0 || ownerPassword.Password.Length != 0)
+                throw new InvalidOperationException("Module configuration XAML layout or credential cleanup is missing.");
             if (!saveModules.IsDefault || save.IsDefault) throw new Exception("Module default action missing");
             var discount = switches.Children.OfType<CheckBox>().Single(box => box.Tag is ShopModules flag && flag == ShopModules.Discount);
             discount.IsChecked = true; owner.SetCurrentValue(TextBox.TextProperty, "owner"); ownerPassword.Password = secret; password.Password = secret; Click(saveModules);

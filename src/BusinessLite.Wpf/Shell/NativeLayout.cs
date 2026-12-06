@@ -35,6 +35,9 @@ internal static class NativeLayout
             if (element is LoginView or OwnerSelectionView)
                 ((FrameworkElement)element).Width = FitWidth(body, 440);
 
+            if (element is BusinessSetupView setup)
+                setup.ResizeFor(body);
+
             if (element is Border card && card.Tag is double width) card.Width = FitWidth(body, width);
             if (element is WrapPanel row)
                 foreach (var child in row.Children)

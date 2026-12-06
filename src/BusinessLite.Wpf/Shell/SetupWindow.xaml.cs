@@ -119,9 +119,8 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
 
     private FrameworkElement[] SharedPageControls() =>
     [
-        password, business, type, owner, ownerName, ownerPassword,
-        profile, modules, save, logout, existingOwner, listShops, shops, switches,
-        saveModules, newShop, licencePage, computerId, licenceKey, licenceStatus, activateLicence,
+        password, save, logout, listShops, saveModules, newShop,
+        licencePage, computerId, licenceKey, licenceStatus, activateLicence,
         refreshLicence, status, ownerSelect, ownerBack, ownerSwitch
     ];
 
@@ -129,6 +128,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     [
         .. SharedPageControls(),
         username, developerName, commission, login, ownerEntry, ownerLogin, ownerBusinesses,
+        business, type, owner, ownerName, ownerPassword, profile, modules, existingOwner, shops, switches,
         .. productFeature.ReusableControls
     ];
 
