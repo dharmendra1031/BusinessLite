@@ -96,30 +96,7 @@ internal sealed partial class SetupForm
     private void RefreshProducts(bool afterSave)
     {
         if (!HasProductScope() || productGrid.Parent is null) return;
-
-        var result = workspaceState.SearchProducts(productSearch.Text);
-        if (result.Error == ProductOperationError.AccessDenied)
-        {
-            OwnerLoginPage();
-            status.Text = result.Message!;
-            return;
-        }
-
-        if (!result.Succeeded)
-        {
-            productList.ClearRows();
-            status.Text = "Catalogue unavailable. Check setup and try again.";
-            return;
-        }
-
-        BindProducts(result.Value);
-        if (afterSave) status.Text = "Product saved.";
-    }
-
-    private void BindProducts(IReadOnlyList<StagedProduct> rows)
-    {
-        productList.Bind(rows);
-        status.Text = rows.Count + " product(s) shown.";
+        productWorkflow.Refresh(productSearch.Text, afterSave);
     }
 
     private static string PriceText(long? price) => ProductApplicationService.FormatPrice(price);
@@ -171,36 +148,7 @@ internal sealed partial class SetupForm
         var price = validation.PricePaise;
         NewStagedProduct? input = productEditor.CreateInput(price);
 
-        ProductOperationResult<long> result;
-        feedback.BeginAction(productSave, "Saving…", true);
-        try
-        {
-            result = await workspaceState.SaveProductAsync(input, existing, price);
-        }
-        finally { feedback.EndAction(productSave); }
-
-        if (result.Error == ProductOperationError.AccessDenied)
-        {
-            OwnerLoginPage();
-            status.Text = result.Message!;
-            feedback.ShowOutcome(false, "Access denied", result.Message!);
-            return;
-        }
-
-        if (!result.Succeeded)
-        {
-            status.Text = result.Message!;
-            feedback.SetOutcomeButton(productSave, false);
-            try { feedback.ShowOutcome(false, "Product not saved", result.Message!); }
-            finally { feedback.ResetOutcomeButton(productSave); }
-            return;
-        }
-
-        feedback.SetOutcomeButton(productSave, true);
-        status.Text = "Product saved.";
-        try { feedback.ShowOutcome(true, "Product saved", "Your product changes were committed successfully."); }
-        finally { feedback.ResetOutcomeButton(productSave); }
-        ProductsPage(afterSave: true);
+        await productWorkflow.SaveAsync(input, existing, price);
     }
 
     private async Task SearchProductsAsync()
@@ -208,32 +156,6 @@ internal sealed partial class SetupForm
         if (feedback.IsBusy || !HasProductScope() || productGrid.Parent is null) return;
         string query = productSearch.Text;
 
-        ProductOperationResult<IReadOnlyList<StagedProduct>> result;
-        feedback.BeginAction(productFind, "Loading…", false);
-        try
-        {
-            result = await workspaceState.SearchProductsAsync(query);
-        }
-        finally { feedback.EndAction(productFind); }
-
-        if (result.Error == ProductOperationError.AccessDenied)
-        {
-            OwnerLoginPage();
-            status.Text = result.Message!;
-            feedback.ShowOutcome(false, "Access denied", result.Message!);
-            return;
-        }
-
-        if (!result.Succeeded)
-        {
-            productList.ClearRows();
-            status.Text = result.Message!;
-            feedback.SetOutcomeButton(productFind, false);
-            try { feedback.ShowOutcome(false, "Search failed", result.Message!); }
-            finally { feedback.ResetOutcomeButton(productFind); }
-            return;
-        }
-
-        BindProducts(result.Value);
+        await productWorkflow.SearchAsync(query);
     }
 }

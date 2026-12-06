@@ -11,6 +11,7 @@ internal sealed partial class SetupForm : Form
     private readonly LicenceView licenceView = new();
     private readonly DevelopmentWorkspace workspaceState;
     private readonly ActionFeedback feedback;
+    private readonly ProductWorkflow productWorkflow;
     private string path => workspaceState.DatabasePath;
     private readonly bool test;
     private readonly Panel body = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = ThemePalette.Canvas };
@@ -92,6 +93,9 @@ internal sealed partial class SetupForm : Form
         contentHost.Controls.Add(body, 0, 0); contentHost.Controls.Add(footer, 0, 1);
         footer.Visible = false;
         shell.Controls.Add(navigation, 0, 0); shell.Controls.Add(contentHost, 1, 0); feedback = new ActionFeedback(this, shell, status, contentHost, footer, test);
+        productWorkflow = new ProductWorkflow(workspaceState,
+            new ProductWorkflowView(productList, productSave, feedback, status,
+                OwnerLoginPage, () => ProductsPage(afterSave: true)));
         ApplyStyle();
         profile.FormattingEnabled = true;
         profile.Format += (_, e) => { if (e.ListItem is ShopProfile selected) e.Value = SetupNavigation.ProfileLabel(selected); };

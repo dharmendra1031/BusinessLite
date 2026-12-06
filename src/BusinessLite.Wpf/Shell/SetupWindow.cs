@@ -15,6 +15,7 @@ internal sealed partial class SetupWindow : Window
     private readonly LicenceView licenceView = new();
     private readonly DevelopmentWorkspace workspaceState;
     private readonly ActionFeedback feedback;
+    private readonly ProductWorkflow productWorkflow;
     private string path => workspaceState.DatabasePath;
     private readonly StackPanel body = new() { Margin = new Thickness(20) };
     private readonly Grid shell = new();
@@ -84,6 +85,9 @@ internal sealed partial class SetupWindow : Window
         contentHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         contentHost.Children.Add(scroll); footerFrame.Child = footer; Grid.SetRow(footerFrame, 1); contentHost.Children.Add(footerFrame);
         Grid.SetColumn(contentHost, 1); shell.Children.Add(contentHost); feedback = new ActionFeedback(this, shell, status, test);
+        productWorkflow = new ProductWorkflow(workspaceState,
+            new ProductWorkflowView(productList, productSave, feedback, status,
+                OwnerLoginPage, () => ProductsPage(afterSave: true)));
         body.SizeChanged += (_, _) => FitPage();
         ApplyStyle();
         commission.Click += (_, _) => CommissionInstallation(); login.Click += (_, _) => SignInDeveloper();

@@ -174,6 +174,7 @@ try
     SetupTests.Run(folder);
     OwnerAccessTests.Run(folder);
     StagedProductTests.Run(folder);
+    await ProductWorkflowTests.RunAsync(folder);
     Console.WriteLine("ALL FOUNDATION, TRANSACTION SCHEMA AND SETUP TESTS PASS");
 
     object? Scalar(string sql)
