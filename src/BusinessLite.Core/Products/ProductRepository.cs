@@ -125,7 +125,7 @@ internal static class ProductRepository
         {
             cmd.CommandText="SELECT EXISTS(SELECT 1 FROM ProductCodes WHERE BusinessId=$b AND CodeKey IN ($raw,$canonical));";
             cmd.Parameters.AddWithValue("$raw",sku);
-            cmd.Parameters.AddWithValue("$canonical",OwnerPreviewSession.TryCanonicalGtin(sku)??sku);
+            cmd.Parameters.AddWithValue("$canonical",BarcodeNormalizer.TryCanonicalGtin(sku)??sku);
             if(Convert.ToInt64(cmd.ExecuteScalar())!=0)
                 throw new ArgumentException("SKU conflicts with an existing barcode.");
         }
@@ -133,7 +133,7 @@ internal static class ProductRepository
         cmd.Parameters.Clear();cmd.Parameters.AddWithValue("$b",businessId);
         // Check equivalent SKU spellings without scanning the catalogue.
         var candidates=new HashSet<string>(StringComparer.Ordinal){barcode};
-        if(OwnerPreviewSession.TryCanonicalGtin(barcode)==barcode)
+        if(BarcodeNormalizer.TryCanonicalGtin(barcode)==barcode)
             foreach(int length in new[]{8,12,13})
                 if(barcode[..(14-length)].All(c=>c=='0')) candidates.Add(barcode[^length..]);
         var names=new List<string>();int index=0;
