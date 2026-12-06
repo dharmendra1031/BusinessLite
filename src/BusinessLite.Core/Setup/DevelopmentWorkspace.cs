@@ -64,6 +64,53 @@ public sealed class DevelopmentWorkspace : IDisposable
         return SelectedBusiness = RequireOwnerSession().SelectBusiness(businessId, locationId);
     }
 
+    public void Commission(string username, string displayName, string password)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (DeveloperSignedIn || OwnerMode)
+            throw new UnauthorizedAccessException("Commissioning requires a signed-out workspace.");
+        DeveloperSetup.Commission(DatabasePath, username, displayName, password);
+    }
+
+    public bool ConfirmDeveloper(string password)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        return DeveloperSignedIn && !OwnerMode &&
+            DeveloperSetup.VerifyDeveloper(DatabasePath, DeveloperUsername, password);
+    }
+
+    public long StageBusiness(string developerPassword, string businessName, string businessType,
+        ShopProfile profile, string ownerUsername, string ownerName, string ownerPassword,
+        bool useExistingOwner = false)
+    {
+        RequireDeveloper();
+        return DeveloperSetup.StageBusiness(DatabasePath, DeveloperUsername, developerPassword,
+            businessName, businessType, profile, ownerUsername, ownerName, ownerPassword, useExistingOwner);
+    }
+
+    public List<StagedShop> ListStagedBusinesses(string developerPassword)
+    {
+        RequireDeveloper();
+        return DeveloperSetup.ListStagedBusinesses(DatabasePath, DeveloperUsername, developerPassword);
+    }
+
+    public List<StagedShop> SaveModulesAndRefresh(string developerPassword, StagedShop shop,
+        ShopModules modules, string ownerUsername, string ownerPassword)
+    {
+        RequireDeveloper();
+        DeveloperSetup.SaveStagedModules(DatabasePath, DeveloperUsername, developerPassword,
+            shop.Id, shop.Revision, modules, ownerUsername, ownerPassword);
+        // Preserve the existing fresh credential check and persisted revision read.
+        return DeveloperSetup.ListStagedBusinesses(DatabasePath, DeveloperUsername, developerPassword);
+    }
+
+    private void RequireDeveloper()
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (!DeveloperSignedIn || OwnerMode)
+            throw new UnauthorizedAccessException("Developer workspace access required.");
+    }
+
     private OwnerPreviewSession RequireOwnerSession()
     {
         ObjectDisposedException.ThrowIf(disposed, this);

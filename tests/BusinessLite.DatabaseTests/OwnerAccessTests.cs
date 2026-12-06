@@ -33,11 +33,19 @@ internal static class OwnerAccessTests
             Check(workspace.SignInDeveloper("developer", dev) && workspace.DeveloperSignedIn,
                 "Workspace verifies developer credentials");
             Check(!workspace.BeginOwnerLogin(), "Developer cannot silently enter owner mode");
+            Check(workspace.ConfirmDeveloper(dev), "Protected operation rechecks developer credentials");
+            Check(workspace.ListStagedBusinesses(dev).Count == 3, "Workspace lists staged businesses");
+            Denied(() => workspace.ListStagedBusinesses("wrong"), "Workspace rejects wrong developer password");
+            Check(workspace.ConfirmDeveloper(dev), "Valid password restores developer authentication");
             Denied(() => workspace.SignInOwner("owner1", pw), "Owner session requires owner entry");
             workspace.Reset();
             Check(workspace.BeginOwnerLogin(), "Workspace enters owner sign-in");
             Check(!workspace.SignInDeveloper("developer", dev), "Owner entry rejects developer transition");
             workspace.SignInOwner("owner1", pw);
+            Denied(() => workspace.ListStagedBusinesses(dev), "Owner cannot list developer staging");
+            Denied(() => workspace.StageBusiness(dev, "Forbidden", "Retail", ShopProfile.BillingOnly,
+                "owner1", "", pw, true), "Owner cannot stage a business");
+            Check(!workspace.ConfirmDeveloper(dev), "Owner cannot confirm developer access");
             Check(workspace.ListOwnerBusinesses().Count == 2, "Workspace lists authorized shops");
             Check(workspace.SelectOwnerBusiness(a, first.LocationId).BusinessId == a,
                 "Workspace selects authorized shop");

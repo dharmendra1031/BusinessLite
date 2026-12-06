@@ -542,7 +542,7 @@ internal sealed partial class SetupForm : Form
         if(!ValidateLogin(true)) return;
         try
         {
-            DeveloperSetup.Commission(path,username.Text,developerName.Text,password.Text);
+            workspaceState.Commission(username.Text,developerName.Text,password.Text);
             LoginPage(); status.Text="New test database initialized. Sign in.";
         }
         catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.InstallationSetup, ex); status.Text="Initialization failed. Existing data was not replaced."; }
@@ -588,7 +588,7 @@ internal sealed partial class SetupForm : Form
         if(!signedIn || !ValidateBusiness()) return;
         try
         {
-            long id=DeveloperSetup.StageBusiness(path,developer,password.Text,business.Text,type.Text,
+            long id=workspaceState.StageBusiness(password.Text,business.Text,type.Text,
                 (ShopProfile)profile.SelectedItem!,owner.Text,ownerName.Text,ownerPassword.Text,existingOwner.Checked);
             status.Text=$"Business {id} saved — setup incomplete; billing disabled.";
         }
@@ -603,7 +603,7 @@ internal sealed partial class SetupForm : Form
         if(!RequirePasswordInput()) return;
         try
         {
-            var rows=DeveloperSetup.ListStagedBusinesses(path,developer,password.Text);
+            var rows=workspaceState.ListStagedBusinesses(password.Text);
             var panel=Page(SetupPage.BusinessModules);AcceptButton=saveModules;
             var row=Row();var left=Card("01   Select business","Only unused staged businesses are editable.");
             Field(left,"Business",shops);SetShops(rows);
@@ -644,9 +644,7 @@ internal sealed partial class SetupForm : Form
         {
             ShopModules flags=ShopModules.None;
             foreach(ShopModules flag in switches.CheckedItems) flags|=flag;
-            DeveloperSetup.SaveStagedModules(path,developer,password.Text,shop.Id,shop.Revision,flags,owner.Text,ownerPassword.Text);
-            // Re-read persisted revision using the same fresh developer credentials.
-            SetShops(DeveloperSetup.ListStagedBusinesses(path,developer,password.Text),shop.Id);
+            SetShops(workspaceState.SaveModulesAndRefresh(password.Text, shop, flags, owner.Text, ownerPassword.Text), shop.Id);
             LoadModules();status.Text="Modules saved.";
         }
         catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.ModuleSave, ex); status.Text="Module save denied. Check credentials, dependencies or refresh the business list."; }
@@ -679,7 +677,7 @@ internal sealed partial class SetupForm : Form
     {
         try
         {
-            if (signedIn && DeveloperSetup.VerifyDeveloper(path,developer,password.Text)) return true;
+            if (workspaceState.ConfirmDeveloper(password.Text)) return true;
             status.Text="Developer authentication failed.";
         }
         catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.LicenceVerification, ex); status.Text="Developer authentication unavailable."; }

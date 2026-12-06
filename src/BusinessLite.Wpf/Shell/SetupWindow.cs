@@ -448,7 +448,7 @@ internal sealed partial class SetupWindow : Window
         if(!ValidateLogin(true)) return;
         try
         {
-            DeveloperSetup.Commission(path,loginView.UsernameValue,loginView.DeveloperNameValue,password.Password);
+            workspaceState.Commission(loginView.UsernameValue,loginView.DeveloperNameValue,password.Password);
             LoginPage(); status.Text="New test database initialized. Sign in.";
         }
         catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.InstallationSetup, ex); status.Text="Initialization failed. Existing data was not replaced."; }
@@ -490,7 +490,7 @@ internal sealed partial class SetupWindow : Window
         if(!signedIn || !ValidateBusiness()) return;
         try
         {
-            long id=DeveloperSetup.StageBusiness(path,developer,password.Password,businessSetupView.BusinessNameValue,businessSetupView.BusinessTypeValue,
+            long id=workspaceState.StageBusiness(password.Password,businessSetupView.BusinessNameValue,businessSetupView.BusinessTypeValue,
                 businessSetupView.SelectedProfile,businessSetupView.OwnerUsernameValue,businessSetupView.OwnerNameValue,ownerPassword.Password,businessSetupView.UseExistingOwner);
             status.Text=$"Business {id} saved — setup incomplete; billing disabled.";
         }
@@ -505,7 +505,7 @@ internal sealed partial class SetupWindow : Window
         if(!RequirePasswordInput()) return;
         try
         {
-            var rows=DeveloperSetup.ListStagedBusinesses(path,developer,password.Password);
+            var rows=workspaceState.ListStagedBusinesses(password.Password);
             Page(SetupPage.BusinessModules);save.IsDefault=false;activateLicence.IsDefault=false;saveModules.IsDefault=true;
             var row=new WrapPanel {Orientation=Orientation.Horizontal};body.Children.Add(row);
             var left=Card(row,"01   Select business","Only unused staged businesses are editable.");
@@ -541,8 +541,7 @@ internal sealed partial class SetupWindow : Window
         {
             ShopModules flags=ShopModules.None;
             foreach(CheckBox box in switches.Children) if(box.IsChecked==true) flags|=(ShopModules)box.Tag;
-            DeveloperSetup.SaveStagedModules(path,developer,password.Password,shop.Id,shop.Revision,flags,businessSetupView.OwnerUsernameValue,ownerPassword.Password);
-            var rows=DeveloperSetup.ListStagedBusinesses(path,developer,password.Password);
+            var rows=workspaceState.SaveModulesAndRefresh(password.Password, shop, flags, businessSetupView.OwnerUsernameValue, ownerPassword.Password);
             shops.ItemsSource=rows;shops.SelectedItem=rows.First(x=>x.Id==shop.Id);
             LoadModules();status.Text="Modules saved.";
         }
@@ -575,7 +574,7 @@ internal sealed partial class SetupWindow : Window
     {
         try
         {
-            if (signedIn && DeveloperSetup.VerifyDeveloper(path,developer,password.Password)) return true;
+            if (workspaceState.ConfirmDeveloper(password.Password)) return true;
             status.Text="Developer authentication failed.";
         }
         catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.LicenceVerification, ex); status.Text="Developer authentication unavailable."; }
