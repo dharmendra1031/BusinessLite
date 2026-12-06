@@ -1,4 +1,5 @@
 using BusinessLite.Core.Database;
+using BusinessLite.Core.Security;
 using System.Diagnostics;
 
 namespace BusinessLite.Core.Setup;
@@ -40,7 +41,7 @@ public sealed partial class OwnerPreviewSession : IDisposable
             if(IsExpired) { closed=true;throw new UnauthorizedAccessException("Owner preview expired."); }
             using var db=LocalDatabase.Open(path);
             using var tx=db.BeginTransaction(deferred:true);
-            var rows=OwnerAccess.ReadScopes(db,tx,ownerId,businessId,locationId,installationId,securityRevision);
+            var rows=OwnerScopeRepository.ReadScopes(db,tx,ownerId,businessId,locationId,installationId,securityRevision);
             tx.Commit();
             if(rows.Count==0)
             {
