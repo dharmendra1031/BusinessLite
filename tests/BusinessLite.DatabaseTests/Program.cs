@@ -25,6 +25,15 @@ try
         Check(File.ReadAllText(unavailable) == "blocked", "Logging failure is non-blocking");
     }
     finally { BusinessLite.Core.Diagnostics.LocalDiagnostics.Stop(); }
+    foreach (var page in Enum.GetValues<BusinessLite.Core.Presentation.SetupPage>())
+        Check(!string.IsNullOrWhiteSpace(BusinessLite.Core.Presentation.SetupNavigation.Title(page)), "Shared page title " + page);
+    Check(BusinessLite.Core.Presentation.SetupNavigation.IsProductPage(BusinessLite.Core.Presentation.SetupPage.ProductPrice) &&
+        !BusinessLite.Core.Presentation.SetupNavigation.IsProductPage(BusinessLite.Core.Presentation.SetupPage.Licence),
+        "Shared product navigation classification");
+    Check(BusinessLite.Core.Presentation.SetupNavigation.Breadcrumb(BusinessLite.Core.Presentation.SetupPage.BusinessSetup, true, false)
+        == "SETTINGS  /  NEW BUSINESS", "Shared developer breadcrumb");
+    Check(BusinessLite.Core.Presentation.SetupNavigation.WorkspaceLabel(false, true) == "OWNER WORKSPACE",
+        "Shared owner workspace label");
     var path = Path.Combine(folder, "test.db");
     Reject<SqliteException>("Missing file does not initialize", () => { using var db = LocalDatabase.Open(path); });
     Check(!File.Exists(path), "Missing DB not created");

@@ -86,7 +86,7 @@ internal sealed partial class SetupForm : Form
         shell.Controls.Add(navigation,0,0);shell.Controls.Add(contentHost,1,0);InstallBusyCard();
         ApplyStyle();
         profile.FormattingEnabled=true;
-        profile.Format+=(_,e)=> { if(e.ListItem is ShopProfile selected) e.Value=ProfileLabel(selected); };
+        profile.Format+=(_,e)=> { if(e.ListItem is ShopProfile selected) e.Value=SetupNavigation.ProfileLabel(selected); };
         profile.Items.AddRange(Enum.GetValues<ShopProfile>().Cast<object>().ToArray());
         profile.SelectedIndex=0;
         profile.SelectedIndexChanged += (_,_) => { if(profile.SelectedItem is ShopProfile selected) modules.Text=DeveloperSetup.ProfileDescription(selected); };
@@ -131,27 +131,6 @@ internal sealed partial class SetupForm : Form
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,
         newShop,licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,workspace,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses,ownerSwitch,productsNav,productSearch,productFind,productGrid,productAdd,productEdit,productName,productUnit,productPrice,productSku,productBarcode,productTrack,productSave,productCancel];
 
-    private static string ProfileLabel(ShopProfile value) => value switch
-    {
-        ShopProfile.BillingOnly => "Billing only",
-        ShopProfile.BillingCredit => "Billing + Udhar",
-        ShopProfile.BillingPurchase => "Billing + Purchase",
-        ShopProfile.BillingInventory => "Billing + Inventory",
-        ShopProfile.FullRetail => "Full retail",
-        _ => value.ToString()
-    };
-
-    private static string ModuleLabel(ShopModules value) => value switch
-    {
-        ShopModules.SupplierPayables => "Supplier outstanding",
-        ShopModules.CustomerCredit => "Customer credit / Udhar",
-        ShopModules.SalesReturn => "Sales return",
-        ShopModules.PurchaseReturn => "Purchase return",
-        ShopModules.CashRegister => "Cash register",
-        ShopModules.SalesReports => "Sales reports",
-        _ => value.ToString()
-    };
-
     private void ApplyStyle()
     {
         foreach(var control in Reusable())
@@ -180,7 +159,7 @@ internal sealed partial class SetupForm : Form
         licenceStatus.ForeColor=Ink;licenceStatus.MaximumSize=new Size(570,0);
         switches.BorderStyle=BorderStyle.None;
         switches.FormattingEnabled=true;
-        switches.Format+=(_,e)=> { if(e.ListItem is ShopModules value) e.Value=ModuleLabel(value); };
+        switches.Format+=(_,e)=> { if(e.ListItem is ShopModules value) e.Value=SetupNavigation.ModuleLabel(value); };
         switches.Height=252;
         switches.BackColor=Color.White;
         commission.Text="Create test installation";login.Text="Sign in";
@@ -202,19 +181,13 @@ internal sealed partial class SetupForm : Form
     {
         string title = SetupNavigation.Title(page);
         ClearFieldError();headingTimer.Stop();ClearProductControls();
-        // Reparent the existing fields and event-bound controls; dispose only temporary layout.
-        foreach(var control in Reusable()) control.Parent?.Controls.Remove(control);
-        foreach(Control old in body.Controls.Cast<Control>().ToArray()) old.Dispose();
-        foreach(Control old in footer.Controls.Cast<Control>().ToArray()) old.Dispose();
-        footer.Visible=false;
-        contentHost.RowStyles[1].Height=0;
-        foreach(Control old in navigation.Controls.Cast<Control>().ToArray()) old.Dispose();
+        PageLifecycle.Clear(Reusable(), body, footer, contentHost, navigation);
         shell.ColumnStyles[0].Width=Px(signedIn||preview is not null?222:310);
         navigation.Controls.Add(new Label { Text="BusinessLite",ForeColor=Color.White,AutoSize=true,
             Font=new Font("Segoe UI",18,FontStyle.Bold),Margin=new Padding(4,0,0,2) });
         navigation.Controls.Add(new Label { Name="FrameworkLabel", Text="WinForms edition", AutoSize=true,
             Font=new Font("Segoe UI",10,FontStyle.Bold),ForeColor=ThemePalette.Edition,Margin=new Padding(4,2,0,8) });
-        workspace.ForeColor=ThemePalette.Line;workspace.Text=signedIn?"DEVELOPER WORKSPACE":ownerMode?"OWNER WORKSPACE":"OFFLINE RETAIL SOFTWARE";
+        workspace.ForeColor=ThemePalette.Line;workspace.Text=SetupNavigation.WorkspaceLabel(signedIn, ownerMode);
         navigation.Controls.Add(workspace);
         if(signedIn)
         {
@@ -249,12 +222,12 @@ internal sealed partial class SetupForm : Form
         var panel=new FlowLayoutPanel { Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,
             WrapContents=false,AutoScroll=true,Padding=new Padding(20),BackColor=Canvas };
         body.Controls.Add(panel);
-        panel.Controls.Add(new Label { Text=signedIn?"SETTINGS  /  "+title.ToUpperInvariant():preview is not null?"WORKSPACE  /  "+title.ToUpperInvariant():"SECURE LOCAL ACCESS",
+        panel.Controls.Add(new Label { Text=SetupNavigation.Breadcrumb(page, signedIn, preview is not null),
             AutoSize=true,UseMnemonic=false,ForeColor=Muted,Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(0,0,0,8) });
         var heading=new Label { Text=title,UseMnemonic=false,AutoSize=true,ForeColor=Ink,
             Font=new Font("Segoe UI",preview is not null?20:24,FontStyle.Bold),Margin=new Padding(0,0,0,6) };
         panel.Controls.Add(heading);AnimateHeading(heading);
-        panel.Controls.Add(new Label { Text=signedIn?"Configure your installation and business settings.":ownerMode?(preview is not null?preview.BusinessName+"  /  "+preview.LocationName+"  •  Development":"Owner access • development preview only"):"Sign in with your installation-specific developer account.",
+        panel.Controls.Add(new Label { Text=SetupNavigation.Description(signedIn, ownerMode, preview),
             AutoSize=true,ForeColor=Muted,MaximumSize=new Size(620,0),Margin=new Padding(0,0,0,12) });
         status.Text="";
         return panel;
@@ -442,7 +415,7 @@ internal sealed partial class SetupForm : Form
             var selected=workspaceState.SelectOwnerBusiness(shop.BusinessId, shop.LocationId);
             ownerBusinesses.Items.Clear();
             var panel=Page(SetupPage.Dashboard);
-            DashboardView.Render(panel, selected, Card, ModuleLabel, Ink, Muted);
+            DashboardView.Render(panel, selected, Card, SetupNavigation.ModuleLabel, Ink, Muted);
             AcceptButton=null;FitPage();PrepareKeyboard(ownerBack);
         }
         catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerSelection, ex); OwnerLoginPage();status.Text="Owner access denied or unavailable."; }

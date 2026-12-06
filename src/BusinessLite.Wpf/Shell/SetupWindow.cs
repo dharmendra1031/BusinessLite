@@ -119,34 +119,13 @@ internal sealed partial class SetupWindow : Window
         profile,modules,commission,login,save,logout,existingOwner,listShops,shops,switches,saveModules,newShop,
         licencePage,computerId,licenceKey,licenceStatus,activateLicence,refreshLicence,status,ownerEntry,ownerLogin,ownerSelect,ownerBack,ownerBusinesses,ownerSwitch,productsNav,productSearch,productFind,productGrid,productAdd,productEdit,productName,productUnit,productPrice,productSku,productBarcode,productTrack,productSave,productCancel];
 
-    private static string ProfileLabel(ShopProfile value) => value switch
-    {
-        ShopProfile.BillingOnly => "Billing only",
-        ShopProfile.BillingCredit => "Billing + Udhar",
-        ShopProfile.BillingPurchase => "Billing + Purchase",
-        ShopProfile.BillingInventory => "Billing + Inventory",
-        ShopProfile.FullRetail => "Full retail",
-        _ => value.ToString()
-    };
-
     private sealed class ProfileTextConverter : System.Windows.Data.IValueConverter
     {
         public object Convert(object value,Type targetType,object parameter,System.Globalization.CultureInfo culture)
-            => value is ShopProfile selected ? ProfileLabel(selected) : "";
+            => value is ShopProfile selected ? SetupNavigation.ProfileLabel(selected) : "";
         public object ConvertBack(object value,Type targetType,object parameter,System.Globalization.CultureInfo culture)
             => throw new NotSupportedException();
     }
-
-    private static string ModuleLabel(ShopModules value) => value switch
-    {
-        ShopModules.SupplierPayables => "Supplier outstanding",
-        ShopModules.CustomerCredit => "Customer credit / Udhar",
-        ShopModules.SalesReturn => "Sales return",
-        ShopModules.PurchaseReturn => "Purchase return",
-        ShopModules.CashRegister => "Cash register",
-        ShopModules.SalesReports => "Sales reports",
-        _ => value.ToString()
-    };
 
     private void ApplyStyle()
     {
@@ -190,15 +169,15 @@ internal sealed partial class SetupWindow : Window
         ClearFieldError();
         ownerLogin.IsDefault=false;ownerSelect.IsDefault=false;productSave.IsDefault=false;productFind.IsDefault=false;
         ClearProductControls();
-        foreach(var item in Reusable()) if(item.Parent is Panel parent) parent.Children.Remove(item);
-        body.Children.Clear();navigation.Children.Clear();footer.Children.Clear();footerFrame.Visibility=Visibility.Collapsed;status.Text="";
+        PageLifecycle.Clear(Reusable(), body, navigation, footer, footerFrame);
+        status.Text="";
         body.HorizontalAlignment=signedIn||preview is not null?HorizontalAlignment.Stretch:HorizontalAlignment.Center;
         body.MaxWidth=signedIn||preview is not null?double.PositiveInfinity:460;
         shell.ColumnDefinitions[0].Width=new GridLength(signedIn||preview is not null?222:310);
         navigation.Children.Add(Copy("BusinessLite",29,Brushes.White,true));
         var edition=Copy("WPF edition",14,ThemePalette.Get("Edition"),true);
         edition.Name="FrameworkLabel";edition.Margin=new Thickness(0,2,0,8);navigation.Children.Add(edition);
-        var subtitle=Copy(signedIn?"DEVELOPER WORKSPACE":ownerMode?"OWNER WORKSPACE":"OFFLINE RETAIL SOFTWARE",12,ThemePalette.Get("Line"),true);
+        var subtitle=Copy(SetupNavigation.WorkspaceLabel(signedIn, ownerMode),12,ThemePalette.Get("Line"),true);
         subtitle.Margin=new Thickness(0,5,0,24);navigation.Children.Add(subtitle);
         if(signedIn)
         {
@@ -227,9 +206,9 @@ internal sealed partial class SetupWindow : Window
             intro.Margin=new Thickness(0,32,0,18);navigation.Children.Add(intro);
             navigation.Children.Add(Copy("Private, offline Windows workspace",14,ThemePalette.Get("Line")));
         }
-        body.Children.Add(Copy(signedIn?"SETTINGS  /  "+title.ToUpperInvariant():preview is not null?"WORKSPACE  /  "+title.ToUpperInvariant():"SECURE LOCAL ACCESS",12,Muted,true));
+        body.Children.Add(Copy(SetupNavigation.Breadcrumb(page, signedIn, preview is not null),12,Muted,true));
         var heading=Copy(title,preview is not null?26:32,Ink,true);heading.Margin=new Thickness(0,7,0,6);body.Children.Add(heading);AnimateHeading(heading);
-        var desc=Copy(signedIn?"Configure your installation and business settings.":ownerMode?(preview is not null?preview.BusinessName+"  /  "+preview.LocationName+"  •  Development":"Owner access • development preview only"):"Sign in with your installation-specific developer account.",14,Muted);
+        var desc=Copy(SetupNavigation.Description(signedIn, ownerMode, preview),14,Muted);
         desc.Margin=new Thickness(0,0,0,12);body.Children.Add(desc);
     }
 
@@ -403,7 +382,7 @@ internal sealed partial class SetupWindow : Window
             var selected=workspaceState.SelectOwnerBusiness(shop.BusinessId, shop.LocationId);
             ownerBusinesses.ItemsSource=null;
             Page(SetupPage.Dashboard);
-            DashboardView.Render(body, selected, Card, Copy, ModuleLabel, Ink, Muted);
+            DashboardView.Render(body, selected, Card, Copy, SetupNavigation.ModuleLabel, Ink, Muted);
             FitPage();PrepareKeyboard(ownerBack);
         }
         catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerSelection, ex); OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
@@ -492,7 +471,7 @@ internal sealed partial class SetupWindow : Window
         switches.Children.Clear();
         if(shops.SelectedItem is not StagedShop shop) return;
         foreach(ShopModules flag in Enum.GetValues<ShopModules>())
-            if(flag!=ShopModules.None) switches.Children.Add(new CheckBox { Content=ModuleLabel(flag),Tag=flag,IsChecked=shop.Modules.HasFlag(flag),Margin=new Thickness(0,3,0,3),Foreground=Ink });
+            if(flag!=ShopModules.None) switches.Children.Add(new CheckBox { Content=SetupNavigation.ModuleLabel(flag),Tag=flag,IsChecked=shop.Modules.HasFlag(flag),Margin=new Thickness(0,3,0,3),Foreground=Ink });
         int index=0;OrderTabs(body,ref index);OrderTabs(footer,ref index);OrderTabs(navigation,ref index);
     }
 
