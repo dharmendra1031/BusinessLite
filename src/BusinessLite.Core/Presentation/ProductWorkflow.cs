@@ -18,33 +18,15 @@ public interface IProductWorkflowView
     void BindRows(IReadOnlyList<StagedProduct> rows);
     void ClearRows();
     void ReturnToOwnerLogin();
-    void ReturnToProductList();
+    Task ReturnToProductListAsync();
     void ShowOutcome(bool success, string title, string message, ProductAction? buttonAction = null);
 }
 
 // Shared UI workflow; the workspace remains responsible for authorized operations.
 public sealed class ProductWorkflow(DevelopmentWorkspace workspace, IProductWorkflowView view)
 {
-    public void Refresh(string query, bool afterSave = false)
-    {
-        var result = workspace.SearchProducts(query);
-        if (result.Error == ProductOperationError.AccessDenied)
-        {
-            AccessDenied(result.Message, showDialog: false);
-            return;
-        }
-
-        if (!result.Succeeded)
-        {
-            view.ClearRows();
-            view.SetStatus("Catalogue unavailable. Check setup and try again.");
-            return;
-        }
-
-        Bind(result.Value);
-        if (afterSave)
-            view.SetStatus("Product saved.");
-    }
+    public Task RefreshAsync(string query, bool afterSave = false) =>
+        LoadAsync(query, initialRefresh: true, afterSave);
 
     public async Task SaveAsync(NewStagedProduct? input, StagedProduct? existing, long? price)
     {
@@ -76,10 +58,12 @@ public sealed class ProductWorkflow(DevelopmentWorkspace workspace, IProductWork
         view.SetStatus("Product saved.");
         view.ShowOutcome(true, "Product saved",
             "Your product changes were committed successfully.", ProductAction.Save);
-        view.ReturnToProductList();
+        await view.ReturnToProductListAsync();
     }
 
-    public async Task SearchAsync(string query)
+    public Task SearchAsync(string query) => LoadAsync(query, initialRefresh: false, afterSave: false);
+
+    private async Task LoadAsync(string query, bool initialRefresh, bool afterSave)
     {
         ProductOperationResult<IReadOnlyList<StagedProduct>> result;
         view.Begin(ProductAction.Search);
@@ -94,7 +78,7 @@ public sealed class ProductWorkflow(DevelopmentWorkspace workspace, IProductWork
 
         if (result.Error == ProductOperationError.AccessDenied)
         {
-            AccessDenied(result.Message, showDialog: true);
+            AccessDenied(result.Message, showDialog: !initialRefresh);
             return;
         }
 
@@ -102,12 +86,15 @@ public sealed class ProductWorkflow(DevelopmentWorkspace workspace, IProductWork
         {
             string message = result.Message ?? "Catalogue could not be loaded.";
             view.ClearRows();
-            view.SetStatus(message);
-            view.ShowOutcome(false, "Search failed", message, ProductAction.Search);
+            view.SetStatus(initialRefresh ? "Catalogue unavailable. Check setup and try again." : message);
+            if (!initialRefresh)
+                view.ShowOutcome(false, "Search failed", message, ProductAction.Search);
             return;
         }
 
         Bind(result.Value);
+        if (afterSave)
+            view.SetStatus("Product saved.");
     }
 
     private void AccessDenied(string? error, bool showDialog)

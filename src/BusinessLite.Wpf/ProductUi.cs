@@ -48,7 +48,8 @@ internal sealed partial class SetupWindow
 
     private void WireProducts()
     {
-        productsNav.Click += (_, _) => ProductsPage();
+        productsNav.Command = new AsyncCommand(() => ProductsPageAsync(),
+            exception => ReportProductActionFailure(DiagnosticOperation.ProductSearch, exception));
     }
 
     private void ReportProductActionFailure(DiagnosticOperation operation, Exception exception)
@@ -76,21 +77,17 @@ internal sealed partial class SetupWindow
     }
 
     private bool HasProductScope() => workspaceState.HasProductScope;
-    private void ProductsPage(bool afterSave = false)
+    private async Task ProductsPageAsync(bool afterSave = false)
     {
-        if (!HasProductScope()) return;
+        if (feedback.IsBusy || !HasProductScope()) return;
         Page(SetupPage.Products);
         var card = Card(body, "My products", "Catalogue staging • Up to 100 matches • Billing not enabled", 1200);
         Field(card, "Search name, SKU or barcode", productSearch, 1200);
         Primary(card, productFind); productFind.MinWidth = 112; productFind.Margin = new Thickness(0, 0, 0, 10);
         card.Children.Add(productGrid); Actions(productAdd, productEdit);
-        productFind.IsDefault = true; PrepareKeyboard(productSearch); RefreshProducts(afterSave);
-    }
-
-    private void RefreshProducts(bool afterSave)
-    {
-        if (!HasProductScope() || productGrid.Parent is null) return;
-        productWorkflow.Refresh(productList.SearchQuery, afterSave);
+        productFind.IsDefault = true; PrepareKeyboard(productSearch);
+        await productWorkflow.RefreshAsync(productList.SearchQuery, afterSave);
+        if (productGrid.Parent is not null) PrepareKeyboard(productSearch);
     }
 
     private void ProductEditor(StagedProduct? row)

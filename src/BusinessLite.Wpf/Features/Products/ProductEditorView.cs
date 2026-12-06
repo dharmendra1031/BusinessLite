@@ -19,7 +19,7 @@ internal sealed class ProductEditorView
     internal Button productSave { get; }
     internal Button productCancel { get; }
 
-    internal ProductEditorView(Func<Task> save, Action cancel, Action<Exception> onError)
+    internal ProductEditorView(Func<Task> save, Func<Task> cancel, Action<Exception> onError)
     {
         viewModel = new ProductEditorViewModel(save, cancel, onError);
         var resources = new ResourceDictionary

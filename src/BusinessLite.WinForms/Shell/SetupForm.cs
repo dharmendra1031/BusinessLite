@@ -95,7 +95,7 @@ internal sealed partial class SetupForm : Form
         shell.Controls.Add(navigation, 0, 0); shell.Controls.Add(contentHost, 1, 0); feedback = new ActionFeedback(this, shell, status, contentHost, footer, test);
         productWorkflow = new ProductWorkflow(workspaceState,
             new ProductWorkflowView(productList, productSave, feedback, status,
-                OwnerLoginPage, () => ProductsPage(afterSave: true)));
+                OwnerLoginPage, () => ProductsPageAsync(afterSave: true)));
         ApplyStyle();
         profile.FormattingEnabled = true;
         profile.Format += (_, e) => { if (e.ListItem is ShopProfile selected) e.Value = SetupNavigation.ProfileLabel(selected); };

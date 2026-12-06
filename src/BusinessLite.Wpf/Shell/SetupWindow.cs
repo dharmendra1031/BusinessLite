@@ -68,7 +68,7 @@ internal sealed partial class SetupWindow : Window
         this.workspaceState = workspaceState;
         productList = new ProductListView(() => ProductEditor(null), EditSelectedProduct,
             SearchProductsAsync, exception => ReportProductActionFailure(DiagnosticOperation.ProductSearch, exception));
-        productEditor = new ProductEditorView(SaveProductAsync, () => ProductsPage(),
+        productEditor = new ProductEditorView(SaveProductAsync, () => ProductsPageAsync(),
             exception => ReportProductActionFailure(DiagnosticOperation.ProductSave, exception));
         this.licence = licence;
         uiTest = test;
@@ -87,7 +87,7 @@ internal sealed partial class SetupWindow : Window
         Grid.SetColumn(contentHost, 1); shell.Children.Add(contentHost); feedback = new ActionFeedback(this, shell, status, test);
         productWorkflow = new ProductWorkflow(workspaceState,
             new ProductWorkflowView(productList, productSave, feedback, status,
-                OwnerLoginPage, () => ProductsPage(afterSave: true)));
+                OwnerLoginPage, () => ProductsPageAsync(afterSave: true)));
         body.SizeChanged += (_, _) => FitPage();
         ApplyStyle();
         commission.Click += (_, _) => CommissionInstallation(); login.Click += (_, _) => SignInDeveloper();

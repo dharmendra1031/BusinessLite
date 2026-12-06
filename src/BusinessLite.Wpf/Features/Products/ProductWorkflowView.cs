@@ -7,7 +7,7 @@ namespace BusinessLite.Wpf;
 // Translates shared workflow events into native feedback and navigation.
 internal sealed class ProductWorkflowView(
     ProductListView list, Button saveButton, ActionFeedback feedback, TextBlock status,
-    Action returnToOwnerLogin, Action returnToProductList) : IProductWorkflowView
+    Action returnToOwnerLogin, Func<Task> returnToProductList) : IProductWorkflowView
 {
     public void Begin(ProductAction action) =>
         feedback.BeginAction(ButtonFor(action), action == ProductAction.Save ? "Saving…" : "Loading…",
@@ -23,7 +23,7 @@ internal sealed class ProductWorkflowView(
 
     public void ReturnToOwnerLogin() => returnToOwnerLogin();
 
-    public void ReturnToProductList() => returnToProductList();
+    public Task ReturnToProductListAsync() => returnToProductList();
 
     public void ShowOutcome(bool success, string title, string message, ProductAction? buttonAction = null)
     {

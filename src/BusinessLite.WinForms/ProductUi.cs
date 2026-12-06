@@ -1,3 +1,4 @@
+using BusinessLite.Core.Diagnostics;
 using BusinessLite.Core.Setup;
 using BusinessLite.Core.Products;
 
@@ -51,16 +52,33 @@ internal sealed partial class SetupForm
                 (int)(Muted.G + (Ink.G - Muted.G) * progress), (int)(Muted.B + (Ink.B - Muted.B) * progress));
             if (progress >= 1) { headingTimer.Stop(); animatedHeading = null; }
         };
-        productsNav.Click += (_, _) => ProductsPage();
-        productFind.Click += (_, _) => pendingProductAction = SearchProductsAsync();
+        productsNav.Click += (_, _) => pendingProductAction = RunProductActionAsync(() => ProductsPageAsync(), DiagnosticOperation.ProductSearch);
+        productFind.Click += (_, _) => pendingProductAction = RunProductActionAsync(SearchProductsAsync, DiagnosticOperation.ProductSearch);
         productAdd.Click += (_, _) => ProductEditor(null);
         productEdit.Click += (_, _) =>
         {
             if (productList.SelectedProduct is StagedProduct row) ProductEditor(row);
             else status.Text = "Select a product to edit its price.";
         };
-        productSave.Click += (_, _) => pendingProductAction = SaveProductAsync();
-        productCancel.Click += (_, _) => ProductsPage();
+        productSave.Click += (_, _) => pendingProductAction = RunProductActionAsync(SaveProductAsync, DiagnosticOperation.ProductSave);
+        productCancel.Click += (_, _) => pendingProductAction = RunProductActionAsync(() => ProductsPageAsync(), DiagnosticOperation.ProductSearch);
+    }
+
+    private async Task RunProductActionAsync(Func<Task> action, DiagnosticOperation operation)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception exception)
+        {
+            LocalDiagnostics.Record(operation, exception);
+            status.Text = "The operation could not be confirmed. Refresh the catalogue before retrying.";
+#if BUSINESSLITE_UI_SMOKE
+            if(test)
+                throw;
+#endif
+        }
     }
 
     private void ClearProductControls()
@@ -70,9 +88,9 @@ internal sealed partial class SetupForm
     }
 
     private bool HasProductScope() => workspaceState.HasProductScope;
-    private void ProductsPage(bool afterSave = false)
+    private async Task ProductsPageAsync(bool afterSave = false)
     {
-        if (!HasProductScope()) return;
+        if (feedback.IsBusy || !HasProductScope()) return;
         var panel = Page(SetupPage.Products);
         var card = Card("My products", "Catalogue staging • Up to 100 matches • Billing not enabled", 1200);
         var toolbar = Row();
@@ -90,13 +108,8 @@ internal sealed partial class SetupForm
         card.Controls.Add(toolbar);
         productGrid.Tag = 1160; productGrid.AccessibleName = "Products"; card.Controls.Add(productGrid); panel.Controls.Add(card);
         Actions(productAdd, productEdit); AcceptButton = productFind; PrepareKeyboard(productSearch);
-        RefreshProducts(afterSave);
-    }
-
-    private void RefreshProducts(bool afterSave)
-    {
-        if (!HasProductScope() || productGrid.Parent is null) return;
-        productWorkflow.Refresh(productSearch.Text, afterSave);
+        await productWorkflow.RefreshAsync(productSearch.Text, afterSave);
+        if (productGrid.Parent is not null) PrepareKeyboard(productSearch);
     }
 
     private static string PriceText(long? price) => ProductApplicationService.FormatPrice(price);

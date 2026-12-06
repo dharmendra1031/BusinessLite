@@ -166,7 +166,7 @@ internal sealed partial class SetupForm
             if (preview is null || preview.BusinessName != "Snack Shop" || signedIn || password.Text.Length != 0 ||
                 navigation.Controls.Contains(newShop)) throw new Exception("Owner preview failed");
             CaptureScreen("08-owner-dashboard");
-            productsNav.PerformClick();
+            productsNav.PerformClick(); await pendingProductAction;
             if (productGrid.Rows.Count != 0) throw new Exception("Unexpected initial products");
             productAdd.PerformClick();
             if (productName.Parent is null || productPrice.Parent is null || productName.Parent == productPrice.Parent ||
@@ -188,7 +188,7 @@ internal sealed partial class SetupForm
             productSave.PerformClick(); await pendingProductAction;
             if (feedback.LastOutcome != "failure" || productName.Text != "Duplicate" || feedback.IsBusy || !productSave.Enabled)
                 throw new Exception("Failure popup or input retention missing");
-            productCancel.PerformClick();
+            productCancel.PerformClick(); await pendingProductAction;
             if (productGrid.Rows.Count != 1) throw new Exception("Duplicate product was committed");
             productSearch.Text = "missing"; productFind.PerformClick(); await pendingProductAction;
             if (productGrid.Rows.Count != 0) throw new Exception("Product search failed");
@@ -206,7 +206,7 @@ internal sealed partial class SetupForm
             ownerBusinesses.SelectedIndex = 1;
             ownerSelect.PerformClick();
             if (preview?.BusinessName != "Tea Shop" || password.Text.Length != 0) throw new Exception("Passwordless authorized switch failed");
-            productsNav.PerformClick();
+            productsNav.PerformClick(); await pendingProductAction;
             if (productGrid.Rows.Count != 0) throw new Exception("Other business catalogue leaked");
             var former = ownerSession;
             ownerBack.PerformClick();

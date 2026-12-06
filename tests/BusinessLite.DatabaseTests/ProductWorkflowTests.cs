@@ -19,13 +19,25 @@ internal static class ProductWorkflowTests
 
         var view = new RecordingView();
         var workflow = new ProductWorkflow(workspace, view);
-        workflow.Refresh("");
-        Check(view.Rows.Count == 0 && view.Events.SequenceEqual(new[] { "bind", "status" }),
+        await workflow.RefreshAsync("");
+        Check(view.Rows.Count == 0 && view.Events.SequenceEqual(new[] { "begin:Search", "end:Search", "bind", "status" }),
             "Initial refresh binds empty catalogue");
 
         view.Events.Clear();
         var draft = new NewStagedProduct("Tea", "PCS", 1000, false, "TEA-1");
-        await workflow.SaveAsync(draft, null, 1000);
+        var navigationGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var navigationEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        view.NavigateAsync = () =>
+        {
+            navigationEntered.SetResult();
+            return navigationGate.Task;
+        };
+        Task saving = workflow.SaveAsync(draft, null, 1000);
+        await navigationEntered.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Check(!saving.IsCompleted, "Save waits for asynchronous catalogue navigation");
+        navigationGate.SetResult();
+        await saving;
+        view.NavigateAsync = () => Task.CompletedTask;
         Check(view.Events.SequenceEqual(new[] { "begin:Save", "end:Save", "status", "success:Save", "product-list" }),
             "Save restores controls before success and navigation");
 
@@ -53,8 +65,8 @@ internal static class ProductWorkflowTests
             "Unauthorized search returns to login before displaying outcome");
 
         view.Events.Clear();
-        workflow.Refresh("");
-        Check(view.Events.SequenceEqual(new[] { "owner-login", "status" }),
+        await workflow.RefreshAsync("");
+        Check(view.Events.SequenceEqual(new[] { "begin:Search", "end:Search", "owner-login", "status" }),
             "Unauthorized initial refresh returns to login without a popup");
 
         Console.WriteLine("PASS shared product workflow regression tests");
@@ -69,6 +81,7 @@ internal static class ProductWorkflowTests
     private sealed class RecordingView : IProductWorkflowView
     {
         internal List<string> Events { get; } = [];
+        internal Func<Task> NavigateAsync { get; set; } = () => Task.CompletedTask;
         internal IReadOnlyList<StagedProduct> Rows { get; private set; } = [];
 
         public void Begin(ProductAction action) => Events.Add("begin:" + action);
@@ -88,7 +101,11 @@ internal static class ProductWorkflowTests
         }
 
         public void ReturnToOwnerLogin() => Events.Add("owner-login");
-        public void ReturnToProductList() => Events.Add("product-list");
+        public Task ReturnToProductListAsync()
+        {
+            Events.Add("product-list");
+            return NavigateAsync();
+        }
 
         public void ShowOutcome(bool success, string title, string message, ProductAction? buttonAction = null) =>
             Events.Add((success ? "success:" : "failure:") + buttonAction);

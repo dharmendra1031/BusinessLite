@@ -147,7 +147,7 @@ internal sealed partial class SetupWindow
             if (preview is null || preview.BusinessName != "Snack Shop" || signedIn || password.Password.Length != 0 ||
                 navigation.Children.Contains(newShop)) throw new Exception("Owner preview failed");
             Capture("08-owner-dashboard");
-            Click(productsNav);
+            Click(productsNav); await CommandCompletion(productsNav);
             if (!System.Windows.Data.BindingOperations.IsDataBound(productGrid, ItemsControl.ItemsSourceProperty) ||
                 !System.Windows.Data.BindingOperations.IsDataBound(productSearch, TextBox.TextProperty) ||
                 productGrid.Columns.Count != 5)
@@ -186,13 +186,13 @@ internal sealed partial class SetupWindow
             Click(productSave); await CommandCompletion(productSave);
             if (feedback.LastOutcome != "failure" || productName.Text != "Duplicate" || feedback.IsBusy || !productSave.IsEnabled)
                 throw new Exception("Failure popup or input retention missing");
-            Click(productCancel);
+            Click(productCancel); await CommandCompletion(productCancel);
             if (productGrid.Items.Count != 1) throw new Exception("Duplicate product was committed");
-            productSearch.Text = "missing"; Click(productFind); await CommandCompletion(productFind);
+            productSearch.SetCurrentValue(TextBox.TextProperty, "missing"); Click(productFind); await CommandCompletion(productFind);
             if (productGrid.Items.Count != 0) throw new Exception("Product search failed");
-            productSearch.Text = "SN-1"; Click(productFind); await CommandCompletion(productFind);
+            productSearch.SetCurrentValue(TextBox.TextProperty, "SN-1"); Click(productFind); await CommandCompletion(productFind);
             if (productGrid.Items.Count != 1) throw new Exception("Product SKU search failed");
-            productSearch.Text = "04006381333931"; Click(productFind); await CommandCompletion(productFind);
+            productSearch.SetCurrentValue(TextBox.TextProperty, "04006381333931"); Click(productFind); await CommandCompletion(productFind);
             if (productGrid.Items.Count != 1) throw new Exception("Equivalent barcode UI search failed");
             productGrid.SelectedIndex = 0; Click(productEdit);
             productPrice.SetCurrentValue(TextBox.TextProperty, "12.50"); Capture("11-product-price");
@@ -204,7 +204,7 @@ internal sealed partial class SetupWindow
             ownerBusinesses.SelectedIndex = 1;
             Click(ownerSelect);
             if (preview?.BusinessName != "Tea Shop" || password.Password.Length != 0) throw new Exception("Passwordless authorized switch failed");
-            Click(productsNav);
+            Click(productsNav); await CommandCompletion(productsNav);
             if (productGrid.Items.Count != 0) throw new Exception("Other business catalogue leaked");
             var former = ownerSession;
             Click(ownerBack);

@@ -57,7 +57,8 @@ static async Task VerifyProductViewModels()
     Check(list.Rows.Count == 0 && list.SearchQuery == "", "List reset");
 
     var editor = new ProductEditorViewModel(
-        () => { saves++; return Task.CompletedTask; }, () => cancels++, Rethrow);
+        () => { saves++; return Task.CompletedTask; },
+        () => { cancels++; return Task.CompletedTask; }, Rethrow);
     editor.Begin(null, false);
     editor.Name = "Tea";
     editor.Price = "10.00";
@@ -67,6 +68,7 @@ static async Task VerifyProductViewModels()
     editor.SaveCommand.Execute(null);
     await ((AsyncCommand)editor.SaveCommand).ExecutionTask;
     editor.CancelCommand.Execute(null);
+    await ((AsyncCommand)editor.CancelCommand).ExecutionTask;
     Check(saves == 1 && cancels == 1, "Editor commands routed once");
     editor.Reset();
     Check(editor.Name == "" && editor.Unit is null && editor.EditingProduct is null, "Editor reset");

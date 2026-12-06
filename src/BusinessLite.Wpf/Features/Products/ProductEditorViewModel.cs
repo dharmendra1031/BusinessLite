@@ -15,10 +15,10 @@ internal sealed class ProductEditorViewModel : ObservableViewModel
     private bool trackStock;
     private bool inventoryAllowed;
 
-    internal ProductEditorViewModel(Func<Task> save, Action cancel, Action<Exception> onError)
+    internal ProductEditorViewModel(Func<Task> save, Func<Task> cancel, Action<Exception> onError)
     {
         SaveCommand = new AsyncCommand(save, onError);
-        CancelCommand = new DelegateCommand(cancel);
+        CancelCommand = new AsyncCommand(cancel, onError);
     }
 
     public ICommand SaveCommand { get; }
