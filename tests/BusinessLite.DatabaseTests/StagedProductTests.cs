@@ -118,12 +118,13 @@ internal static class StagedProductTests
         using var session=OwnerAccess.SignIn(path,"owner",pw);
         var x=session.ListBusinesses().Single(s=>s.BusinessId==a);var y=session.ListBusinesses().Single(s=>s.BusinessId==b);
         const string ean="4006381333931",canonical="04006381333931";
-        Check(OwnerPreviewSession.NormalizeBarcode(" "+ean+"\r\n")==canonical,"EAN13 normalization");
-        Check(OwnerPreviewSession.NormalizeBarcode("036000291452")=="00036000291452","UPC normalization");
-        Check(OwnerPreviewSession.NormalizeBarcode("96385074")=="00000096385074","EAN8 normalization");
-        Check(OwnerPreviewSession.NormalizeBarcode("00123")=="00123","Local leading zeros retained");
-        Reject<ArgumentException>(()=>OwnerPreviewSession.NormalizeBarcode("4006381333932"),"Invalid GTIN checksum");
-        Reject<ArgumentException>(()=>OwnerPreviewSession.NormalizeBarcode("A B"),"Embedded whitespace rejected");
+        Check(OwnerPreviewSession.NormalizeBarcode(ean)==BarcodeNormalizer.Normalize(ean), "Legacy barcode entry point delegates to independent normalizer");
+        Check(BarcodeNormalizer.Normalize(" "+ean+"\r\n")==canonical,"EAN13 normalization");
+        Check(BarcodeNormalizer.Normalize("036000291452")=="00036000291452","UPC normalization");
+        Check(BarcodeNormalizer.Normalize("96385074")=="00000096385074","EAN8 normalization");
+        Check(BarcodeNormalizer.Normalize("00123")=="00123","Local leading zeros retained");
+        Reject<ArgumentException>(()=>BarcodeNormalizer.Normalize("4006381333932"),"Invalid GTIN checksum");
+        Reject<ArgumentException>(()=>BarcodeNormalizer.Normalize("A B"),"Embedded whitespace rejected");
         long id=session.CreateStagedProduct(a,x.LocationId,x.SettingsRevision,new("Item","PCS",100,false,"ITEM",ean));
         Check(session.SearchStagedProducts(a,x.LocationId,ean).Single().Id==id &&
               session.SearchStagedProducts(a,x.LocationId,canonical).Single().Barcode==canonical,"Equivalent barcode exact search");
