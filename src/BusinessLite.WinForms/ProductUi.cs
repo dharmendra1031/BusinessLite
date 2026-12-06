@@ -70,7 +70,7 @@ internal sealed partial class SetupForm
     private void ProductsPage(bool afterSave = false)
     {
         if(!HasProductScope()) return;
-        var panel=Page("Products");
+        var panel=Page(SetupPage.Products);
         var card=Card("My products","Catalogue staging • Up to 100 matches • Billing not enabled",1200);
         var toolbar=Row();
         var searchField=new FlowLayoutPanel {AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,
@@ -116,7 +116,7 @@ internal sealed partial class SetupForm
     private void ProductEditor(StagedProduct? row)
     {
         if(!HasProductScope()) return;
-        var panel=Page(row is null?"New product":"Edit selling price");
+        var panel=Page(row is null ? SetupPage.ProductCreate : SetupPage.ProductPrice);
         editingProduct=row;
         if(row is null)
         {

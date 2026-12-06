@@ -72,7 +72,7 @@ internal sealed partial class SetupWindow
     private void ProductsPage(bool afterSave = false)
     {
         if(!HasProductScope()) return;
-        Page("Products");
+        Page(SetupPage.Products);
         var card=Card(body,"My products","Catalogue staging • Up to 100 matches • Billing not enabled",1200);
         Field(card,"Search name, SKU or barcode",productSearch,1200);
         Primary(card,productFind);productFind.MinWidth=112;productFind.Margin=new Thickness(0,0,0,10);
@@ -113,7 +113,7 @@ internal sealed partial class SetupWindow
     private void ProductEditor(StagedProduct? row)
     {
         if(!HasProductScope()) return;
-        Page(row is null?"New product":"Edit selling price");editingProduct=row;
+        Page(row is null ? SetupPage.ProductCreate : SetupPage.ProductPrice);editingProduct=row;
         if(row is null)
         {
             var fields=new WrapPanel {Orientation=Orientation.Horizontal};body.Children.Add(fields);

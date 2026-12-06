@@ -183,8 +183,9 @@ internal sealed partial class SetupWindow : Window
         navigation.Children.Add(button);
     }
 
-    private void Page(string title)
+    private void Page(SetupPage page)
     {
+        string title = SetupNavigation.Title(page);
         ClearFieldError();
         ownerLogin.IsDefault=false;ownerSelect.IsDefault=false;productSave.IsDefault=false;productFind.IsDefault=false;
         ClearProductControls();
@@ -200,8 +201,8 @@ internal sealed partial class SetupWindow : Window
         subtitle.Margin=new Thickness(0,5,0,24);navigation.Children.Add(subtitle);
         if(signedIn)
         {
-            NavButton(newShop,title=="New business");NavButton(listShops,title=="Businesses & modules");
-            NavButton(licencePage,title=="Software licence");NavButton(logout,false);
+            NavButton(newShop,page == SetupPage.BusinessSetup);NavButton(listShops,page == SetupPage.BusinessModules);
+            NavButton(licencePage,page == SetupPage.Licence);NavButton(logout,false);
             var local=Copy("LOCAL INSTALLATION\nDevelopment build",12,new SolidColorBrush(Color.FromRgb(203,213,225)));
             local.Margin=new Thickness(0,26,0,0);navigation.Children.Add(local);
         }
@@ -214,7 +215,7 @@ internal sealed partial class SetupWindow : Window
                 navigation.Children.Add(identity);
                 var masters=Copy("MASTERS",11,new SolidColorBrush(Color.FromRgb(203,213,225)),true);
                 masters.Margin=new Thickness(8,6,0,5);navigation.Children.Add(masters);
-                NavButton(productsNav,title is "Products" or "New product" or "Edit selling price");
+                NavButton(productsNav,SetupNavigation.IsProductPage(page));
                 NavButton(ownerSwitch,false);
             }
             NavButton(ownerBack,false);
@@ -369,7 +370,7 @@ internal sealed partial class SetupWindow : Window
     {
         signedIn=false;developer="";ownerMode=false;ownerSession?.Dispose();ownerSession=null;preview=null;ownerBusinesses.ItemsSource=null;password.Clear();ownerPassword.Clear();licenceKey.Clear();
         bool fresh=!File.Exists(path);
-        Page(fresh?"Set up your installation":"Welcome back");
+        Page(fresh ? SetupPage.Commission : SetupPage.DeveloperLogin);
         var card=Card(body,fresh?"First-time setup":"Developer sign in",
             fresh?"Create a new local test database. Existing databases are never replaced.":"Enter your developer credentials to manage this installation.",440);
         Field(card,"Username",username,400);Field(card,"Password",password,400);
@@ -385,7 +386,7 @@ internal sealed partial class SetupWindow : Window
         if(signedIn || !File.Exists(path)) return;
         ownerMode=true;ownerSession?.Dispose();ownerSession=null;preview=null;ownerBusinesses.ItemsSource=null;
         username.Clear();password.Clear();ownerPassword.Clear();licenceKey.Clear();
-        Page("Owner sign in");
+        Page(SetupPage.OwnerLogin);
         commission.IsDefault=false;login.IsDefault=false;save.IsDefault=false;saveModules.IsDefault=false;activateLicence.IsDefault=false;
         var card=Card(body,"Welcome to your shop","Sign in with your business owner account.",440);
         Field(card,"Owner username",username,400);Field(card,"Password",password,400);
@@ -415,7 +416,7 @@ internal sealed partial class SetupWindow : Window
         {
             var rows=ownerSession.ListBusinesses();
             preview=null;
-            Page("Select your business");
+            Page(SetupPage.OwnerSelection);
             var card=Card(body,"Your businesses","Select an authorized shop and location. No password re-entry required.",440);
             ownerBusinesses.ItemsSource=rows;ownerBusinesses.SelectedIndex=0;
             Field(card,"Business and location",ownerBusinesses,400);
@@ -435,15 +436,8 @@ internal sealed partial class SetupWindow : Window
             preview=ownerSession.SelectBusiness(shop.BusinessId,shop.LocationId);
             var selected=preview;
             ownerBusinesses.ItemsSource=null;
-            Page("Owner dashboard");
-            var card=Card(body,selected.BusinessName,selected.BusinessType+" • "+selected.LocationName,440);
-            card.Children.Add(Copy("Owner: "+selected.OwnerName,14,Ink,true));
-            card.Children.Add(Copy("Business #"+selected.BusinessId+"  |  "+selected.Currency,13,Muted));
-            card.Children.Add(Copy("Billing disabled — setup and licence acceptance required.",14,Ink,true));
-            var enabled=Card(body,"Configured modules","Read-only configuration preview. No transactions available.",440);
-            enabled.Children.Add(Copy("Products • Standard units available for staging; POS not yet available",13,Muted));
-            foreach(ShopModules flag in Enum.GetValues<ShopModules>())
-                if(flag!=ShopModules.None && selected.Modules.HasFlag(flag)) enabled.Children.Add(Copy(ModuleLabel(flag),14,Ink));
+            Page(SetupPage.Dashboard);
+            DashboardView.Render(body, selected, Card, Copy, ModuleLabel, Ink, Muted);
             FitPage();PrepareKeyboard(ownerBack);
         }
         catch { OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
@@ -477,7 +471,7 @@ internal sealed partial class SetupWindow : Window
 
     private void BusinessPage()
     {
-        Page("New business");login.IsDefault=false;commission.IsDefault=false;save.IsDefault=true;
+        Page(SetupPage.BusinessSetup);login.IsDefault=false;commission.IsDefault=false;save.IsDefault=true;
         saveModules.IsDefault=false;activateLicence.IsDefault=false;
         business.Clear();type.Clear();owner.Clear();ownerName.Clear();ownerPassword.Clear();password.Clear();licenceKey.Clear();
         var row=new WrapPanel {Orientation=Orientation.Horizontal};body.Children.Add(row);
@@ -514,7 +508,7 @@ internal sealed partial class SetupWindow : Window
         try
         {
             var rows=DeveloperSetup.ListStagedBusinesses(path,developer,password.Password);
-            Page("Businesses & modules");save.IsDefault=false;activateLicence.IsDefault=false;saveModules.IsDefault=true;
+            Page(SetupPage.BusinessModules);save.IsDefault=false;activateLicence.IsDefault=false;saveModules.IsDefault=true;
             var row=new WrapPanel {Orientation=Orientation.Horizontal};body.Children.Add(row);
             var left=Card(row,"01   Select business","Only unused staged businesses are editable.");
             Field(left,"Business",shops);shops.ItemsSource=rows;shops.SelectedIndex=rows.Count>0?0:-1;
@@ -562,7 +556,7 @@ internal sealed partial class SetupWindow : Window
     {
         if (!signedIn) return;
         if (!RequirePasswordInput() || !ConfirmLicenceAccess()) return;
-        Page("Software licence");save.IsDefault=false;saveModules.IsDefault=false;activateLicence.IsDefault=true;
+        Page(SetupPage.Licence);save.IsDefault=false;saveModules.IsDefault=false;activateLicence.IsDefault=true;
         ownerPassword.Clear();licenceKey.Clear();
         var deviceCard=Card(body,"01   Device & validity","The licence is bound to this Windows device. No online activation.",640);
         Field(deviceCard,"Computer ID (read only)",computerId,600);deviceCard.Children.Add(licenceStatus);

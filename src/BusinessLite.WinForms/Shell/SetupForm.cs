@@ -196,8 +196,9 @@ internal sealed partial class SetupForm : Form
         navigation.Controls.Add(button);
     }
 
-    private FlowLayoutPanel Page(string title)
+    private FlowLayoutPanel Page(SetupPage page)
     {
+        string title = SetupNavigation.Title(page);
         ClearFieldError();headingTimer.Stop();ClearProductControls();
         // Reparent the existing fields and event-bound controls; dispose only temporary layout.
         foreach(var control in Reusable()) control.Parent?.Controls.Remove(control);
@@ -215,9 +216,9 @@ internal sealed partial class SetupForm : Form
         navigation.Controls.Add(workspace);
         if(signedIn)
         {
-            NavButton(newShop,title=="New business");
-            NavButton(listShops,title=="Businesses & modules");
-            NavButton(licencePage,title=="Software licence");
+            NavButton(newShop,page == SetupPage.BusinessSetup);
+            NavButton(listShops,page == SetupPage.BusinessModules);
+            NavButton(licencePage,page == SetupPage.Licence);
             NavButton(logout,false);
             navigation.Controls.Add(new Label { Text="LOCAL INSTALLATION\nDevelopment build",AutoSize=true,
                 ForeColor=Color.FromArgb(203,213,225),Margin=new Padding(4,26,0,0) });
@@ -231,7 +232,7 @@ internal sealed partial class SetupForm : Form
                     Padding=new Padding(10),Margin=new Padding(0,8,0,12),UseMnemonic=false});
                 navigation.Controls.Add(new Label {Text="MASTERS",AutoSize=true,ForeColor=Color.FromArgb(203,213,225),
                     Font=new Font("Segoe UI",9,FontStyle.Bold),Margin=new Padding(10,6,0,4)});
-                NavButton(productsNav,title is "Products" or "New product" or "Edit selling price");
+                NavButton(productsNav,SetupNavigation.IsProductPage(page));
                 NavButton(ownerSwitch,false);
             }
             NavButton(ownerBack,false);
@@ -456,7 +457,7 @@ internal sealed partial class SetupForm : Form
     {
         signedIn=false;developer="";ownerMode=false;ownerSession?.Dispose();ownerSession=null;preview=null;ownerBusinesses.Items.Clear();password.Clear();ownerPassword.Clear();licenceKey.Clear();
         bool fresh=!File.Exists(path);
-        var panel=Page(fresh?"Set up your installation":"Welcome back");
+        var panel=Page(fresh ? SetupPage.Commission : SetupPage.DeveloperLogin);
         var card=Card(fresh?"First-time setup":"Developer sign in",
             fresh?"Create a new local test database. Existing databases are never replaced.":"Enter your developer credentials to manage this installation.",440);
         Field(card,"Username",username,400);Field(card,"Password",password,400);
@@ -477,7 +478,7 @@ internal sealed partial class SetupForm : Form
         if(signedIn || !File.Exists(path)) return;
         ownerMode=true;ownerSession?.Dispose();ownerSession=null;preview=null;ownerBusinesses.Items.Clear();
         username.Clear();password.Clear();ownerPassword.Clear();licenceKey.Clear();
-        var panel=Page("Owner sign in");
+        var panel=Page(SetupPage.OwnerLogin);
         var card=Card("Welcome to your shop","Sign in with your business owner account.",440);
         Field(card,"Owner username",username,400);Field(card,"Password",password,400);
         Primary(card,ownerLogin);card.Controls.Add(status);panel.Controls.Add(card);
@@ -506,7 +507,7 @@ internal sealed partial class SetupForm : Form
         {
             var rows=ownerSession.ListBusinesses();
             preview=null;
-            var panel=Page("Select your business");
+            var panel=Page(SetupPage.OwnerSelection);
             var card=Card("Your businesses","Select an authorized shop and location. No password re-entry required.",440);
             ownerBusinesses.Items.Clear();ownerBusinesses.Items.AddRange(rows.Cast<object>().ToArray());
             ownerBusinesses.SelectedIndex=0;
@@ -528,18 +529,8 @@ internal sealed partial class SetupForm : Form
             preview=ownerSession.SelectBusiness(shop.BusinessId,shop.LocationId);
             var selected=preview;
             ownerBusinesses.Items.Clear();
-            var panel=Page("Owner dashboard");
-            var card=Card(selected.BusinessName,selected.BusinessType+" • "+selected.LocationName,440);
-            card.Controls.Add(new Label { Text="Owner: "+selected.OwnerName,AutoSize=true,ForeColor=Ink,MaximumSize=new Size(400,0) });
-            card.Controls.Add(new Label { Text="Business #"+selected.BusinessId+"  |  "+selected.Currency,AutoSize=true,ForeColor=Muted });
-            card.Controls.Add(new Label { Text="Billing disabled — setup and licence acceptance required.",AutoSize=true,ForeColor=Ink,MaximumSize=new Size(400,0) });
-            panel.Controls.Add(card);
-            var enabled=Card("Configured modules","Read-only configuration preview. No transactions available.",440);
-            enabled.Controls.Add(new Label {Text="Products • Standard units available for staging; POS not yet available",AutoSize=true,ForeColor=Muted,MaximumSize=new Size(400,0)});
-            foreach(ShopModules flag in Enum.GetValues<ShopModules>())
-                if(flag!=ShopModules.None && selected.Modules.HasFlag(flag))
-                    enabled.Controls.Add(new Label {Text=ModuleLabel(flag),AutoSize=true,ForeColor=Ink});
-            panel.Controls.Add(enabled);
+            var panel=Page(SetupPage.Dashboard);
+            DashboardView.Render(panel, selected, Card, ModuleLabel, Ink, Muted);
             AcceptButton=null;FitPage();PrepareKeyboard(ownerBack);
         }
         catch { OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
@@ -573,7 +564,7 @@ internal sealed partial class SetupForm : Form
 
     private void BusinessPage()
     {
-        var panel=Page("New business");AcceptButton=save;
+        var panel=Page(SetupPage.BusinessSetup);AcceptButton=save;
         business.Clear();type.Clear();owner.Clear();ownerName.Clear();ownerPassword.Clear();
         password.Clear();licenceKey.Clear();
         var row=Row();var details=Card("01   Business details","Choose a profile for the shop.");
@@ -613,7 +604,7 @@ internal sealed partial class SetupForm : Form
         try
         {
             var rows=DeveloperSetup.ListStagedBusinesses(path,developer,password.Text);
-            var panel=Page("Businesses & modules");AcceptButton=saveModules;
+            var panel=Page(SetupPage.BusinessModules);AcceptButton=saveModules;
             var row=Row();var left=Card("01   Select business","Only unused staged businesses are editable.");
             Field(left,"Business",shops);SetShops(rows);
             left.Controls.Add(new Label {Text="Products, Units and POS are always enabled.",AutoSize=true,MaximumSize=new Size(294,0),ForeColor=Muted});
@@ -666,7 +657,7 @@ internal sealed partial class SetupForm : Form
     {
         if (!signedIn) return;
         if (!RequirePasswordInput() || !ConfirmLicenceAccess()) return;
-        var panel=Page("Software licence");AcceptButton=activateLicence;
+        var panel=Page(SetupPage.Licence);AcceptButton=activateLicence;
         ownerPassword.Clear();licenceKey.Clear();
         var deviceCard=Card("01   Device & validity","The licence is bound to this Windows device. No online activation.",640);
         Field(deviceCard,"Computer ID (read only)",computerId,600);
