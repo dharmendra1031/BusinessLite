@@ -22,7 +22,7 @@ internal static class UnitSchemaUpgradeTests
                 PRAGMA application_id=1112295764;
                 PRAGMA user_version=3;
                 INSERT INTO InstallationSettings(Id,InstallationId,CreatedUtc)
-                VALUES(1,'legacy-test','2026-12-05T00:00:00Z');
+                VALUES(1,'00000000-0000-4000-8000-000000000001','2026-12-05T00:00:00Z');
                 INSERT INTO Businesses(Id,Name,BusinessType,Currency,TimeZoneId)
                 VALUES(1,'Retail','Kirana','INR','India Standard Time');
                 INSERT INTO Locations(Id,BusinessId,Code,Name,IsDefault) VALUES(1,1,'MAIN','Main',1);
