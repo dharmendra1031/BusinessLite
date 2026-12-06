@@ -11,8 +11,6 @@ internal sealed record ValidatedAlternateUnit(StandardUnit Unit, long Numerator,
 
 internal static class ProductUnitConversion
 {
-    private const long MaximumFactor = 1_000_000_000;
-
     internal static IReadOnlyList<ValidatedAlternateUnit> Validate(
         StandardUnit baseUnit, IReadOnlyList<AlternateUnitDraft>? drafts)
     {
@@ -35,8 +33,8 @@ internal static class ProductUnitConversion
             if (!seen.Add(unit.Code))
                 throw new ArgumentException("A product unit can only be configured once.");
 
-            if (draft.Numerator is < 1 or > MaximumFactor ||
-                draft.Denominator is < 1 or > MaximumFactor)
+            if (draft.Numerator is < 1 or > QuantityConversion.MaximumFactor ||
+                draft.Denominator is < 1 or > QuantityConversion.MaximumFactor)
                 throw new ArgumentException("Conversion factors must be positive and within the supported range.");
 
             long divisor = GreatestCommonDivisor(draft.Numerator, draft.Denominator);
@@ -45,9 +43,9 @@ internal static class ProductUnitConversion
 
             ValidateDimension(baseUnit, unit, numerator, denominator);
 
-            // One whole alternate unit must produce an exact number of base ticks.
-            if (checked(numerator * baseUnit.TicksPerUnit) % denominator != 0)
-                throw new ArgumentException("One alternate unit is not exactly representable in the base unit.");
+            // Use the same exact arithmetic and bounds as transaction quantities.
+            QuantityConversion.ToBaseTicks(unit.TicksPerUnit, unit.TicksPerUnit,
+                baseUnit.TicksPerUnit, numerator, denominator);
 
             result.Add(new ValidatedAlternateUnit(unit, numerator, denominator));
         }

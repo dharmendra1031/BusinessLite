@@ -60,6 +60,7 @@ internal static class StagedProductTests
         Check(Scalar("SELECT COUNT(*) FROM AuditEvents WHERE Action IN ('StageProduct','StageProductPrice');") == 4, "Catalogue audit atomic");
         using var check = db.CreateCommand(); check.CommandText = "PRAGMA foreign_key_check;";
         Check(check.ExecuteScalar() is null, "Catalogue foreign keys");
+        QuantityConversionTests.Run();
         AlternateUnitTests(folder);
         BarcodeTests(folder);
         ProductApplicationTests(folder);
