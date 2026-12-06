@@ -18,6 +18,18 @@ public sealed class InvoiceReportTests
             var pdf = InvoiceRenderer.RenderPdf(invoice, layout);
             if (!pdf.AsSpan().StartsWith("%PDF-"u8) || pdf.Length < 1000)
                 throw new InvalidOperationException("RDLC did not render a PDF for " + layout);
+            var pages = InvoiceRenderer.RenderPrintPages(invoice, layout, layout == "A4" ? 827 : 315,
+                layout == "A4" ? 1169 : 1100);
+            try
+            {
+                foreach (var page in pages)
+                {
+                    using var metafile = new System.Drawing.Imaging.Metafile(page);
+                    if (metafile.Width <= 0 || metafile.Height <= 0)
+                        throw new InvalidOperationException("Invalid printable page.");
+                }
+            }
+            finally { foreach (var page in pages) page.Dispose(); }
         }
     }
 }

@@ -166,6 +166,20 @@ public sealed class DevelopmentWorkspace : IDisposable
             (IReadOnlyList<PartyContact>)Array.Empty<PartyContact>()));
     }
 
+    internal Task<ProductOperationResult<string?>> ReadPrinterAsync(OwnerBusinessPreview expected)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope) || scope != expected)
+            return Task.FromResult(new ProductOperationResult<string?>(null, ProductOperationError.AccessDenied, "Business selection changed."));
+        return Task.Run(() => CheckoutOperation<string?>(() => session.ReadPrinter(scope), null));
+    }
+
+    internal Task<ProductOperationResult<bool>> SavePrinterAsync(OwnerBusinessPreview expected, string printer)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope) || scope != expected)
+            return Task.FromResult(new ProductOperationResult<bool>(false, ProductOperationError.AccessDenied, "Business selection changed."));
+        return Task.Run(() => CheckoutOperation(() => session.SavePrinter(scope, printer), false));
+    }
+
     internal Task<ProductOperationResult<IReadOnlyList<InvoiceListRow>>> ReadInvoiceHistoryAsync(OwnerBusinessPreview expected, long beforeId)
     {
         if (!TryCaptureProductScope(out var session, out var scope) || scope != expected)

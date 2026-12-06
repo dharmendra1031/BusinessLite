@@ -719,6 +719,9 @@ internal static class StagedProductTests
         Check(reprint.Outstanding == 1000 && reprint.Cash == 500 &&
             PartyLedgerService.Read(path, refreshed, customerId).ReceivablePaise == 600,
             "Later collections do not alter original invoice");
+        Check(restarted.ReadPrinter(refreshed) is null && restarted.SavePrinter(refreshed, "Synthetic printer") &&
+            restarted.ReadPrinter(refreshed) == "Synthetic printer", "Location printer preference persists");
+        Reject<UnauthorizedAccessException>(() => other.SavePrinter(refreshed, "Other printer"), "Cross-business printer update denied");
         Check(restarted.ReadInvoiceHistory(refreshed).Count == 3 &&
             restarted.ReadInvoiceHistory(refreshed, credit.Receipt.Id).Count == 2, "Invoice history cursor");
         Reject<UnauthorizedAccessException>(() => other.ReadPostedInvoice(refreshed, credit.Receipt.Id),

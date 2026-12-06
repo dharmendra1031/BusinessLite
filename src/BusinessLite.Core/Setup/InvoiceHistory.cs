@@ -14,6 +14,45 @@ internal sealed record InvoiceSnapshot(string Merchant, string Address, string P
 
 public sealed partial class OwnerPreviewSession
 {
+    internal string? ReadPrinter(OwnerBusinessPreview expected)
+    {
+        lock (gate)
+        {
+            var scope = OperationalScope(expected);
+            using var db = LocalDatabase.Open(path);
+            using var tx = db.BeginTransaction(deferred: true);
+            RequireInvoiceScope(db, tx, scope);
+            using var cmd = db.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = "SELECT PrinterName FROM Locations WHERE BusinessId=$b AND Id=$l;";
+            cmd.Parameters.AddWithValue("$b", scope.BusinessId);
+            cmd.Parameters.AddWithValue("$l", scope.LocationId);
+            return cmd.ExecuteScalar() as string;
+        }
+    }
+
+    internal bool SavePrinter(OwnerBusinessPreview expected, string printer)
+    {
+        if (string.IsNullOrWhiteSpace(printer) || printer.Length > 256)
+            throw new ArgumentException("Select a valid printer.");
+        lock (gate)
+        {
+            var scope = OperationalScope(expected);
+            using var db = LocalDatabase.Open(path);
+            using var tx = db.BeginTransaction(deferred: false);
+            RequireInvoiceScope(db, tx, scope);
+            using var cmd = db.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = "UPDATE Locations SET PrinterName=$printer WHERE BusinessId=$b AND Id=$l AND Active=1;";
+            cmd.Parameters.AddWithValue("$b", scope.BusinessId);
+            cmd.Parameters.AddWithValue("$l", scope.LocationId);
+            cmd.Parameters.AddWithValue("$printer", printer);
+            if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Location unavailable.");
+            tx.Commit();
+            return true;
+        }
+    }
+
     internal IReadOnlyList<InvoiceListRow> ReadInvoiceHistory(OwnerBusinessPreview expected, long beforeId = long.MaxValue)
     {
         lock (gate)

@@ -12,12 +12,18 @@
             <WrapPanel>
                 <Button x:Name="refresh" Content="Latest" Click="RefreshClick" Padding="12,7" />
                 <Button x:Name="older" Content="Older" Click="OlderClick" Padding="12,7" Margin="6,0" />
-                <ComboBox x:Name="paper" Width="125" SelectedIndex="0" Margin="6,0">
+                <ComboBox x:Name="paper" Width="125" SelectedIndex="0" Margin="6,0" SelectionChanged="PrinterChanged">
                     <ComboBoxItem Content="80mm" Tag="Thermal80" />
                     <ComboBoxItem Content="A4" Tag="A4" />
                 </ComboBox>
                 <Button x:Name="export" Content="Save receipt PDF" Click="ExportClick" Padding="12,7" Background="#19488F" Foreground="White" />
                 <Button Content="Close" Click="CloseClick" Padding="12,7" Margin="6,0" />
+            </WrapPanel>
+            <WrapPanel Margin="0,8,0,0">
+                <ComboBox x:Name="printer" Width="220" SelectionChanged="PrinterChanged" AutomationProperties.Name="Windows printer" />
+                <ComboBox x:Name="printerPaper" Width="180" Margin="6,0" DisplayMemberPath="Label" AutomationProperties.Name="Printer paper" />
+                <Button x:Name="refreshPrinters" Content="Refresh printers" Click="RefreshPrintersClick" Padding="8,5" />
+                <Button x:Name="print" Content="Print" Click="PrintClick" Padding="12,7" Margin="6,0" Background="#19488F" Foreground="White" />
             </WrapPanel>
             <TextBlock x:Name="status" TextWrapping="Wrap" Margin="0,8,0,0" />
         </StackPanel>
