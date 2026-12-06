@@ -5,7 +5,7 @@ namespace BusinessLite.Core.Products;
 
 // Internal persistence boundary. The caller must supply an authorized scope
 // and its existing transaction. This repository never opens or commits one.
-internal static class ProductRepository
+internal static partial class ProductRepository
 {
     internal static bool HasPostedTransactions(SqliteConnection db, SqliteTransaction tx, long businessId)
     {

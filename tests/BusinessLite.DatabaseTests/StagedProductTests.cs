@@ -64,6 +64,7 @@ internal static class StagedProductTests
         AlternateUnitTests(folder);
         DynamicUnitTests(folder);
         BarcodeTests(folder);
+        UnitBarcodeTests(folder);
         ProductApplicationTests(folder);
         void Execute(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
         long Scalar(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
@@ -278,6 +279,62 @@ internal static class StagedProductTests
         session.Dispose();
         Check(ProductApplicationService.Search(session, scope, "").Error == ProductOperationError.AccessDenied,
             "Shared search rejects closed session");
+    }
+
+    private static void UnitBarcodeTests(string folder)
+    {
+        string path = Path.Combine(folder, "unit-barcode.db");
+        const string dev = "Synthetic-Developer-123", pw = "Synthetic-Owner-456";
+        DeveloperSetup.Commission(path, "developer", "Developer", dev);
+        long a = DeveloperSetup.StageBusiness(path, "developer", dev, "A", "Retail",
+            ShopProfile.BillingOnly, "owner", "Owner", pw);
+        long b = DeveloperSetup.StageBusiness(path, "developer", dev, "B", "Retail",
+            ShopProfile.FullRetail, "owner", "", pw, true);
+        using var session = OwnerAccess.SignIn(path, "owner", pw);
+        var x = session.ListBusinesses().Single(s => s.BusinessId == a);
+        var y = session.ListBusinesses().Single(s => s.BusinessId == b);
+        long rice = session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision,
+            new("Rice", "KG", 5000, Barcode: "RICE-KG", AlternateUnits: [new("BAG", 25), new("BAG", 50)]));
+        var units = session.ReadStagedProductUnits(a, x.LocationId, rice);
+        var small = units.Single(u => u.UnitCode == "BAG" && u.Numerator == 25);
+        var large = units.Single(u => u.UnitCode == "BAG" && u.Numerator == 50);
+        Check(session.AddStagedUnitBarcode(a, x.LocationId, x.SettingsRevision, rice, 0,
+            small.Id, "4006381333931") == 1, "Unit barcode attached");
+        Check(session.AddStagedUnitBarcode(a, x.LocationId, x.SettingsRevision, rice, 1,
+            large.Id, "RICE-BAG50") == 2, "Second pack barcode attached");
+        Check(session.ResolveStagedBarcode(a, x.LocationId, "04006381333931")?.Unit == small &&
+            session.ResolveStagedBarcode(a, x.LocationId, "rice-bag50")?.Unit == large &&
+            session.ResolveStagedBarcode(a, x.LocationId, "RICE-KG")?.Unit.IsBase == true,
+            "Exact scan identifies packaging, not only product");
+        Check(session.ResolveStagedBarcode(b, y.LocationId, "RICE-BAG50") is null, "Scan scoped by business");
+        Reject<SqliteException>(() => session.AddStagedUnitBarcode(a, x.LocationId, x.SettingsRevision,
+            rice, 2, large.Id, "04006381333931"), "Equivalent packaging barcode duplicate rolls back");
+        Reject<InvalidOperationException>(() => session.AddStagedUnitBarcode(a, x.LocationId, x.SettingsRevision,
+            rice, 1, large.Id, "STALE"), "Stale barcode edit rejected");
+        Reject<InvalidOperationException>(() => session.ChangeStagedProductUnits(a, x.LocationId, x.SettingsRevision,
+            rice, 2, [], small.Id), "Barcode-bound unit retirement rejected");
+        long other = session.CreateStagedProduct(b, y.LocationId, y.SettingsRevision,
+            new("Other rice", "KG", 7000, true, AlternateUnits: [new("BAG", 20)]));
+        long otherPack = session.ReadStagedProductUnits(b, y.LocationId, other).Single(u => !u.IsBase).Id;
+        Reject<ArgumentException>(() => session.AddStagedUnitBarcode(a, x.LocationId, x.SettingsRevision,
+            rice, 2, otherPack, "OTHER-PACK"), "Foreign unit attachment rejected");
+        Check(session.AddStagedUnitBarcode(b, y.LocationId, y.SettingsRevision, other, 0,
+            otherPack, "RICE-BAG50") == 1, "Same code allowed in independent business");
+        Check(session.ResolveStagedBarcode(b, y.LocationId, "RICE-BAG50")?.Unit.Numerator == 20,
+            "Independent business pack factor");
+        long sku = session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision,
+            new("SKU", "PCS", 100, Sku: "036000291452"));
+        Check(sku != rice, "Separate SKU listing");
+        Reject<ArgumentException>(() => session.AddStagedUnitBarcode(a, x.LocationId, x.SettingsRevision,
+            rice, 2, small.Id, "00036000291452"), "Unit barcode cannot collide with equivalent SKU");
+        Check(session.SearchStagedProducts(a, x.LocationId, "Rice").Single().Revision == 2,
+            "Failed unit barcode writes leave revision unchanged");
+        using var db = LocalDatabase.Open(path);
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM AuditEvents WHERE Action='StageUnitBarcode';";
+        Check(Convert.ToInt64(cmd.ExecuteScalar()) == 3, "Only committed barcode changes audited");
+        cmd.CommandText = "PRAGMA foreign_key_check;";
+        Check(cmd.ExecuteScalar() is null, "Unit barcode foreign keys");
     }
 
     private static void BarcodeTests(string folder)

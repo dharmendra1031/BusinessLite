@@ -1,0 +1,70 @@
+using BusinessLite.Core.Setup;
+using Microsoft.Data.Sqlite;
+
+namespace BusinessLite.Core.Products;
+
+public sealed record StagedBarcodeMatch(long ProductId, string ProductName, string Barcode,
+    StagedProductUnit Unit, long ProductRevision);
+
+internal static partial class ProductRepository
+{
+    internal static long AddUnitBarcode(SqliteConnection db, SqliteTransaction tx,
+        OwnerBusinessPreview scope, long listingId, long expectedRevision, long unitId, string code)
+    {
+        if (!ReadUnits(db, tx, scope, listingId).Any(unit => unit.Id == unitId))
+            throw new ArgumentException("Select an active unit of this product.");
+
+        CheckCodeAvailability(db, tx, scope.BusinessId, null, code);
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            UPDATE BusinessProducts SET Revision=Revision+1
+            WHERE BusinessId=$b AND Id=$p AND Active=1 AND Revision=$revision
+            RETURNING Revision;
+            """;
+        cmd.Parameters.AddWithValue("$b", scope.BusinessId);
+        cmd.Parameters.AddWithValue("$p", listingId);
+        cmd.Parameters.AddWithValue("$revision", expectedRevision);
+        object? revision = cmd.ExecuteScalar();
+        if (revision is null) throw new InvalidOperationException("Product unavailable or changed; reload.");
+
+        cmd.Parameters.Clear();
+        cmd.CommandText = """
+            INSERT INTO ProductCodes(BusinessId,BusinessProductId,ProductUnitId,CodeKey)
+            VALUES($b,$p,$unit,$code);
+            """;
+        cmd.Parameters.AddWithValue("$b", scope.BusinessId);
+        cmd.Parameters.AddWithValue("$p", listingId);
+        cmd.Parameters.AddWithValue("$unit", unitId);
+        cmd.Parameters.AddWithValue("$code", code);
+        cmd.ExecuteNonQuery();
+        WriteCatalogueAudit(db, tx, scope, "StageUnitBarcode", listingId);
+        return Convert.ToInt64(revision);
+    }
+
+    internal static StagedBarcodeMatch? ResolveBarcode(SqliteConnection db, SqliteTransaction tx,
+        OwnerBusinessPreview scope, string code)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            SELECT bp.Id,bp.DisplayName,pc.CodeKey,u.Code,pu.Numerator,pu.Denominator,
+                pu.IsBase,u.TicksPerUnit,pu.Id,bp.Revision
+            FROM ProductCodes pc
+            JOIN BusinessProducts bp ON bp.BusinessId=pc.BusinessId AND bp.Id=pc.BusinessProductId
+            JOIN Products p ON p.Id=bp.ProductId
+            JOIN ProductUnits pu ON pu.BusinessId=pc.BusinessId AND pu.BusinessProductId=pc.BusinessProductId
+                AND (pu.Id=pc.ProductUnitId OR (pc.ProductUnitId IS NULL AND pu.IsBase=1))
+            JOIN Units u ON u.Id=pu.UnitId
+            WHERE pc.BusinessId=$b AND pc.CodeKey=$code
+                AND bp.Active=1 AND p.Active=1 AND pu.Active=1 AND u.Active=1;
+            """;
+        cmd.Parameters.AddWithValue("$b", scope.BusinessId);
+        cmd.Parameters.AddWithValue("$code", code);
+        using var row = cmd.ExecuteReader();
+        if (!row.Read()) return null;
+        return new StagedBarcodeMatch(row.GetInt64(0), row.GetString(1), row.GetString(2),
+            new StagedProductUnit(row.GetString(3), row.GetInt64(4), row.GetInt64(5),
+                row.GetInt64(6) == 1, row.GetInt32(7), row.GetInt64(8)), row.GetInt64(9));
+    }
+}
