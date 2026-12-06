@@ -23,10 +23,10 @@ internal static class ShopModuleColumns
     ];
 
     internal static string SelectColumns(string prefix = "") =>
-        string.Join(",", ModuleFields.Select(field => prefix + field.Column));
+        string.Join(",", ModuleFields.Select(module => prefix + module.Column));
 
     internal static string UpdateAssignments =>
-        string.Join(",", ModuleFields.Select((field, index) => field.Column + "=$m" + index));
+        string.Join(",", ModuleFields.Select((module, index) => module.Column + "=$m" + index));
 
     internal static ShopModules Read(SqliteDataReader row, int firstColumn)
     {
