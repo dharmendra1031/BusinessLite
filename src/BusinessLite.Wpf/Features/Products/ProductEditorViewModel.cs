@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Windows.Input;
 using BusinessLite.Core.Products;
 using BusinessLite.Core.Setup;
 
@@ -15,6 +16,15 @@ internal sealed class ProductEditorViewModel : INotifyPropertyChanged
     private StandardUnit? unit;
     private bool trackStock;
     private bool inventoryAllowed;
+
+    internal ProductEditorViewModel(Func<Task> save, Action cancel, Action<Exception> onError)
+    {
+        SaveCommand = new AsyncCommand(save, onError);
+        CancelCommand = new DelegateCommand(cancel);
+    }
+
+    public ICommand SaveCommand { get; }
+    public ICommand CancelCommand { get; }
 
     public IReadOnlyList<StandardUnit> Units => OwnerPreviewSession.StandardUnits;
     public string Name { get => name; set => SetField(ref name, value); }

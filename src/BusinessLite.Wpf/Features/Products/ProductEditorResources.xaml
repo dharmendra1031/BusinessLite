@@ -14,6 +14,6 @@
              Text="{Binding Barcode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
     <CheckBox x:Key="ProductTrack" x:Shared="False" Content="Track inventory"
               IsChecked="{Binding TrackStock, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-    <Button x:Key="ProductSave" x:Shared="False" Content="Save product" />
-    <Button x:Key="ProductCancel" x:Shared="False" Content="Cancel" />
+    <Button x:Key="ProductSave" x:Shared="False" Content="Save product" Command="{Binding SaveCommand}" />
+    <Button x:Key="ProductCancel" x:Shared="False" Content="Cancel" Command="{Binding CancelCommand}" />
 </ResourceDictionary>

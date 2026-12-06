@@ -33,7 +33,6 @@ internal sealed partial class SetupWindow
         busyProgress.IsIndeterminate=!uiTest && SystemParameters.MenuAnimation;
         busyCard.Visibility=Visibility.Visible;
     }
-    private Task pendingProductAction=Task.CompletedTask;
     private string lastOutcome="";
     private object? normalActionContent;
 

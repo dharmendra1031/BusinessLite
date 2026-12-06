@@ -51,4 +51,4 @@ New or modified behavior needs a regression test. Do not treat partial-class ext
 
 Database CI now builds Core and the integration test project with compiler/build warnings treated as errors before executing the tests. Native dependency and style analysis are not yet zero-warning gates. The staged module tests also force an audit-write failure and verify revision and flags roll back together.
 
-Native Release and Smoke builds also use -warnaserror. WPF product creation and price-editor navigation now use bound commands; async save/search remain view-coordinated until their action lifecycle can be safely separated.
+Native Release and Smoke builds also use -warnaserror. WPF Product Master search, save, create, edit and cancel now use bound commands. AsyncCommand exposes completion and rejects overlapping execution of the same command; the existing shell-wide busy guard still prevents simultaneous actions. The view retains native focus, busy overlay, modal feedback and navigation responsibilities. Independent WPF command and view-model tests reference the normal Release assembly; full native UI smoke still uses the dedicated Smoke build.

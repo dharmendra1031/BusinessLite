@@ -64,7 +64,10 @@ internal sealed partial class SetupWindow : Window
     internal SetupWindow(DevelopmentWorkspace workspaceState, OfflineLicense licence, bool test)
     {
         this.workspaceState = workspaceState;
-        productList = new ProductListView(() => ProductEditor(null), EditSelectedProduct);
+        productList = new ProductListView(() => ProductEditor(null), EditSelectedProduct,
+            SearchProductsAsync, exception => ReportProductActionFailure(DiagnosticOperation.ProductSearch, exception));
+        productEditor = new ProductEditorView(SaveProductAsync, () => ProductsPage(),
+            exception => ReportProductActionFailure(DiagnosticOperation.ProductSave, exception));
         this.licence = licence;
         uiTest = test;
         Title="BusinessLite | WPF | Developer setup (development only)";

@@ -8,7 +8,7 @@ namespace BusinessLite.Wpf;
 // Loads native controls from XAML and delegates draft state to the view model.
 internal sealed class ProductEditorView
 {
-    private readonly ProductEditorViewModel viewModel = new();
+    private readonly ProductEditorViewModel viewModel;
 
     internal TextBox productName { get; }
     internal ComboBox productUnit { get; }
@@ -19,8 +19,9 @@ internal sealed class ProductEditorView
     internal Button productSave { get; }
     internal Button productCancel { get; }
 
-    internal ProductEditorView()
+    internal ProductEditorView(Func<Task> save, Action cancel, Action<Exception> onError)
     {
+        viewModel = new ProductEditorViewModel(save, cancel, onError);
         var resources = new ResourceDictionary
         {
             Source = new Uri("/BusinessLite.Wpf;component/Features/Products/ProductEditorResources.xaml", UriKind.Relative)
@@ -34,7 +35,7 @@ internal sealed class ProductEditorView
         productSave = (Button)resources["ProductSave"];
         productCancel = (Button)resources["ProductCancel"];
 
-        foreach (var field in new Control[] { productName, productUnit, productPrice, productSku, productBarcode, productTrack })
+        foreach (var field in new Control[] { productName, productUnit, productPrice, productSku, productBarcode, productTrack, productSave, productCancel })
             field.DataContext = viewModel;
     }
 

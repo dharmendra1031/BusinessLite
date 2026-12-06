@@ -16,9 +16,9 @@ internal sealed class ProductListView
     internal Button productAdd { get; }
     internal Button productEdit { get; }
 
-    internal ProductListView(Action add, Action edit)
+    internal ProductListView(Action add, Action edit, Func<Task> search, Action<Exception> onError)
     {
-        viewModel = new ProductListViewModel(add, edit);
+        viewModel = new ProductListViewModel(add, edit, search, onError);
         var resources = new ResourceDictionary
         {
             Source = new Uri("/BusinessLite.Wpf;component/Features/Products/ProductListResources.xaml", UriKind.Relative)
@@ -31,6 +31,7 @@ internal sealed class ProductListView
         productEdit = (Button)resources["ProductEdit"];
 
         productSearch.DataContext = viewModel;
+        productFind.DataContext = viewModel;
         productGrid.DataContext = viewModel;
         productAdd.DataContext = viewModel;
         productEdit.DataContext = viewModel;

@@ -64,7 +64,11 @@ internal sealed partial class SetupWindow
             string secret="Test-"+Guid.NewGuid().ToString("N");
             if (!System.Windows.Data.BindingOperations.IsDataBound(productAdd, Button.CommandProperty) ||
                 !System.Windows.Data.BindingOperations.IsDataBound(productEdit, Button.CommandProperty) ||
-                productAdd.Command is null || productEdit.Command is null)
+                !System.Windows.Data.BindingOperations.IsDataBound(productFind, Button.CommandProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productSave, Button.CommandProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(productCancel, Button.CommandProperty) ||
+                productAdd.Command is null || productEdit.Command is null || productFind.Command is not AsyncCommand ||
+                productSave.Command is not AsyncCommand || productCancel.Command is null)
                 throw new InvalidOperationException("Product navigation commands are not bound.");
 
             if (!System.Windows.Data.BindingOperations.IsDataBound(username, TextBox.TextProperty) ||
@@ -163,14 +167,14 @@ internal sealed partial class SetupWindow
                 !navigation.Children.OfType<Border>().Any(border=>border.Child is TextBlock label && label.Text.Contains("Snack Shop")))
                 throw new Exception("Business SaaS-inspired product layout missing.");
             if(productTrack.Parent is not null) throw new Exception("Inventory OFF shows tracking");
-            Click(productSave);await pendingProductAction;
+            Click(productSave);await CommandCompletion(productSave);
             if(invalidField!=productName) throw new Exception("Product name validation missing");
             productName.SetCurrentValue(TextBox.TextProperty, "Samosa");productPrice.SetCurrentValue(TextBox.TextProperty, "10");productSku.SetCurrentValue(TextBox.TextProperty, "SN-1");productBarcode.SetCurrentValue(TextBox.TextProperty, "4006381333932");
-            Click(productSave);await pendingProductAction;
+            Click(productSave);await CommandCompletion(productSave);
             if(invalidField!=productBarcode) throw new Exception("Invalid barcode not highlighted");
             productBarcode.SetCurrentValue(TextBox.TextProperty, "4006381333931");
             Capture("10-product-create");
-            Click(productSave);await pendingProductAction;
+            Click(productSave);await CommandCompletion(productSave);
             if(productGrid.Items.Count!=1) throw new Exception("Product create UI failed");
             Capture("09-products");
             if(lastOutcome!="success" || actionBusy || !shell.IsEnabled) throw new Exception("Success feedback or action restoration missing");
@@ -179,20 +183,20 @@ internal sealed partial class SetupWindow
                 productSku.Text.Length != 0 || productBarcode.Text.Length != 0)
                 throw new Exception("Product editor draft was not reset");
             productName.SetCurrentValue(TextBox.TextProperty, "Duplicate");productPrice.SetCurrentValue(TextBox.TextProperty, "11");productSku.SetCurrentValue(TextBox.TextProperty, "SN-1");
-            Click(productSave);await pendingProductAction;
+            Click(productSave);await CommandCompletion(productSave);
             if(lastOutcome!="failure" || productName.Text!="Duplicate" || actionBusy || !productSave.IsEnabled)
                 throw new Exception("Failure popup or input retention missing");
             Click(productCancel);
             if(productGrid.Items.Count!=1) throw new Exception("Duplicate product was committed");
-            productSearch.Text="missing";Click(productFind);await pendingProductAction;
+            productSearch.Text="missing";Click(productFind);await CommandCompletion(productFind);
             if(productGrid.Items.Count!=0) throw new Exception("Product search failed");
-            productSearch.Text="SN-1";Click(productFind);await pendingProductAction;
+            productSearch.Text="SN-1";Click(productFind);await CommandCompletion(productFind);
             if(productGrid.Items.Count!=1) throw new Exception("Product SKU search failed");
-            productSearch.Text="04006381333931";Click(productFind);await pendingProductAction;
+            productSearch.Text="04006381333931";Click(productFind);await CommandCompletion(productFind);
             if(productGrid.Items.Count!=1) throw new Exception("Equivalent barcode UI search failed");
             productGrid.SelectedIndex=0;Click(productEdit);
             productPrice.SetCurrentValue(TextBox.TextProperty, "12.50");Capture("11-product-price");
-            Click(productSave);await pendingProductAction;
+            Click(productSave);await CommandCompletion(productSave);
             if(productGrid.Items.Count!=1 || productGrid.Items[0] is not ProductDisplay changedProduct || changedProduct.Source.SellingPricePaise!=1250)
                 throw new Exception("Product price UI failed");
             Click(ownerSwitch);
@@ -220,6 +224,9 @@ internal sealed partial class SetupWindow
         }
         Close();
     }
+
+    private static Task CommandCompletion(Button button) =>
+        (button.Command as AsyncCommand ?? throw new InvalidOperationException("Missing async command.")).ExecutionTask;
 
     private static void Click(Button button)
     {

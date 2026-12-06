@@ -22,11 +22,13 @@ internal sealed class ProductListViewModel : INotifyPropertyChanged
 
     public ICommand AddCommand { get; }
     public ICommand EditCommand { get; }
+    public ICommand SearchCommand { get; }
 
-    internal ProductListViewModel(Action add, Action edit)
+    internal ProductListViewModel(Action add, Action edit, Func<Task> search, Action<Exception> onError)
     {
         AddCommand = new DelegateCommand(add);
         EditCommand = new DelegateCommand(edit);
+        SearchCommand = new AsyncCommand(search, onError);
     }
 
     public IReadOnlyList<ProductDisplay> Rows => rows;

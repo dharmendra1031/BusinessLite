@@ -1,3 +1,4 @@
+using BusinessLite.Core.Diagnostics;
 using BusinessLite.Core.Setup;
 using BusinessLite.Core.Products;
 using System.Windows;
@@ -12,7 +13,7 @@ internal sealed partial class SetupWindow
     private readonly bool uiTest;
     private readonly Button productsNav = new() { Content = "Products" };
     private readonly ProductListView productList;
-    private readonly ProductEditorView productEditor = new();
+    private readonly ProductEditorView productEditor;
 
     private TextBox productSearch => productList.productSearch;
     private Button productFind => productList.productFind;
@@ -47,8 +48,17 @@ internal sealed partial class SetupWindow
 
     private void WireProducts()
     {
-        productsNav.Click+=(_,_)=>ProductsPage();productFind.Click+=(_,_)=>pendingProductAction=SearchProductsAsync();
-        productSave.Click+=(_,_)=>pendingProductAction=SaveProductAsync();productCancel.Click+=(_,_)=>ProductsPage();
+        productsNav.Click += (_, _) => ProductsPage();
+    }
+
+    private void ReportProductActionFailure(DiagnosticOperation operation, Exception exception)
+    {
+        LocalDiagnostics.Record(operation, exception);
+        status.Text = "The operation could not be confirmed. Refresh the catalogue before retrying.";
+#if BUSINESSLITE_UI_SMOKE
+        if (uiTest)
+            throw new InvalidOperationException("Unexpected product command failure.", exception);
+#endif
     }
 
     private void EditSelectedProduct()
