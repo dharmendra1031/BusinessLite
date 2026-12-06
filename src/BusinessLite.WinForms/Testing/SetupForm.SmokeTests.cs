@@ -217,4 +217,11 @@ internal sealed partial class SetupForm
         catch(Exception ex) { ReportTestError(ex); ExitCode=1; }
         Close();
     }
+
+    private void AssertTab(Control from,Control to,bool forward)
+    {
+        if(!from.Focus() || !SelectNextControl(from,forward,true,true,true) || !to.Focused)
+            throw new Exception("Native tab traversal failed: "+from.AccessibleName+" -> "+to.AccessibleName);
+    }
+
 }

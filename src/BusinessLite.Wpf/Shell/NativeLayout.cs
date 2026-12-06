@@ -1,0 +1,34 @@
+using System.Windows;
+using System.Windows.Controls;
+
+namespace BusinessLite.Wpf;
+
+// Native resize calculations only; no navigation, authentication or persistence.
+internal static class NativeLayout
+{
+    internal static void FitWorkArea(Window window)
+    {
+        var area=SystemParameters.WorkArea;
+        window.MinWidth=Math.Min(640,area.Width);window.MinHeight=Math.Min(460,area.Height);
+        window.Width=Math.Min(window.Width,area.Width);window.Height=Math.Min(window.Height,area.Height);
+        window.Left=Math.Clamp(window.Left,area.Left,Math.Max(area.Left,area.Right-window.Width));
+        window.Top=Math.Clamp(window.Top,area.Top,Math.Max(area.Top,area.Bottom-window.Height));
+    }
+
+    internal static double FitWidth(StackPanel body, double preferred)
+        => Math.Min(preferred,Math.Max(220,(body.ActualWidth>0?body.ActualWidth:680)-12));
+
+    internal static void FitPage(StackPanel body, Grid contentHost, DataGrid productGrid, bool workspaceOpen)
+    {
+        body.HorizontalAlignment=workspaceOpen?HorizontalAlignment.Stretch:HorizontalAlignment.Center;
+        body.MaxWidth=workspaceOpen?double.PositiveInfinity:460;
+        if(productGrid.Parent is not null) productGrid.Height=Math.Max(180,contentHost.ActualHeight-260);
+        foreach(var element in body.Children)
+        {
+            if(element is Border card && card.Tag is double width) card.Width=FitWidth(body,width);
+            if(element is WrapPanel row)
+                foreach(var child in row.Children)
+                    if(child is Border grouped && grouped.Tag is double preferred) grouped.Width=FitWidth(body,preferred);
+        }
+    }
+}

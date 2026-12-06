@@ -217,4 +217,16 @@ internal sealed partial class SetupWindow
     }
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static void AssertTab(Control from,Control to,bool forward)
+    {
+        from.Focus();
+        var request=new System.Windows.Input.TraversalRequest(forward?
+            System.Windows.Input.FocusNavigationDirection.Next:System.Windows.Input.FocusNavigationDirection.Previous);
+        if(!from.MoveFocus(request) || !to.IsKeyboardFocused)
+            throw new Exception("Native tab traversal failed: "+
+                System.Windows.Automation.AutomationProperties.GetName(from)+" -> "+
+                System.Windows.Automation.AutomationProperties.GetName(to));
+    }
+
 }

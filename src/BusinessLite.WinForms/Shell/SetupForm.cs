@@ -305,92 +305,10 @@ internal sealed partial class SetupForm : Form
         FitPage();
     }
 
-    // Adjust only the current layout; never rebuild a page or discard entered values on resize.
     private int Px(int value) => (int)Math.Round(value*DeviceDpi/96.0);
-
-    private void FitWorkArea()
-    {
-        var area=Screen.FromControl(this).WorkingArea;
-        MinimumSize=new Size(Math.Min(Px(640),area.Width),Math.Min(Px(460),area.Height));
-        Size=new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));
-        Location=new Point(Math.Clamp(Left,area.Left,Math.Max(area.Left,area.Right-Width)),
-            Math.Clamp(Top,area.Top,Math.Max(area.Top,area.Bottom-Height)));
-    }
-
-    private void FitPage()
-    {
-        if(fitting || body.Controls.Count!=1 || body.Controls[0] is not FlowLayoutPanel page || body.ClientSize.Width<100) return;
-        fitting=true;
-        try
-        {
-            page.SuspendLayout();
-            int loginInset=signedIn||preview is not null ? Px(20) : Math.Max(Px(20),(body.ClientSize.Width-Px(460))/2);
-            page.Padding=new Padding(loginInset,Px(signedIn||preview is not null?20:36),Px(20),Px(20));
-            int available=Math.Max(Px(180),body.ClientSize.Width-loginInset-Px(36));
-            FitChildren(page,available);
-            if(productGrid.Parent is not null) productGrid.Height=Math.Max(Px(180),body.ClientSize.Height-Px(195));
-            if(footer.Visible) FitFooter();
-        }
-        finally {page.ResumeLayout(true);fitting=false;}
-    }
-
-    // Footer size is reserved explicitly instead of relying on the table AutoSize row
-    // to infer a height from a nested wrapping, auto-sized flow panel.
-    private void FitFooter()
-    {
-        if(footer.Controls.Count!=2 || footer.Controls[0] is not FlowLayoutPanel row) return;
-        int available=Math.Max(1,contentHost.ClientSize.Width-footer.Padding.Horizontal-4);
-        int rowHeight=0, lineHeight=0, occupied=0;
-        row.SuspendLayout();
-        try
-        {
-            row.Width=available;
-            foreach(Button button in row.Controls.OfType<Button>())
-            {
-                button.Width=Math.Min(Px(190),Math.Max(1,available-button.Margin.Horizontal));
-                int width=button.Width+button.Margin.Horizontal;
-                int height=button.Height+button.Margin.Vertical;
-                if(occupied>0 && occupied+width>available)
-                {
-                    rowHeight+=lineHeight;occupied=0;lineHeight=0;
-                }
-                occupied+=width;lineHeight=Math.Max(lineHeight,height);
-            }
-            row.Height=rowHeight+lineHeight;
-            status.MaximumSize=new Size(available,0);
-            int statusHeight=string.IsNullOrEmpty(status.Text)?0:status.GetPreferredSize(new Size(available,0)).Height+status.Margin.Vertical;
-            contentHost.RowStyles[1].Height=footer.Padding.Vertical+row.Height+statusHeight+6;
-        }
-        finally { row.ResumeLayout(true); }
-        footer.PerformLayout();
-        contentHost.PerformLayout();
-    }
-
-    private void FitChildren(FlowLayoutPanel parent,int available)
-    {
-        foreach(Control child in parent.Controls)
-        {
-            if(child is FlowLayoutPanel group)
-            {
-                if(group.Tag is int preferred)
-                {
-                    int width=Math.Min(Px(preferred),Math.Max(Px(180),available-group.Margin.Horizontal));
-                    group.MinimumSize=Size.Empty;group.MaximumSize=new Size(width,0);
-                    group.MinimumSize=new Size(width,0);
-                    FitChildren(group,Math.Max(Px(140),width-group.Padding.Horizontal));
-                }
-                else
-                {
-                    group.MaximumSize=new Size(Math.Max(Px(140),available-group.Margin.Horizontal),0);
-                    FitChildren(group,Math.Max(Px(140),available-group.Margin.Horizontal-group.Padding.Horizontal));
-                }
-            }
-            else if(child is Label label)
-                label.MaximumSize=new Size(Math.Max(Px(120),available-child.Margin.Horizontal),0);
-            else if(child.Tag is int requested)
-                child.Width=Math.Min(Px(requested),Math.Max(Px(120),available-child.Margin.Horizontal));
-        }
-    }
+    private void FitWorkArea() => NativeLayout.FitWorkArea(this);
+    private void FitPage() => NativeLayout.FitPage(body, contentHost, footer, status, productGrid,
+        signedIn || preview is not null, DeviceDpi, ref fitting);
 
     private Control? invalidField;
     private void ClearFieldError()
@@ -447,12 +365,6 @@ internal sealed partial class SetupForm : Form
     {
         OrderTabs(shell);
         if(Visible) first.Focus();
-    }
-
-    private void AssertTab(Control from,Control to,bool forward)
-    {
-        if(!from.Focus() || !SelectNextControl(from,forward,true,true,true) || !to.Focused)
-            throw new Exception("Native tab traversal failed: "+from.AccessibleName+" -> "+to.AccessibleName);
     }
 
     private void LoginPage()

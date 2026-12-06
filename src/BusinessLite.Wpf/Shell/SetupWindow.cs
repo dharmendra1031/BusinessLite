@@ -273,31 +273,9 @@ internal sealed partial class SetupWindow : Window
         FitPage();
     }
 
-    private void FitWorkArea()
-    {
-        var area=SystemParameters.WorkArea;
-        MinWidth=Math.Min(640,area.Width);MinHeight=Math.Min(460,area.Height);
-        Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);
-        Left=Math.Clamp(Left,area.Left,Math.Max(area.Left,area.Right-Width));
-        Top=Math.Clamp(Top,area.Top,Math.Max(area.Top,area.Bottom-Height));
-    }
-
-    private double FitWidth(double preferred)
-        => Math.Min(preferred,Math.Max(220,(body.ActualWidth>0?body.ActualWidth:680)-12));
-
-    private void FitPage()
-    {
-        body.HorizontalAlignment=signedIn||preview is not null?HorizontalAlignment.Stretch:HorizontalAlignment.Center;
-        body.MaxWidth=signedIn||preview is not null?double.PositiveInfinity:460;
-        if(productGrid.Parent is not null) productGrid.Height=Math.Max(180,contentHost.ActualHeight-260);
-        foreach(var element in body.Children)
-        {
-            if(element is Border card && card.Tag is double width) card.Width=FitWidth(width);
-            if(element is WrapPanel row)
-                foreach(var child in row.Children)
-                    if(child is Border grouped && grouped.Tag is double preferred) grouped.Width=FitWidth(preferred);
-        }
-    }
+    private void FitWorkArea() => NativeLayout.FitWorkArea(this);
+    private double FitWidth(double preferred) => NativeLayout.FitWidth(body, preferred);
+    private void FitPage() => NativeLayout.FitPage(body, contentHost, productGrid, signedIn || preview is not null);
 
     private Control? invalidField;
     private void ClearFieldError()
@@ -354,17 +332,6 @@ internal sealed partial class SetupWindow : Window
         OrderTabs(footer,ref index);
         OrderTabs(navigation,ref index);
         if(IsLoaded) first.Focus();
-    }
-
-    private static void AssertTab(Control from,Control to,bool forward)
-    {
-        from.Focus();
-        var request=new System.Windows.Input.TraversalRequest(forward?
-            System.Windows.Input.FocusNavigationDirection.Next:System.Windows.Input.FocusNavigationDirection.Previous);
-        if(!from.MoveFocus(request) || !to.IsKeyboardFocused)
-            throw new Exception("Native tab traversal failed: "+
-                System.Windows.Automation.AutomationProperties.GetName(from)+" -> "+
-                System.Windows.Automation.AutomationProperties.GetName(to));
     }
 
     private void LoginPage()
