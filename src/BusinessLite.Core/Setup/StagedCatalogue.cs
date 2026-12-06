@@ -10,7 +10,8 @@ public sealed record StandardUnit(string Code, string Name, string Dimension, in
     public override string ToString() => Code + " — " + Name;
 }
 public sealed record NewStagedProduct(string Name, string BaseUnitCode, long? SellingPricePaise,
-    bool TrackStock = false, string? Sku = null, string? Barcode = null);
+    bool TrackStock = false, string? Sku = null, string? Barcode = null,
+    IReadOnlyList<AlternateUnitDraft>? AlternateUnits = null);
 public sealed record StagedProduct(long Id, string Name, string BaseUnitCode, long? SellingPricePaise,
     bool TrackStock, string? Sku, long Revision, string? Barcode = null);
 
@@ -70,11 +71,12 @@ public sealed partial class OwnerPreviewSession
         string? sku = string.IsNullOrWhiteSpace(input.Sku) ? null : input.Sku.Trim().ToUpperInvariant();
         if (sku?.Length > 128) throw new ArgumentException("SKU is too long.");
         string? barcode = BarcodeNormalizer.Normalize(input.Barcode);
+        var alternateUnits = ProductUnitConversion.Validate(unit, input.AlternateUnits);
         return ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, true, (db, tx, scope) =>
         {
             if (input.TrackStock && !scope.Modules.HasFlag(ShopModules.Inventory))
                 throw new ArgumentException("Inventory is disabled for this business.");
-            return ProductRepository.Create(db, tx, scope, input, unit, name, sku, barcode);
+            return ProductRepository.Create(db, tx, scope, input, unit, name, sku, barcode, alternateUnits);
         });
     }
 
@@ -89,6 +91,13 @@ public sealed partial class OwnerPreviewSession
         {
             return ProductRepository.Search(db, tx, scope, key, exactCode, prefix, limit);
         });
+    }
+
+    public IReadOnlyList<StagedProductUnit> ReadStagedProductUnits(long businessId, long locationId, long listingId)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(listingId);
+        return ExecuteCatalogueTransaction(businessId, locationId, null, false,
+            (db, tx, scope) => ProductRepository.ReadUnits(db, tx, scope, listingId));
     }
 
     public long UpdateStagedPrice(long businessId, long locationId, long expectedSettingsRevision,

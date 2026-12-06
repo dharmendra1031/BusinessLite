@@ -60,11 +60,88 @@ internal static class StagedProductTests
         Check(Scalar("SELECT COUNT(*) FROM AuditEvents WHERE Action IN ('StageProduct','StageProductPrice');") == 4, "Catalogue audit atomic");
         using var check = db.CreateCommand(); check.CommandText = "PRAGMA foreign_key_check;";
         Check(check.ExecuteScalar() is null, "Catalogue foreign keys");
+        AlternateUnitTests(folder);
         BarcodeTests(folder);
         ProductApplicationTests(folder);
         void Execute(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
         long Scalar(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
     }
+    private static void AlternateUnitTests(string folder)
+    {
+        string path = Path.Combine(folder, "alternate-units.db");
+        const string dev = "Synthetic-Developer-123";
+        const string pw = "Synthetic-Owner-456";
+        DeveloperSetup.Commission(path, "developer", "Developer", dev);
+        long a = DeveloperSetup.StageBusiness(path, "developer", dev, "Kirana", "Retail",
+            ShopProfile.BillingOnly, "owner", "Owner", pw);
+        long b = DeveloperSetup.StageBusiness(path, "developer", dev, "Other shop", "Retail",
+            ShopProfile.FullRetail, "owner", "", pw, true);
+        using var session = OwnerAccess.SignIn(path, "owner", pw);
+        var x = session.ListBusinesses().Single(row => row.BusinessId == a);
+        var y = session.ListBusinesses().Single(row => row.BusinessId == b);
+
+        long rice = session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision,
+            new("Rice", "KG", 6000, AlternateUnits:
+                [new("BAG", 50), new("QTL", 100), new("G", 2, 2000)]));
+        var units = session.ReadStagedProductUnits(a, x.LocationId, rice);
+        Check(units.Count == 4 && units[0] is { UnitCode: "KG", IsBase: true } &&
+            units.Any(unit => unit is { UnitCode: "G", Numerator: 1, Denominator: 1000 }) &&
+            units.Any(unit => unit is { UnitCode: "BAG", Numerator: 50, Denominator: 1 }) &&
+            units.Any(unit => unit is { UnitCode: "QTL", Numerator: 100, Denominator: 1 }),
+            "Billing-only product stores exact reduced alternate factors");
+
+        long item = session.CreateStagedProduct(b, y.LocationId, y.SettingsRevision,
+            new("Item", "PCS", 1000, true, AlternateUnits: [new("BOX", 12)]));
+        Check(session.ReadStagedProductUnits(b, y.LocationId, item).Any(unit =>
+            unit is { UnitCode: "BOX", Numerator: 12 }), "Product-specific packaging");
+        Reject<InvalidOperationException>(() => session.ReadStagedProductUnits(b, y.LocationId, rice),
+            "Cross-business unit read denied");
+
+        foreach (var draft in new AlternateUnitDraft[]
+        {
+            new("LTR", 1), new("G", 1, 100), new("KG", 1), new("BAG", 0),
+            new("BAG", 1, 2000), new("XYZ", 1), new("DOZEN", 12)
+        })
+        {
+            Reject<ArgumentException>(() => session.CreateStagedProduct(a, x.LocationId,
+                x.SettingsRevision, new("Invalid", "KG", 100, AlternateUnits: [draft])),
+                "Invalid alternate factor rejected: " + draft.UnitCode);
+        }
+
+        Reject<ArgumentException>(() => session.CreateStagedProduct(b, y.LocationId, y.SettingsRevision,
+            new("Invalid count", "PCS", 100, AlternateUnits: [new("BOX", 3, 2)])),
+            "Indivisible count conversion rejected");
+        Reject<ArgumentException>(() => session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision,
+            new("Duplicate unit", "KG", 100, AlternateUnits: [new("BAG", 25), new("bag", 50)])),
+            "Duplicate alternate unit rejected");
+
+        using var db = LocalDatabase.Open(path);
+        using (var trigger = db.CreateCommand())
+        {
+            trigger.CommandText = """
+                CREATE TRIGGER FailAlternateInsert BEFORE INSERT ON ProductUnits
+                WHEN NEW.IsBase=0 BEGIN SELECT RAISE(ABORT,'Synthetic alternate failure'); END;
+                """;
+            trigger.ExecuteNonQuery();
+        }
+
+        Reject<SqliteException>(() => session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision,
+            new("Rollback", "KG", 100, AlternateUnits: [new("PACK", 2)])),
+            "Alternate insertion failure rolls back product");
+        using var command = db.CreateCommand();
+        command.CommandText = """
+            SELECT (SELECT COUNT(*) FROM Products)=2
+                AND (SELECT COUNT(*) FROM BusinessProducts)=2
+                AND (SELECT COUNT(*) FROM ProductUnits)=6
+                AND NOT EXISTS(SELECT 1 FROM Units WHERE Code='PACK')
+                AND (SELECT COUNT(*) FROM AuditEvents WHERE Action='StageProduct')=2
+                AND NOT EXISTS(SELECT 1 FROM StockBalances)
+                AND NOT EXISTS(SELECT 1 FROM Documents);
+            """;
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 1,
+            "Alternate unit failure leaves no partial product, unit, audit or stock");
+    }
+
     private static void ProductApplicationTests(string folder)
     {
         var unit = OwnerPreviewSession.StandardUnits.Single(u => u.Code == "PCS");

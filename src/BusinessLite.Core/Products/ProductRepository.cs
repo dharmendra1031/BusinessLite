@@ -19,22 +19,14 @@ internal static class ProductRepository
     }
 
     internal static long Create(SqliteConnection db, SqliteTransaction tx, OwnerBusinessPreview scope,
-        NewStagedProduct input, StandardUnit unit, string name, string? sku, string? barcode)
+        NewStagedProduct input, StandardUnit unit, string name, string? sku, string? barcode,
+        IReadOnlyList<ValidatedAlternateUnit> alternateUnits)
     {
         long businessId = scope.BusinessId;
         CheckCodeAvailability(db, tx, businessId, sku, barcode);
-        using var cmd = db.CreateCommand(); cmd.Transaction = tx;
-        cmd.CommandText = """
-            INSERT INTO Units(Code,Name,Dimension,TicksPerUnit)
-            VALUES($code,$name,$dimension,$ticks) ON CONFLICT(Code) DO NOTHING;
-            """;
-        cmd.Parameters.AddWithValue("$code", unit.Code); cmd.Parameters.AddWithValue("$name", unit.Name);
-        cmd.Parameters.AddWithValue("$dimension", unit.Dimension); cmd.Parameters.AddWithValue("$ticks", unit.TicksPerUnit);
-        cmd.ExecuteNonQuery();
-        cmd.CommandText = "SELECT Id FROM Units WHERE Code=$code AND Name=$name AND Dimension=$dimension AND TicksPerUnit=$ticks AND Active=1;";
-        object? unitId = cmd.ExecuteScalar();
-        if (unitId is null) throw new InvalidOperationException("Standard unit definition conflicts with stored data.");
-        cmd.Parameters.Clear();
+        long unitId = EnsureStandardUnit(db, tx, unit);
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = "INSERT INTO Products(Name,BaseUnitId) VALUES($name,$unit) RETURNING Id;";
         cmd.Parameters.AddWithValue("$name", name); cmd.Parameters.AddWithValue("$unit", Convert.ToInt64(unitId));
         long productId = Convert.ToInt64(cmd.ExecuteScalar());
@@ -69,8 +61,77 @@ internal static class ProductRepository
             cmd.Parameters.AddWithValue("$code", barcode);
             if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Base barcode could not be attached.");
         }
+        foreach (var alternate in alternateUnits)
+        {
+            long alternateId = EnsureStandardUnit(db, tx, alternate.Unit);
+            cmd.Parameters.Clear();
+            cmd.CommandText = """
+                INSERT INTO ProductUnits(BusinessId,BusinessProductId,UnitId,Numerator,Denominator,IsBase)
+                VALUES($business,$listing,$unit,$numerator,$denominator,0);
+                """;
+            cmd.Parameters.AddWithValue("$business", businessId);
+            cmd.Parameters.AddWithValue("$listing", listingId);
+            cmd.Parameters.AddWithValue("$unit", alternateId);
+            cmd.Parameters.AddWithValue("$numerator", alternate.Numerator);
+            cmd.Parameters.AddWithValue("$denominator", alternate.Denominator);
+            cmd.ExecuteNonQuery();
+        }
+
         WriteCatalogueAudit(db, tx, scope, "StageProduct", listingId);
         return listingId;
+    }
+
+    private static long EnsureStandardUnit(SqliteConnection db, SqliteTransaction tx, StandardUnit unit)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO Units(Code,Name,Dimension,TicksPerUnit)
+            VALUES($code,$name,$dimension,$ticks) ON CONFLICT(Code) DO NOTHING;
+            """;
+        cmd.Parameters.AddWithValue("$code", unit.Code);
+        cmd.Parameters.AddWithValue("$name", unit.Name);
+        cmd.Parameters.AddWithValue("$dimension", unit.Dimension);
+        cmd.Parameters.AddWithValue("$ticks", unit.TicksPerUnit);
+        cmd.ExecuteNonQuery();
+
+        cmd.CommandText = """
+            SELECT Id FROM Units
+            WHERE Code=$code AND Name=$name AND Dimension=$dimension AND TicksPerUnit=$ticks AND Active=1;
+            """;
+        return Convert.ToInt64(cmd.ExecuteScalar()
+            ?? throw new InvalidOperationException("Standard unit definition conflicts with stored data."));
+    }
+
+    internal static IReadOnlyList<StagedProductUnit> ReadUnits(SqliteConnection db, SqliteTransaction tx,
+        OwnerBusinessPreview scope, long listingId)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            SELECT u.Code,pu.Numerator,pu.Denominator,pu.IsBase,u.TicksPerUnit
+            FROM ProductUnits pu
+            JOIN Units u ON u.Id=pu.UnitId
+            JOIN BusinessProducts bp ON bp.BusinessId=pu.BusinessId AND bp.Id=pu.BusinessProductId
+            JOIN Products p ON p.Id=bp.ProductId
+            WHERE pu.BusinessId=$business AND pu.BusinessProductId=$listing
+                AND pu.Active=1 AND u.Active=1 AND bp.Active=1 AND p.Active=1
+            ORDER BY pu.IsBase DESC,u.Code;
+            """;
+        cmd.Parameters.AddWithValue("$business", scope.BusinessId);
+        cmd.Parameters.AddWithValue("$listing", listingId);
+        var units = new List<StagedProductUnit>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            units.Add(new StagedProductUnit(reader.GetString(0), reader.GetInt64(1),
+                reader.GetInt64(2), reader.GetInt64(3) == 1, reader.GetInt32(4)));
+        }
+
+        if (units.Count == 0 || !units[0].IsBase)
+            throw new InvalidOperationException("Product or base unit unavailable in this business.");
+
+        return units.AsReadOnly();
     }
 
     internal static IReadOnlyList<StagedProduct> Search(SqliteConnection db, SqliteTransaction tx,
