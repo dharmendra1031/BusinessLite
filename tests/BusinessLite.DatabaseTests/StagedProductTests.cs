@@ -328,6 +328,21 @@ internal static class StagedProductTests
             bag.Id, null) == 4, "Null restores derived pricing");
         Check(session.ResolveStagedBarcode(a, x.LocationId, "RICE-BAG25")!.QuoteGross(1) == 150000,
             "Derived pricing tracks current base price");
+        var pos = session.ReadPosPreviewProduct(a, x.LocationId, rice);
+        var cart = new PosPreviewCart();
+        cart.Add(pos.Select(bag.Id), 1);
+        cart.Add(pos.Select(baseUnit.Id), 2250);
+        cart.Add(session.ResolveStagedBarcode(a, x.LocationId, "RICE-BAG25")!, 1);
+        Check(cart.Lines.Count == 2 && cart.Lines.Sum(l => l.BaseTicks) == 52250 &&
+            cart.TotalPaise == 313500, "Mixed-unit cart merges only identical packaging");
+        var settlement = cart.PreviewSettlement(100000, 213500, 120000);
+        Check(settlement.ChangePaise == 20000, "Mixed payment preview computes cash change");
+        Reject<ArgumentException>(() => cart.PreviewSettlement(100000, 213499, 120000), "Underpaid checkout preview rejected");
+        Reject<InvalidOperationException>(() => cart.Add(scan, 1), "Stale cart product revision rejected");
+        cart.RemoveAt(0);
+        Check(cart.TotalPaise == 13500, "Cart removal recalculates total");
+        cart.Clear();
+        Check(cart.TotalPaise == 0, "Clear cart");
         using var db = LocalDatabase.Open(path);
         using var cmd = db.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM AuditEvents WHERE Action='StageUnitPrice';";

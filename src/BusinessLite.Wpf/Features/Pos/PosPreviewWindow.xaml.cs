@@ -1,0 +1,194 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using BusinessLite.Core.Products;
+using BusinessLite.Core.Setup;
+
+namespace BusinessLite.Wpf;
+
+internal sealed partial class PosPreviewWindow : Window
+{
+    private readonly DevelopmentWorkspace workspace;
+    private readonly OwnerBusinessPreview scope;
+    private readonly PosPreviewCart cart = new();
+    private PosPreviewProduct? selected;
+    private bool busy;
+    private bool binding;
+    internal bool AccessDenied { get; private set; }
+
+    internal PosPreviewWindow(DevelopmentWorkspace workspace, OwnerBusinessPreview scope)
+    {
+        this.workspace = workspace;
+        this.scope = scope;
+        InitializeComponent();
+        identity.Text = scope.BusinessName + "  /  " + scope.LocationName + "  •  " + scope.Currency;
+        Loaded += async (_, _) => { RefreshCart(); await SearchAsync(); search.Focus(); };
+        Closing += (_, e) =>
+        {
+            if (busy) { e.Cancel = true; return; }
+            if (!AccessDenied && cart.Lines.Count > 0 && MessageBox.Show(this,
+                "Discard this unposted preview cart?", "Exit billing", MessageBoxButton.YesNo,
+                MessageBoxImage.Question) != MessageBoxResult.Yes) e.Cancel = true;
+        };
+    }
+
+    private bool Ready => !busy && !AccessDenied && workspace.HasProductScope &&
+        workspace.SelectedBusiness == scope;
+
+    private bool Accepted<T>(ProductOperationResult<T> result)
+    {
+        if (result.Succeeded) return true;
+        AccessDenied = result.Error == ProductOperationError.AccessDenied;
+        status.Text = result.Message ?? "Operation unavailable.";
+        return false;
+    }
+
+    private async Task SearchAsync()
+    {
+        if (!Ready) return;
+        busy = true;
+        try
+        {
+            var result = await workspace.SearchProductsAsync(search.Text);
+            if (!Accepted(result)) return;
+            binding = true;
+            selected = null;
+            units.ItemsSource = null;
+            selection.Text = "Select a product";
+            products.ItemsSource = result.Value.Select(p => new PosProductDisplay(p)).ToArray();
+            status.Text = result.Value.Count + " matching products (maximum 100).";
+        }
+        finally { binding = false; busy = false; if (AccessDenied) Close(); }
+    }
+
+    private async void ProductSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (binding || !Ready || products.SelectedItem is not PosProductDisplay row) return;
+        busy = true;
+        selected = null;
+        units.ItemsSource = null;
+        try
+        {
+            var result = await workspace.ReadPosPreviewProductAsync(row.Source.Id);
+            if (!Accepted(result) || result.Value is not { } data) return;
+            selected = data;
+            selection.Text = data.Name;
+            units.ItemsSource = data.Units.Select(u => new PosUnitDisplay(u, data.Units.Single(b => b.IsBase).UnitCode)).ToArray();
+            units.SelectedIndex = 0;
+        }
+        finally { busy = false; if (AccessDenied) Close(); }
+    }
+
+    private async Task ScanAsync()
+    {
+        if (!Ready) return;
+        busy = true;
+        try
+        {
+            var result = await workspace.ScanPosPreviewAsync(search.Text);
+            if (!Accepted(result)) return;
+            if (result.Value is not { } match)
+            {
+                status.Text = "No exact barcode. Use Search for name or SKU.";
+                return;
+            }
+            cart.Add(match, match.Unit.TicksPerUnit);
+            RefreshCart();
+            search.Clear();
+            search.Focus();
+        }
+        catch (ArgumentException ex) { status.Text = ex.Message; }
+        catch (InvalidOperationException ex) { status.Text = ex.Message; }
+        finally { busy = false; if (AccessDenied) Close(); }
+    }
+
+    private void AddClick(object sender, RoutedEventArgs e)
+    {
+        if (!Ready || selected is null || units.SelectedItem is not PosUnitDisplay unit) return;
+        try
+        {
+            long ticks = ParseScaled(quantity.Text, unit.Source.TicksPerUnit, QuantityConversion.MaximumQuantityTicks);
+            cart.Add(selected.Select(unit.Source.Id), ticks);
+            RefreshCart();
+            search.Focus();
+            search.SelectAll();
+        }
+        catch (ArgumentException ex) { status.Text = ex.Message; }
+        catch (InvalidOperationException ex) { status.Text = ex.Message; }
+    }
+
+    private static long ParseScaled(string text, int scale, long max)
+    {
+        if (!decimal.TryParse(text.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal value) ||
+            value < 0 || value > (decimal)max / scale)
+            throw new ArgumentException("Enter a valid non-negative number.");
+        decimal scaled = value * scale;
+        if (scaled != decimal.Truncate(scaled)) throw new ArgumentException("Quantity or amount exceeds supported precision.");
+        return (long)scaled;
+    }
+
+    private void RefreshCart()
+    {
+        basket.ItemsSource = cart.Lines.Select(l => new PosLineDisplay(l)).ToArray();
+        total.Text = scope.Currency + " " + Money(cart.TotalPaise);
+        cash.Text = Money(cart.TotalPaise);
+        tender.Text = cash.Text;
+        upi.Text = "0.00";
+        settlement.Text = "";
+        status.Text = "Preview only • " + cart.Lines.Count + " cart lines.";
+    }
+
+    private static string Money(long amount) => (amount / 100m).ToString("0.00", CultureInfo.InvariantCulture);
+    private void FullCash(object sender, RoutedEventArgs e) { if (Ready) { cash.Text = Money(cart.TotalPaise); tender.Text = cash.Text; upi.Text = "0.00"; settlement.Text = ""; } }
+    private void FullUpi(object sender, RoutedEventArgs e) { if (Ready) { upi.Text = Money(cart.TotalPaise); cash.Text = tender.Text = "0.00"; settlement.Text = ""; } }
+
+    private void ShowPayment()
+    {
+        if (!Ready) return;
+        try
+        {
+            long max = QuantityConversion.MaximumLinePaise;
+            var result = cart.PreviewSettlement(ParseScaled(cash.Text, 100, max),
+                ParseScaled(upi.Text, 100, max), ParseScaled(tender.Text, 100, max));
+            settlement.Text = "Fully allocated • Change " + scope.Currency + " " + Money(result.ChangePaise) + " • Not posted";
+        }
+        catch (ArgumentException ex) { settlement.Text = ex.Message; }
+    }
+
+    private void PaymentClick(object sender, RoutedEventArgs e) => ShowPayment();
+    private async void SearchClick(object sender, RoutedEventArgs e) => await SearchAsync();
+    private async void ScanClick(object sender, RoutedEventArgs e) => await ScanAsync();
+    private async void SearchKey(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; await ScanAsync(); } }
+    private void RemoveClick(object sender, RoutedEventArgs e) { if (Ready && basket.SelectedIndex >= 0) { cart.RemoveAt(basket.SelectedIndex); RefreshCart(); } }
+    private void ClearClick(object sender, RoutedEventArgs e)
+    {
+        if (Ready && cart.Lines.Count > 0 && MessageBox.Show(this, "Clear unposted cart?", "Clear cart",
+            MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) { cart.Clear(); RefreshCart(); }
+    }
+    private void ExitClick(object sender, RoutedEventArgs e) => Close();
+    private void KeyboardShortcut(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F2) { search.Focus(); search.SelectAll(); e.Handled = true; }
+        else if (e.Key == Key.F8) { ShowPayment(); e.Handled = true; }
+        else if (e.Key == Key.Escape && !busy) { Close(); e.Handled = true; }
+    }
+
+    private sealed record PosProductDisplay(StagedProduct Source)
+    {
+        public string Name => Source.Name;
+        public string BaseUnitCode => Source.BaseUnitCode;
+        public string Price => ProductApplicationService.FormatPrice(Source.SellingPricePaise);
+    }
+    private sealed record PosUnitDisplay(StagedProductUnit Source, string BaseCode)
+    {
+        public string Label => Source.UnitCode + " (" + Source.Numerator + "/" + Source.Denominator + " " + BaseCode + ")";
+    }
+    private sealed record PosLineDisplay(PosPreviewLine Source)
+    {
+        public string Name => Source.Match.ProductName;
+        public string Unit => Source.Match.Unit.UnitCode + " " + Source.Match.Unit.Numerator + "/" + Source.Match.Unit.Denominator;
+        public string Quantity => ((decimal)Source.QuantityTicks / Source.Match.Unit.TicksPerUnit).ToString("0.######", CultureInfo.InvariantCulture);
+        public string Amount => Money(Source.GrossPaise);
+    }
+}

@@ -18,6 +18,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private readonly ProductFeature productFeature;
     private readonly bool uiTest;
     private readonly Button databaseStudio = new() { Content = "SQLite Management Studio" };
+    private readonly Button posPreview = new() { Content = "Start billing (preview)" };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private SetupPage currentPage;
     private PasswordBox? ActiveDeveloperInput() => currentPage switch
@@ -51,6 +52,13 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         {
             if (!signedIn || ownerMode || feedback.IsBusy) return;
             new DatabaseStudioWindow(workspaceState) { Owner = this }.ShowDialog();
+        };
+        posPreview.Click += (_, _) =>
+        {
+            if (!workspaceState.HasProductScope || feedback.IsBusy || preview is not { } selected) return;
+            var window = new PosPreviewWindow(workspaceState, selected) { Owner = this };
+            window.ShowDialog();
+            if (window.AccessDenied) authentication.OwnerLoginPage();
         };
         body.SizeChanged += (_, _) => FitPage();
         ApplyStyle();
@@ -185,7 +193,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         SidebarView.Render(navigation, page, signedIn, ownerMode, preview,
             businessFeature.View.NewShop, businessFeature.View.ListShops,
             licenceFeature.View.LicencePage, authentication.Logout,
-            productFeature.NavigationButton, authentication.OwnerSwitch, authentication.OwnerBack, databaseStudio);
+            productFeature.NavigationButton, authentication.OwnerSwitch, authentication.OwnerBack, databaseStudio, posPreview);
         body.Children.Add(Copy(SetupNavigation.Breadcrumb(page, signedIn, preview is not null), 12, Muted, true));
         var heading = Copy(title, preview is not null ? 26 : 32, Ink, true);
         heading.Margin = new Thickness(0, 7, 0, 6);

@@ -163,6 +163,10 @@ public sealed partial class OwnerPreviewSession
             (db, tx, scope) => ProductRepository.ResolveBarcode(db, tx, scope, code));
     }
 
+    public PosPreviewProduct ReadPosPreviewProduct(long businessId, long locationId, long listingId)
+        => ExecuteCatalogueTransaction(businessId, locationId, null, false,
+            (db, tx, scope) => ProductRepository.ReadPosPreview(db, tx, scope, listingId));
+
     public long UpdateStagedUnitPrice(long businessId, long locationId, long expectedSettingsRevision,
         long listingId, long expectedProductRevision, long productUnitId, long? sellingPricePaise)
     {

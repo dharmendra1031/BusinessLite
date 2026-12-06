@@ -101,6 +101,24 @@ public sealed class DevelopmentWorkspace : IDisposable
             unitId, price), 0L));
     }
 
+    public Task<ProductOperationResult<PosPreviewProduct?>> ReadPosPreviewProductAsync(long listingId)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope))
+            return Task.FromResult(new ProductOperationResult<PosPreviewProduct?>(null,
+                ProductOperationError.AccessDenied, "Owner access denied or expired."));
+        return Task.Run(() => UnitEditorOperation<PosPreviewProduct?>(() =>
+            session.ReadPosPreviewProduct(scope.BusinessId, scope.LocationId, listingId), null));
+    }
+
+    public Task<ProductOperationResult<StagedBarcodeMatch?>> ScanPosPreviewAsync(string barcode)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope))
+            return Task.FromResult(new ProductOperationResult<StagedBarcodeMatch?>(null,
+                ProductOperationError.AccessDenied, "Owner access denied or expired."));
+        return Task.Run(() => UnitEditorOperation(() =>
+            session.ResolveStagedBarcode(scope.BusinessId, scope.LocationId, barcode), (StagedBarcodeMatch?)null));
+    }
+
     private static ProductOperationResult<T> UnitEditorOperation<T>(Func<T> action, T fallback)
     {
         try { return new(action(), ProductOperationError.None, null); }
