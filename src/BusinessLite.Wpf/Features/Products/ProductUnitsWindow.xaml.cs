@@ -12,6 +12,7 @@ internal sealed partial class ProductUnitsWindow : Window
     private readonly StagedProduct product;
     private bool busy;
     private bool loaded;
+    private StagedUnitEditorData? editorData;
 
     internal bool Changed { get; private set; }
     internal bool AccessDenied { get; private set; }
@@ -37,11 +38,13 @@ internal sealed partial class ProductUnitsWindow : Window
             AccessDenied = result.Error == ProductOperationError.AccessDenied;
             if (result.Succeeded && result.Value is { } data)
             {
+                editorData = data;
                 unitGrid.ItemsSource = data.Active;
                 unitChoice.ItemsSource = data.Available.Where(u => u.Code != product.BaseUnitCode).ToArray();
                 unitChoice.SelectedIndex = 0;
                 loaded = true;
-                message.Text = "Select an alternate row to replace or retire it.";
+                unitGrid.SelectedIndex = 0;
+                message.Text = "Select a unit to manage conversion, price or barcode.";
             }
             else
                 message.Text = result.Message ?? "Units unavailable.";
@@ -102,10 +105,76 @@ internal sealed partial class ProductUnitsWindow : Window
         if (Changed || AccessDenied) Close();
     }
 
+    private void SelectUnit(object sender, System.Windows.Controls.SelectionChangedEventArgs args)
+    {
+        if (editorData is null || unitGrid.SelectedItem is not StagedProductUnit unit)
+            return;
+        long? current = unit.IsBase ? product.SellingPricePaise : unit.SellingPriceOverridePaise;
+        priceInput.Text = current.HasValue
+            ? (current.Value / 100m).ToString("0.00", CultureInfo.InvariantCulture) : "";
+        existingCodes.ItemsSource = editorData.Barcodes.Where(c => c.ProductUnitId == unit.Id)
+            .Select(c => c.Code).ToArray();
+        existingCodes.SelectedIndex = 0;
+        barcodeInput.Clear();
+        selectedSummary.Text = unit.UnitCode + " (" + unit.Numerator + "/" + unit.Denominator +
+            " " + product.BaseUnitCode + ")";
+        catalogueActions.IsEnabled = loaded && !busy;
+    }
+
+    private async void SavePrice(object sender, RoutedEventArgs args)
+    {
+        if (busy || !loaded || unitGrid.SelectedItem is not StagedProductUnit unit) return;
+        string value = priceInput.Text.Trim();
+        long? paise = null;
+        if (value.Length > 0)
+        {
+            if (!decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal price) ||
+                price <= 0 || price > 1_000_000_000m || decimal.Round(price, 2) != price)
+            {
+                message.Text = "Enter a positive price with up to two decimal places, or leave blank.";
+                return;
+            }
+            paise = (long)(price * 100);
+        }
+        await SaveCatalogueAsync(() => workspace.ChangeUnitPriceAsync(product, unit.Id, paise));
+    }
+
+    private async void AddBarcode(object sender, RoutedEventArgs args)
+    {
+        if (busy || !loaded || unitGrid.SelectedItem is not StagedProductUnit unit) return;
+        string code = barcodeInput.Text;
+        await SaveCatalogueAsync(() => workspace.ChangeUnitBarcodeAsync(product, unit.Id, code, false));
+    }
+
+    private async void RemoveBarcode(object sender, RoutedEventArgs args)
+    {
+        if (busy || !loaded || unitGrid.SelectedItem is not StagedProductUnit unit ||
+            existingCodes.SelectedItem is not string code) return;
+        if (MessageBox.Show(this, "Remove this barcode from the selected staged unit?", "Confirm removal",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        await SaveCatalogueAsync(() => workspace.ChangeUnitBarcodeAsync(product, unit.Id, code, true));
+    }
+
+    private async Task SaveCatalogueAsync(Func<Task<ProductOperationResult<long>>> operation)
+    {
+        SetBusy(true);
+        try
+        {
+            var result = await operation();
+            Changed = result.Succeeded;
+            AccessDenied = result.Error == ProductOperationError.AccessDenied;
+            message.Text = result.Message ?? "Changes saved.";
+            if (result.Error == ProductOperationError.Unavailable) loaded = false;
+        }
+        finally { SetBusy(false); }
+        if (Changed || AccessDenied) Close();
+    }
+
     private void SetBusy(bool value)
     {
         busy = value;
         editActions.IsEnabled = loaded && !value;
+        catalogueActions.IsEnabled = loaded && !value && unitGrid.SelectedItem is StagedProductUnit;
         closeButton.IsEnabled = !value;
         unitChoice.IsEnabled = !value;
         numerator.IsEnabled = !value;

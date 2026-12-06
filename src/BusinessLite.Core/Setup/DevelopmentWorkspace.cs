@@ -63,7 +63,8 @@ public sealed class DevelopmentWorkspace : IDisposable
                 ProductOperationError.AccessDenied, "Owner access denied or expired."));
         return Task.Run(() => UnitEditorOperation<StagedUnitEditorData?>(() =>
             new StagedUnitEditorData(session.ReadStagedAvailableUnits(scope.BusinessId, scope.LocationId),
-                session.ReadStagedProductUnits(scope.BusinessId, scope.LocationId, listingId)), null));
+                session.ReadStagedProductUnits(scope.BusinessId, scope.LocationId, listingId),
+                session.ReadStagedUnitBarcodes(scope.BusinessId, scope.LocationId, listingId)), null));
     }
 
     public Task<ProductOperationResult<long>> ChangeProductUnitsAsync(StagedProduct product,
@@ -75,6 +76,29 @@ public sealed class DevelopmentWorkspace : IDisposable
         return Task.Run(() => UnitEditorOperation(() => session.ChangeStagedProductUnits(
             scope.BusinessId, scope.LocationId, scope.SettingsRevision, product.Id, product.Revision,
             additions, retireUnitId), 0L));
+    }
+
+    public Task<ProductOperationResult<long>> ChangeUnitBarcodeAsync(StagedProduct product,
+        long unitId, string barcode, bool remove)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope))
+            return Task.FromResult(new ProductOperationResult<long>(0, ProductOperationError.AccessDenied,
+                "Owner access denied or expired."));
+        return Task.Run(() => UnitEditorOperation(() => remove
+            ? session.RemoveStagedUnitBarcode(scope.BusinessId, scope.LocationId, scope.SettingsRevision,
+                product.Id, product.Revision, unitId, barcode)
+            : session.AddStagedUnitBarcode(scope.BusinessId, scope.LocationId, scope.SettingsRevision,
+                product.Id, product.Revision, unitId, barcode), 0L));
+    }
+
+    public Task<ProductOperationResult<long>> ChangeUnitPriceAsync(StagedProduct product, long unitId, long? price)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope))
+            return Task.FromResult(new ProductOperationResult<long>(0, ProductOperationError.AccessDenied,
+                "Owner access denied or expired."));
+        return Task.Run(() => UnitEditorOperation(() => session.UpdateStagedUnitPrice(
+            scope.BusinessId, scope.LocationId, scope.SettingsRevision, product.Id, product.Revision,
+            unitId, price), 0L));
     }
 
     private static ProductOperationResult<T> UnitEditorOperation<T>(Func<T> action, T fallback)
@@ -236,4 +260,4 @@ public sealed class DevelopmentWorkspace : IDisposable
 }
 
 public sealed record StagedUnitEditorData(IReadOnlyList<StandardUnit> Available,
-    IReadOnlyList<StagedProductUnit> Active);
+    IReadOnlyList<StagedProductUnit> Active, IReadOnlyList<StagedUnitBarcode> Barcodes);

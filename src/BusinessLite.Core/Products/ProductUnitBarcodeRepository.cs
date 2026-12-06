@@ -10,6 +10,8 @@ public sealed record StagedBarcodeMatch(long ProductId, string ProductName, stri
         Unit, quantityTicks, BaseTicksPerUnit, BaseSellingPricePaise);
 }
 
+public sealed record StagedUnitBarcode(string Code, long ProductUnitId);
+
 internal static partial class ProductRepository
 {
     internal static long AddUnitBarcode(SqliteConnection db, SqliteTransaction tx,
@@ -43,6 +45,59 @@ internal static partial class ProductRepository
         cmd.Parameters.AddWithValue("$code", code);
         cmd.ExecuteNonQuery();
         WriteCatalogueAudit(db, tx, scope, "StageUnitBarcode", listingId);
+        return Convert.ToInt64(revision);
+    }
+
+    internal static IReadOnlyList<StagedUnitBarcode> ReadUnitBarcodes(SqliteConnection db, SqliteTransaction tx,
+        OwnerBusinessPreview scope, long listingId)
+    {
+        var active = ReadUnits(db, tx, scope, listingId);
+        long baseId = active.Single(u => u.IsBase).Id;
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            SELECT CodeKey,COALESCE(ProductUnitId,$base)
+            FROM ProductCodes WHERE BusinessId=$b AND BusinessProductId=$p ORDER BY CodeKey;
+            """;
+        cmd.Parameters.AddWithValue("$base", baseId);
+        cmd.Parameters.AddWithValue("$b", scope.BusinessId);
+        cmd.Parameters.AddWithValue("$p", listingId);
+        var codes = new List<StagedUnitBarcode>();
+        using var row = cmd.ExecuteReader();
+        while (row.Read())
+            codes.Add(new StagedUnitBarcode(row.GetString(0), row.GetInt64(1)));
+        return codes.AsReadOnly();
+    }
+
+    // Staging only: removal permits correcting an accidental attachment before any posting.
+    internal static long RemoveUnitBarcode(SqliteConnection db, SqliteTransaction tx,
+        OwnerBusinessPreview scope, long listingId, long expectedRevision, long unitId, string code)
+    {
+        var unit = ReadUnits(db, tx, scope, listingId).SingleOrDefault(u => u.Id == unitId)
+            ?? throw new ArgumentException("Select an active unit of this product.");
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            UPDATE BusinessProducts SET Revision=Revision+1
+            WHERE BusinessId=$b AND Id=$p AND Active=1 AND Revision=$revision RETURNING Revision;
+            """;
+        cmd.Parameters.AddWithValue("$b", scope.BusinessId);
+        cmd.Parameters.AddWithValue("$p", listingId);
+        cmd.Parameters.AddWithValue("$revision", expectedRevision);
+        object? revision = cmd.ExecuteScalar();
+        if (revision is null) throw new InvalidOperationException("Product unavailable or changed; reload.");
+        cmd.Parameters.Clear();
+        cmd.CommandText = """
+            DELETE FROM ProductCodes WHERE BusinessId=$b AND BusinessProductId=$p AND CodeKey=$code
+                AND (ProductUnitId=$unit OR (ProductUnitId IS NULL AND $isBase=1));
+            """;
+        cmd.Parameters.AddWithValue("$b", scope.BusinessId);
+        cmd.Parameters.AddWithValue("$p", listingId);
+        cmd.Parameters.AddWithValue("$unit", unitId);
+        cmd.Parameters.AddWithValue("$code", code);
+        cmd.Parameters.AddWithValue("$isBase", unit.IsBase ? 1 : 0);
+        if (cmd.ExecuteNonQuery() != 1) throw new ArgumentException("Barcode is not attached to this unit.");
+        WriteCatalogueAudit(db, tx, scope, "RemoveStagedUnitBarcode", listingId);
         return Convert.ToInt64(revision);
     }
 

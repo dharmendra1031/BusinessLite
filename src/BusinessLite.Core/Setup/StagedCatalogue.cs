@@ -139,6 +139,22 @@ public sealed partial class OwnerPreviewSession
                 expectedProductRevision, productUnitId, code));
     }
 
+    public IReadOnlyList<StagedUnitBarcode> ReadStagedUnitBarcodes(long businessId, long locationId, long listingId)
+        => ExecuteCatalogueTransaction(businessId, locationId, null, false,
+            (db, tx, scope) => ProductRepository.ReadUnitBarcodes(db, tx, scope, listingId));
+
+    public long RemoveStagedUnitBarcode(long businessId, long locationId, long expectedSettingsRevision,
+        long listingId, long expectedProductRevision, long productUnitId, string barcode)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(listingId);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(productUnitId);
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedProductRevision);
+        string code = BarcodeNormalizer.Normalize(barcode) ?? throw new ArgumentException("Enter a barcode.");
+        return ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, true,
+            (db, tx, scope) => ProductRepository.RemoveUnitBarcode(db, tx, scope, listingId,
+                expectedProductRevision, productUnitId, code));
+    }
+
     public StagedBarcodeMatch? ResolveStagedBarcode(long businessId, long locationId, string barcode)
     {
         string code = BarcodeNormalizer.Normalize(barcode)

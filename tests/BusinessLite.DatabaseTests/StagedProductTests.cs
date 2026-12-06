@@ -390,6 +390,18 @@ internal static class StagedProductTests
         using var cmd = db.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM AuditEvents WHERE Action='StageUnitBarcode';";
         Check(Convert.ToInt64(cmd.ExecuteScalar()) == 3, "Only committed barcode changes audited");
+        Check(session.ReadStagedUnitBarcodes(a, x.LocationId, rice).Count == 3,
+            "Read scoped unit barcode assignments");
+        Reject<ArgumentException>(() => session.RemoveStagedUnitBarcode(a, x.LocationId, x.SettingsRevision,
+            rice, 2, large.Id, "04006381333931"), "Cannot remove another unit's barcode");
+        Check(session.RemoveStagedUnitBarcode(a, x.LocationId, x.SettingsRevision,
+            rice, 2, small.Id, "4006381333931") == 3, "Staged barcode removal succeeds");
+        Check(session.ResolveStagedBarcode(a, x.LocationId, "04006381333931") is null,
+            "Removed code no longer resolves");
+        Check(session.ChangeStagedProductUnits(a, x.LocationId, x.SettingsRevision,
+            rice, 3, [], small.Id) == 4, "Unbound alternate can retire");
+        Check(session.ResolveStagedBarcode(a, x.LocationId, "RICE-BAG50")?.Unit.Id == large.Id,
+            "Other packaging barcode unaffected");
         cmd.CommandText = "PRAGMA foreign_key_check;";
         Check(cmd.ExecuteScalar() is null, "Unit barcode foreign keys");
     }

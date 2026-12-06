@@ -82,3 +82,7 @@ AddStagedUnitBarcode attaches an additional normalized code to a selected active
 ## Unit-specific selling price — 2026-12-06
 
 Existing ProductUnits.SellingPricePaise stores nullable alternate overrides. Base price remains authoritative in BusinessProducts. Null override inherits the base price; missing base and override remain unpriced. UnitSellingPrice computes exact stock quantity and rounds gross once per line, avoiding rounded per-pack multiplication. Exact barcode resolution includes price inputs and exposes QuoteGross. Edits use the staged owner transaction, product revision and audit. No new columns/tables. Last purchase rates must come from posted purchase document lines; purchase posting, UI editing, and operational POS are not implemented by this change.
+
+## Combined WPF catalogue editor — 2026-12-06
+
+Manage units now includes alternate conversion operations, scoped barcode listing/attachment/removal and base or alternate selling-price editing. Removal is permitted only through the existing pre-posting staged transaction; no operational barcode reassignment policy is implied. Each successful operation closes the dialog and refreshes the listing revision. Backend regression tests include removal isolation and retirement after unbinding. Purchase history, WinForms parity, Windows manual UI acceptance and live transaction authorization remain pending. No schema change.
