@@ -322,6 +322,9 @@ internal static class StagedProductTests
             new("owner", PartyTradingRole.Supplier, "5550101")), "Duplicate supplier name denied");
         long customer = session.CreateStagedParty(a, x.LocationId, x.SettingsRevision,
             new("Owner", PartyTradingRole.Customer, "5550100"));
+        Check(session.SearchStagedParties(a, x.LocationId, "5550100", limit: 1, offset: 1).Count == 1 &&
+            session.SearchStagedParties(a, x.LocationId, "5550100", limit: 1, offset: 2).Count == 0,
+            "Party search uses bounded stable pagination");
         Check(customer != owner.Id && session.SearchStagedParties(a, x.LocationId, "5550100").Count == 2,
             "Shared contact details never auto-merge");
         Reject<InvalidOperationException>(() => session.UpdateStagedParty(b, y.LocationId, y.SettingsRevision,

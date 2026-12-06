@@ -5,9 +5,9 @@ namespace BusinessLite.Core.Setup;
 public sealed partial class OwnerPreviewSession
 {
     public IReadOnlyList<PartyContact> SearchStagedParties(long businessId, long locationId,
-        string search = "", bool includeInactive = false, int limit = 100)
+        string search = "", bool includeInactive = false, int limit = 100, int offset = 0)
         => ExecuteCatalogueTransaction(businessId, locationId, null, false,
-            (db, tx, scope) => PartyRepository.Search(db, tx, scope, search, includeInactive, limit));
+            (db, tx, scope) => PartyRepository.Search(db, tx, scope, search, includeInactive, limit, offset));
 
     public long CreateStagedParty(long businessId, long locationId, long expectedSettingsRevision, PartyDraft input)
         => ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, true,

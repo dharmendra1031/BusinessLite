@@ -1,3 +1,4 @@
+using BusinessLite.Core.Parties;
 using System.Diagnostics.CodeAnalysis;
 using BusinessLite.Core.Products;
 
@@ -99,6 +100,54 @@ public sealed class DevelopmentWorkspace : IDisposable
         return Task.Run(() => UnitEditorOperation(() => session.UpdateStagedUnitPrice(
             scope.BusinessId, scope.LocationId, scope.SettingsRevision, product.Id, product.Revision,
             unitId, price), 0L));
+    }
+
+    public Task<ProductOperationResult<IReadOnlyList<PartyContact>>> SearchPartiesAsync(
+        OwnerBusinessPreview expectedScope, string query, bool includeInactive, int offset)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope) || scope != expectedScope)
+            return Task.FromResult(new ProductOperationResult<IReadOnlyList<PartyContact>>(
+                Array.Empty<PartyContact>(), ProductOperationError.AccessDenied, "Business selection changed."));
+        return Task.Run(() => PartyOperation(() => session.SearchStagedParties(scope.BusinessId, scope.LocationId,
+            query, includeInactive, 51, offset), (IReadOnlyList<PartyContact>)Array.Empty<PartyContact>()));
+    }
+
+    public Task<ProductOperationResult<long>> SavePartyAsync(OwnerBusinessPreview expectedScope,
+        PartyContact? existing, PartyDraft draft)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope) || scope != expectedScope)
+            return Task.FromResult(new ProductOperationResult<long>(0, ProductOperationError.AccessDenied,
+                "Business selection changed."));
+        return Task.Run(() => PartyOperation(() => existing is null
+            ? session.CreateStagedParty(scope.BusinessId, scope.LocationId, scope.SettingsRevision, draft)
+            : session.UpdateStagedParty(scope.BusinessId, scope.LocationId, scope.SettingsRevision,
+                existing.Id, existing.Revision, draft), 0L));
+    }
+
+    private static ProductOperationResult<T> PartyOperation<T>(Func<T> operation, T fallback)
+    {
+        try { return new(operation(), ProductOperationError.None, null); }
+        catch (UnauthorizedAccessException)
+        {
+            return new(fallback, ProductOperationError.AccessDenied, "Owner access denied or expired.");
+        }
+        catch (ArgumentException ex)
+        {
+            return new(fallback, ProductOperationError.InvalidInput, ex.Message);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.SqliteErrorCode == 19)
+        {
+            BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(
+                BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave, ex);
+            return new(fallback, ProductOperationError.Constraint, "Contact conflicts with existing data.");
+        }
+        catch (Exception ex)
+        {
+            BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(
+                BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave, ex);
+            return new(fallback, ProductOperationError.Unavailable,
+                "Contact operation could not be confirmed. Refresh the register before retrying.");
+        }
     }
 
     public Task<ProductOperationResult<PosSettlement?>> ValidatePosPreviewCheckoutAsync(
