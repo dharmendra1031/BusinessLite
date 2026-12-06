@@ -8,12 +8,27 @@ namespace BusinessLite.Wpf;
 // Owns Licensing native controls and their presentation state.
 internal sealed class LicenceView
 {
-    internal Button LicencePage { get; } = new() { Content="Software licence" };
-    internal TextBox ComputerId { get; } = new() { IsReadOnly=true };
-    internal TextBox LicenceKey { get; } = new() { AcceptsReturn=true, TextWrapping=TextWrapping.Wrap, VerticalScrollBarVisibility=ScrollBarVisibility.Auto, MaxLength=65536 };
-    internal TextBlock LicenceStatus { get; } = new() { TextWrapping=TextWrapping.Wrap };
-    internal Button ActivateLicence { get; } = new() { Content="Activate licence" };
-    internal Button RefreshLicence { get; } = new() { Content="Refresh status" };
+    internal Button LicencePage { get; }
+    internal TextBox ComputerId { get; }
+    internal TextBox LicenceKey { get; }
+    internal TextBlock LicenceStatus { get; }
+    internal Button ActivateLicence { get; }
+    internal Button RefreshLicence { get; }
+
+    internal LicenceView()
+    {
+        var resources = new ResourceDictionary
+        {
+            Source = new Uri("/BusinessLite.Wpf;component/Features/Licensing/LicenceResources.xaml", UriKind.Relative)
+        };
+        LicencePage = (Button)resources["LicencePage"];
+        ComputerId = (TextBox)resources["ComputerId"];
+        LicenceKey = (TextBox)resources["LicenceKey"];
+        LicenceStatus = (TextBlock)resources["LicenceStatus"];
+        ActivateLicence = (Button)resources["ActivateLicence"];
+        RefreshLicence = (Button)resources["RefreshLicence"];
+
+    }
 
     internal void Show(OfflineLicense licence, BusinessLite.Licensing.LicenceStatus result)
     {

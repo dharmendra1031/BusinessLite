@@ -80,8 +80,6 @@ internal sealed partial class SetupWindow : Window
         Grid.SetColumn(contentHost,1);shell.Children.Add(contentHost);InstallBusyCard();
         body.SizeChanged+=(_,_)=>FitPage();
         ApplyStyle();
-        profile.ItemsSource=Enum.GetValues<ShopProfile>(); profile.SelectedIndex=0;
-        profile.SelectionChanged+=(_,_)=> { if(profile.SelectedItem is ShopProfile selected) modules.Text=DeveloperSetup.ProfileDescription(selected); };
         commission.Click+=(_,_)=>Commission(); login.Click+=(_,_)=>Login();
         save.Click+=(_,_)=>Save(); logout.Click+=(_,_)=>LoginPage();
         listShops.Click+=(_,_)=>ListShops();newShop.Click+=(_,_)=>BusinessPage();
@@ -385,7 +383,7 @@ internal sealed partial class SetupWindow : Window
     {
         if(signedIn || !File.Exists(path)) return;
         ownerMode=true;ownerSession?.Dispose();ownerSession=null;preview=null;ownerBusinesses.ItemsSource=null;
-        username.Clear();password.Clear();ownerPassword.Clear();licenceKey.Clear();
+        loginView.ClearUsername();password.Clear();ownerPassword.Clear();licenceKey.Clear();
         Page(SetupPage.OwnerLogin);
         commission.IsDefault=false;login.IsDefault=false;save.IsDefault=false;saveModules.IsDefault=false;activateLicence.IsDefault=false;
         var card=Card(body,"Welcome to your shop","Sign in with your business owner account.",440);
@@ -398,11 +396,11 @@ internal sealed partial class SetupWindow : Window
     {
         if(!ownerMode || signedIn || ownerSession is not null) return;
         ClearFieldError();
-        if(string.IsNullOrWhiteSpace(username.Text)) { Invalid(username,"Enter the owner username.");return; }
+        if(string.IsNullOrWhiteSpace(loginView.UsernameValue)) { Invalid(username,"Enter the owner username.");return; }
         if(password.Password.Length==0) { Invalid(password,"Enter the owner password.");return; }
         try
         {
-            ownerSession=OwnerAccess.SignIn(path,username.Text,password.Password);
+            ownerSession=OwnerAccess.SignIn(path,loginView.UsernameValue,password.Password);
             ShowOwnerSelection();
         }
         catch { OwnerLoginPage();status.Text="Owner access denied or unavailable."; }
@@ -449,7 +447,7 @@ internal sealed partial class SetupWindow : Window
         if(!ValidateLogin(true)) return;
         try
         {
-            DeveloperSetup.Commission(path,username.Text,developerName.Text,password.Password);
+            DeveloperSetup.Commission(path,loginView.UsernameValue,loginView.DeveloperNameValue,password.Password);
             LoginPage(); status.Text="New test database initialized. Sign in.";
         }
         catch { status.Text="Initialization failed. Existing data was not replaced."; }
@@ -461,9 +459,9 @@ internal sealed partial class SetupWindow : Window
         if(!ValidateLogin(false)) return;
         try
         {
-            if(!DeveloperSetup.VerifyDeveloper(path,username.Text,password.Password))
+            if(!DeveloperSetup.VerifyDeveloper(path,loginView.UsernameValue,password.Password))
             { status.Text="Login denied. Check credentials or temporary lockout."; return; }
-            developer=username.Text; signedIn=true; BusinessPage();
+            developer=loginView.UsernameValue; signedIn=true; BusinessPage();
         }
         catch { status.Text="Login unavailable. Check database and input."; }
         finally { password.Clear(); }
@@ -473,14 +471,13 @@ internal sealed partial class SetupWindow : Window
     {
         Page(SetupPage.BusinessSetup);login.IsDefault=false;commission.IsDefault=false;save.IsDefault=true;
         saveModules.IsDefault=false;activateLicence.IsDefault=false;
-        business.Clear();type.Clear();owner.Clear();ownerName.Clear();ownerPassword.Clear();password.Clear();licenceKey.Clear();
+        businessSetupView.ResetDraft();ownerPassword.Clear();password.Clear();licenceKey.Clear();
         var row=new WrapPanel {Orientation=Orientation.Horizontal};body.Children.Add(row);
         var details=Card(row,"01   Business details","Choose a profile for the shop.");
         Field(details,"Business name",business);Field(details,"Business type",type);Field(details,"Business profile",profile);
-        modules.Text=DeveloperSetup.ProfileDescription((ShopProfile)profile.SelectedItem);
         details.Children.Add(Copy("Enabled by this profile",13,Ink,true));details.Children.Add(modules);
         var account=Card(row,"02   Owner account","Create an account or authorize an existing owner.");
-        existingOwner.IsChecked=false;account.Children.Add(existingOwner);
+        account.Children.Add(existingOwner);
         Field(account,"Owner username",owner);Field(account,"Owner display name",ownerName);
         Field(account,"Owner password (12+ characters)",ownerPassword);
         var confirmation=Card(body,"03   Confirm and save","Enter the developer password to save or open another protected page.",672);
@@ -492,8 +489,8 @@ internal sealed partial class SetupWindow : Window
         if(!signedIn || !ValidateBusiness()) return;
         try
         {
-            long id=DeveloperSetup.StageBusiness(path,developer,password.Password,business.Text,type.Text,
-                (ShopProfile)profile.SelectedItem,owner.Text,ownerName.Text,ownerPassword.Password,existingOwner.IsChecked==true);
+            long id=DeveloperSetup.StageBusiness(path,developer,password.Password,businessSetupView.BusinessNameValue,businessSetupView.BusinessTypeValue,
+                businessSetupView.SelectedProfile,businessSetupView.OwnerUsernameValue,businessSetupView.OwnerNameValue,ownerPassword.Password,businessSetupView.UseExistingOwner);
             status.Text=$"Business {id} saved — setup incomplete; billing disabled.";
         }
         catch(UnauthorizedAccessException) { LoginPage();status.Text="Developer authentication failed."; }
@@ -536,14 +533,14 @@ internal sealed partial class SetupWindow : Window
         if(!signedIn) return;
         ClearFieldError();
         if(shops.SelectedItem is not StagedShop shop) { Invalid(shops,"Select a staged business.");return; }
-        if(string.IsNullOrWhiteSpace(owner.Text)) { Invalid(owner,"Enter the owner username.");return; }
+        if(string.IsNullOrWhiteSpace(businessSetupView.OwnerUsernameValue)) { Invalid(owner,"Enter the owner username.");return; }
         if(ownerPassword.Password.Length==0) { Invalid(ownerPassword,"Enter the owner password.");return; }
         if(password.Password.Length==0) { Invalid(password,"Enter the developer password.");return; }
         try
         {
             ShopModules flags=ShopModules.None;
             foreach(CheckBox box in switches.Children) if(box.IsChecked==true) flags|=(ShopModules)box.Tag;
-            DeveloperSetup.SaveStagedModules(path,developer,password.Password,shop.Id,shop.Revision,flags,owner.Text,ownerPassword.Password);
+            DeveloperSetup.SaveStagedModules(path,developer,password.Password,shop.Id,shop.Revision,flags,businessSetupView.OwnerUsernameValue,ownerPassword.Password);
             var rows=DeveloperSetup.ListStagedBusinesses(path,developer,password.Password);
             shops.ItemsSource=rows;shops.SelectedItem=rows.First(x=>x.Id==shop.Id);
             LoadModules();status.Text="Modules saved.";

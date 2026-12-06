@@ -62,14 +62,23 @@ internal sealed partial class SetupWindow
         try
         {
             string secret="Test-"+Guid.NewGuid().ToString("N");
-            username.Text="developer";developerName.Text="Test Developer";password.Password=secret;
+            if (!System.Windows.Data.BindingOperations.IsDataBound(username, TextBox.TextProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(developerName, TextBox.TextProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(business, TextBox.TextProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(owner, TextBox.TextProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(profile, System.Windows.Controls.Primitives.Selector.SelectedItemProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(existingOwner, System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty))
+                throw new Exception("Setup XAML bindings missing");
+            if (password.DataContext is LoginViewModel || ownerPassword.DataContext is BusinessSetupViewModel)
+                throw new Exception("Password field attached to non-secret draft state");
+            username.SetCurrentValue(TextBox.TextProperty, "developer");developerName.SetCurrentValue(TextBox.TextProperty, "Test Developer");password.Password=secret;
             password.Clear();Capture("01-initial-setup");password.Password=secret;
             Click(commission);Capture("02-login");
             AssertTab(username,password,true);AssertTab(password,username,false);
             if(!login.IsDefault || commission.IsDefault) throw new Exception("Login default action missing");
-            username.Clear();password.Password="wrong";Click(login);
+            username.SetCurrentValue(TextBox.TextProperty, "");password.Password="wrong";Click(login);
             if(signedIn || invalidField!=username || !status.Text.Contains("username")) throw new Exception("Required login field not highlighted");
-            username.Text="developer";password.Password="wrong";Click(login);
+            username.SetCurrentValue(TextBox.TextProperty, "developer");password.Password="wrong";Click(login);
             if(signedIn) throw new Exception("Wrong login accepted");
             password.Password=secret;Click(login);
             if(!signedIn) throw new Exception("Correct login denied");
@@ -77,13 +86,13 @@ internal sealed partial class SetupWindow
             if(!save.IsDefault || login.IsDefault) throw new Exception("Business default action missing");
             Click(save);
             if(invalidField!=business || !status.Text.Contains("business name")) throw new Exception("Required business field not highlighted");
-            business.Text="Snack Shop";Click(save);
+            business.SetCurrentValue(TextBox.TextProperty, "Snack Shop");Click(save);
             if(invalidField!=type || business.Text!="Snack Shop") throw new Exception("Validation lost input");
             ClearFieldError();status.Text="";
-            business.Text="Snack Shop";Capture("03-business-setup");
+            business.SetCurrentValue(TextBox.TextProperty, "Snack Shop");Capture("03-business-setup");
             if(business.Text!="Snack Shop") throw new Exception("Resize lost business input");
-            business.Text="Snack Shop";type.Text="Counter";owner.Text="owner";ownerName.Text="Owner";
-            ownerPassword.Password=secret;profile.SelectedItem=ShopProfile.BillingOnly;password.Password=secret;
+            business.SetCurrentValue(TextBox.TextProperty, "Snack Shop");type.SetCurrentValue(TextBox.TextProperty, "Counter");owner.SetCurrentValue(TextBox.TextProperty, "owner");ownerName.SetCurrentValue(TextBox.TextProperty, "Owner");
+            ownerPassword.Password=secret;profile.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, ShopProfile.BillingOnly);password.Password=secret;
             double normalWidth=Width,normalHeight=Height;
             Width=800;Height=600;UpdateLayout();FitPage();
             Click(save);
@@ -99,7 +108,7 @@ internal sealed partial class SetupWindow
             if(shops.SelectedItem is not StagedShop) throw new Exception("Business navigation failed");
             if(!saveModules.IsDefault || save.IsDefault) throw new Exception("Module default action missing");
             var discount=switches.Children.OfType<CheckBox>().Single(box=>box.Tag is ShopModules flag && flag==ShopModules.Discount);
-            discount.IsChecked=true;owner.Text="owner";ownerPassword.Password=secret;password.Password=secret;Click(saveModules);
+            discount.IsChecked=true;owner.SetCurrentValue(TextBox.TextProperty, "owner");ownerPassword.Password=secret;password.Password=secret;Click(saveModules);
             if(!status.Text.Contains("Modules saved") || shops.SelectedItem is not StagedShop changed || !changed.Modules.HasFlag(ShopModules.Discount))
                 throw new Exception("Module UI persistence failed");
             Capture("04-modules");
@@ -120,9 +129,9 @@ internal sealed partial class SetupWindow
             DeveloperSetup.StageBusiness(path,"developer",secret,"Other shop","Retail",ShopProfile.FullRetail,"other","Other",secret);
             DeveloperSetup.StageBusiness(path,"developer",secret,"Tea Shop","Counter",ShopProfile.BillingOnly,"owner","",secret,true);
             Click(ownerEntry);Capture("06-owner-login");
-            username.Text="developer";password.Password=secret;Click(ownerLogin);
+            username.SetCurrentValue(TextBox.TextProperty, "developer");password.Password=secret;Click(ownerLogin);
             if(!ownerMode || ownerSession is not null || !status.Text.Contains("denied")) throw new Exception("Developer entered owner mode");
-            username.Text="owner";password.Password=secret;Click(ownerLogin);
+            username.SetCurrentValue(TextBox.TextProperty, "owner");password.Password=secret;Click(ownerLogin);
             if(!ownerMode || signedIn || ownerBusinesses.Items.Count!=2 || password.Password.Length!=0) throw new Exception("Owner selection isolation failed");
             Capture("07-owner-selection");
             Click(ownerSelect);
