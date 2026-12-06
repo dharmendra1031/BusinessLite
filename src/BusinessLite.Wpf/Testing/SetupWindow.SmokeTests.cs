@@ -96,9 +96,21 @@ internal sealed partial class SetupWindow
                 throw new Exception("Setup XAML bindings missing");
             if (password.DataContext is LoginViewModel || ownerPassword.DataContext is BusinessSetupViewModel)
                 throw new Exception("Password field attached to non-secret draft state");
+            if (authentication.View.Parent != body ||
+                !ReferenceEquals(authentication.View.FindName("Username"), username) ||
+                !ReferenceEquals(authentication.View.FindName("Password"), password) ||
+                !ReferenceEquals(authentication.View.FindName("DeveloperName"), developerName) ||
+                commission.Visibility != Visibility.Visible || login.Visibility != Visibility.Collapsed)
+                throw new InvalidOperationException("Commissioning is not hosted as an intact XAML login view.");
+
             username.SetCurrentValue(TextBox.TextProperty, "developer"); developerName.SetCurrentValue(TextBox.TextProperty, "Test Developer"); password.Password = secret;
             password.Clear(); Capture("01-initial-setup"); password.Password = secret;
-            Click(commission); Capture("02-login");
+            Click(commission);
+            if (authentication.View.Parent != body || password.Parent is null ||
+                commission.Visibility != Visibility.Collapsed || developerName.IsVisible ||
+                login.Visibility != Visibility.Visible || password.DataContext is not null)
+                throw new InvalidOperationException("Developer login did not restore its native password field.");
+            Capture("02-login");
             AssertTab(username, password, true); AssertTab(password, username, false);
             if (!login.IsDefault || commission.IsDefault) throw new Exception("Login default action missing");
             username.SetCurrentValue(TextBox.TextProperty, ""); password.Password = "wrong"; Click(login);
@@ -153,11 +165,20 @@ internal sealed partial class SetupWindow
             if (signedIn || password.Password.Length != 0) throw new Exception("Logout failed");
             DeveloperSetup.StageBusiness(path, "developer", secret, "Other shop", "Retail", ShopProfile.FullRetail, "other", "Other", secret);
             DeveloperSetup.StageBusiness(path, "developer", secret, "Tea Shop", "Counter", ShopProfile.BillingOnly, "owner", "", secret, true);
-            Click(ownerEntry); Capture("06-owner-login");
+            Click(ownerEntry);
+            if (authentication.View.Parent != body ||
+                ownerLogin.Visibility != Visibility.Visible ||
+                login.Visibility != Visibility.Collapsed || developerName.IsVisible ||
+                password.DataContext is not null)
+                throw new InvalidOperationException("Owner login exposed developer fields or secret draft state.");
+            Capture("06-owner-login");
             username.SetCurrentValue(TextBox.TextProperty, "developer"); password.Password = secret; Click(ownerLogin);
             if (!ownerMode || ownerSession is not null || !status.Text.Contains("denied")) throw new Exception("Developer entered owner mode");
             username.SetCurrentValue(TextBox.TextProperty, "owner"); password.Password = secret; Click(ownerLogin);
             if (!ownerMode || signedIn || ownerBusinesses.Items.Count != 2 || password.Password.Length != 0) throw new Exception("Owner selection isolation failed");
+            if (authentication.SelectionView.Parent != body ||
+                !ReferenceEquals(authentication.SelectionView.FindName("BusinessSelector"), ownerBusinesses))
+                throw new InvalidOperationException("Business selection is not hosted as an intact XAML view.");
             Capture("07-owner-selection");
             Click(ownerSelect);
             if (preview is null || preview.BusinessName != "Snack Shop" || signedIn || password.Password.Length != 0 ||

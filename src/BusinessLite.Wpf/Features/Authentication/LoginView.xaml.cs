@@ -1,0 +1,74 @@
+using System.Windows;
+using System.Windows.Controls;
+using BusinessLite.Core.Setup;
+
+namespace BusinessLite.Wpf;
+
+// The login UserControl owns non-secret fields and the native password input.
+internal sealed partial class LoginView : UserControl
+{
+    private readonly LoginViewModel viewModel = new();
+
+    public LoginView()
+    {
+        InitializeComponent();
+        DataContext = viewModel;
+    }
+
+    internal void Render(StackPanel body, TextBlock status, bool fresh, bool ownerMode)
+    {
+        heading.Text = ownerMode ? "Welcome to your shop" : fresh ? "First-time setup" : "Developer sign in";
+        description.Text = ownerMode
+            ? "Sign in with your business owner account."
+            : fresh
+                ? "Create a new local test database. Existing databases are never replaced."
+                : "Enter your developer credentials to manage this installation.";
+
+        usernameLabel.Text = ownerMode ? "Owner username" : "Username";
+        System.Windows.Automation.AutomationProperties.SetName(Username, usernameLabel.Text);
+        commissionFields.Visibility = fresh && !ownerMode ? Visibility.Visible : Visibility.Collapsed;
+        Commission.Visibility = fresh && !ownerMode ? Visibility.Visible : Visibility.Collapsed;
+        Login.Visibility = !fresh && !ownerMode ? Visibility.Visible : Visibility.Collapsed;
+        OwnerEntry.Visibility = Login.Visibility;
+        OwnerLogin.Visibility = ownerMode ? Visibility.Visible : Visibility.Collapsed;
+        environmentNote.Visibility = ownerMode ? Visibility.Collapsed : Visibility.Visible;
+
+        Commission.IsDefault = fresh && !ownerMode;
+        Login.IsDefault = !fresh && !ownerMode;
+        OwnerLogin.IsDefault = ownerMode;
+
+        // These two controls are intentionally shared with existing setup pages.
+        // The host detaches them before opening a different page.
+        if (Password.Parent is null)
+            passwordHost.Children.Add(Password);
+        Password.DataContext = null;
+        Password.MaxWidth = 400;
+        statusHost.Children.Add(status);
+
+        Width = NativeLayout.FitWidth(body, 440);
+        body.Children.Add(this);
+    }
+
+    internal string UsernameValue => viewModel.Username;
+    internal string DeveloperNameValue => viewModel.DeveloperName;
+    internal void ClearUsername() => viewModel.Username = "";
+
+    internal bool Validate(bool fresh, Func<Control, string, bool> invalid)
+    {
+        var result = SetupValidation.ValidateDeveloper(
+            fresh, viewModel.Username, Password.Password.Length, viewModel.DeveloperName);
+
+        if (result.IsValid)
+            return true;
+
+        Control field = result.Field switch
+        {
+            SetupField.DeveloperUsername => Username,
+            SetupField.DeveloperPassword => Password,
+            SetupField.DeveloperName => DeveloperName,
+            _ => throw new InvalidOperationException("Unexpected developer validation field.")
+        };
+
+        return invalid(field, result.Message);
+    }
+}

@@ -1,0 +1,33 @@
+<UserControl x:Class="BusinessLite.Wpf.OwnerSelectionView"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             HorizontalAlignment="Left"
+             HorizontalContentAlignment="Stretch"
+             VerticalContentAlignment="Stretch"
+             Focusable="False"
+             IsTabStop="False"
+             Margin="0,0,12,12">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/BusinessLite.Wpf;component/Themes/ThemeResources.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Border Background="White" BorderBrush="{StaticResource LineBrush}"
+            BorderThickness="1" CornerRadius="8">
+        <StackPanel Margin="14">
+            <TextBlock Text="Your businesses" FontSize="18" FontWeight="SemiBold"
+                       Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" />
+            <TextBlock Text="Select an authorized shop and location. No password re-entry required."
+                       FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                       Margin="0,4,0,7" />
+            <TextBlock Text="Business and location" FontSize="13" FontWeight="SemiBold"
+                       Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" Margin="0,5,0,4" />
+            <ComboBox x:Name="BusinessSelector"
+                      AutomationProperties.Name="Business and location"
+                      Height="36" MaxWidth="400" HorizontalAlignment="Stretch" Margin="0,0,0,4" />
+        </StackPanel>
+    </Border>
+</UserControl>

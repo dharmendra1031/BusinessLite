@@ -1,10 +1,8 @@
 using System.IO;
 using System.Windows.Controls;
-using System.Windows.Media;
 using BusinessLite.Core.Diagnostics;
 using BusinessLite.Core.Presentation;
 using BusinessLite.Core.Setup;
-using static BusinessLite.Wpf.PageElements;
 
 namespace BusinessLite.Wpf;
 
@@ -23,7 +21,8 @@ internal sealed class AuthenticationFeature
     internal Button OwnerSelect { get; } = new() { Content = "Open business preview" };
     internal Button OwnerBack { get; } = new() { Content = "Back to sign in" };
     internal Button OwnerSwitch { get; } = new() { Content = "Switch business" };
-    internal ComboBox OwnerBusinesses { get; } = new();
+    internal OwnerSelectionView SelectionView { get; } = new();
+    internal ComboBox OwnerBusinesses => SelectionView.BusinessSelector;
 
     private LoginView loginView => View;
     private TextBox username => View.Username;
@@ -35,7 +34,6 @@ internal sealed class AuthenticationFeature
     private Button ownerLogin => View.OwnerLogin;
     private Button ownerSelect => OwnerSelect;
     private ComboBox ownerBusinesses => OwnerBusinesses;
-    private static Brush Muted => ThemePalette.Get("Muted");
 
     internal AuthenticationFeature(ISetupPageHost host, DevelopmentWorkspace workspace,
         TextBlock status, Action clearOtherSecrets, Action showBusinessPage,
@@ -70,29 +68,29 @@ internal sealed class AuthenticationFeature
 
     internal void LoginPage()
     {
-        workspace.Reset(); ownerBusinesses.ItemsSource = null; password.Clear(); clearOtherSecrets();
+        workspace.Reset();
+        ownerBusinesses.ItemsSource = null;
+        password.Clear();
+        clearOtherSecrets();
+
         bool fresh = !File.Exists(workspace.DatabasePath);
         var body = host.OpenPage(fresh ? SetupPage.Commission : SetupPage.DeveloperLogin);
-        var card = Card(body, body, fresh ? "First-time setup" : "Developer sign in",
-            fresh ? "Create a new local test database. Existing databases are never replaced." : "Enter your developer credentials to manage this installation.", 440);
-        Field(card, "Username", username, 400); Field(card, "Password", password, 400);
-        if (fresh) { Field(card, "Developer display name", developerName, 400); Primary(card, commission); }
-        else { Primary(card, login); Primary(card, ownerEntry); }
-        commission.IsDefault = fresh; login.IsDefault = !fresh;
-        card.Children.Add(status); body.Children.Add(Copy("Development environment  •  No live billing", 13, Muted));
+        View.Render(body, status, fresh, ownerMode: false);
         host.CompleteInlinePage(fresh ? commission : login, username);
     }
 
     internal void OwnerLoginPage()
     {
-        if (!workspace.BeginOwnerLogin()) return;
+        if (!workspace.BeginOwnerLogin())
+            return;
+
         ownerBusinesses.ItemsSource = null;
-        loginView.ClearUsername(); password.Clear(); clearOtherSecrets();
+        loginView.ClearUsername();
+        password.Clear();
+        clearOtherSecrets();
+
         var body = host.OpenPage(SetupPage.OwnerLogin);
-        commission.IsDefault = false; login.IsDefault = false;
-        var card = Card(body, body, "Welcome to your shop", "Sign in with your business owner account.", 440);
-        Field(card, "Owner username", username, 400); Field(card, "Password", password, 400);
-        Primary(card, ownerLogin); card.Children.Add(status);
+        View.Render(body, status, fresh: false, ownerMode: true);
         host.CompleteInlinePage(ownerLogin, username);
     }
 
@@ -100,15 +98,31 @@ internal sealed class AuthenticationFeature
     {
         if (!workspace.OwnerMode || workspace.DeveloperSignedIn || workspace.OwnerSession is not null) return;
         host.ClearValidation();
-        if (string.IsNullOrWhiteSpace(loginView.UsernameValue)) { host.ShowValidation(username, "Enter the owner username."); return; }
-        if (password.Password.Length == 0) { host.ShowValidation(password, "Enter the owner password."); return; }
+        if (string.IsNullOrWhiteSpace(loginView.UsernameValue))
+        {
+            host.ShowValidation(username, "Enter the owner username.");
+            return;
+        }
+        if (password.Password.Length == 0)
+        {
+            host.ShowValidation(password, "Enter the owner password.");
+            return;
+        }
         try
         {
             workspace.SignInOwner(loginView.UsernameValue, password.Password);
             ShowOwnerSelection();
         }
-        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerLogin, ex); OwnerLoginPage(); status.Text = "Owner access denied or unavailable."; }
-        finally { password.Clear(); }
+        catch (Exception ex)
+        {
+            LocalDiagnostics.Record(DiagnosticOperation.OwnerLogin, ex);
+            OwnerLoginPage();
+            status.Text = "Owner access denied or unavailable.";
+        }
+        finally
+        {
+            password.Clear();
+        }
     }
 
     private void ShowOwnerSelection()
@@ -118,28 +132,46 @@ internal sealed class AuthenticationFeature
         {
             var rows = workspace.ListOwnerBusinesses();
             var body = host.OpenPage(SetupPage.OwnerSelection);
-            var card = Card(body, body, "Your businesses", "Select an authorized shop and location. No password re-entry required.", 440);
-            ownerBusinesses.ItemsSource = rows; ownerBusinesses.SelectedIndex = 0;
-            Field(card, "Business and location", ownerBusinesses, 400);
+            SelectionView.Render(body, rows);
             host.ShowSingleAction(ownerSelect, ownerBusinesses);
         }
-        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerSelection, ex); OwnerLoginPage(); status.Text = "Owner access denied or unavailable."; }
-        finally { password.Clear(); }
+        catch (Exception ex)
+        {
+            LocalDiagnostics.Record(DiagnosticOperation.OwnerSelection, ex);
+            OwnerLoginPage();
+            status.Text = "Owner access denied or unavailable.";
+        }
+        finally
+        {
+            password.Clear();
+        }
     }
 
     private void OpenOwnerBusiness()
     {
         if (!workspace.OwnerMode || workspace.DeveloperSignedIn || workspace.OwnerSession is null) return;
         host.ClearValidation();
-        if (ownerBusinesses.SelectedItem is not OwnerBusinessPreview shop) { host.ShowValidation(ownerBusinesses, "Select a business."); return; }
+        if (ownerBusinesses.SelectedItem is not OwnerBusinessPreview shop)
+        {
+            host.ShowValidation(ownerBusinesses, "Select a business.");
+            return;
+        }
         try
         {
             var selected = workspace.SelectOwnerBusiness(shop.BusinessId, shop.LocationId);
             ownerBusinesses.ItemsSource = null;
             showDashboard(selected);
         }
-        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.OwnerSelection, ex); OwnerLoginPage(); status.Text = "Owner access denied or unavailable."; }
-        finally { password.Clear(); }
+        catch (Exception ex)
+        {
+            LocalDiagnostics.Record(DiagnosticOperation.OwnerSelection, ex);
+            OwnerLoginPage();
+            status.Text = "Owner access denied or unavailable.";
+        }
+        finally
+        {
+            password.Clear();
+        }
     }
 
     private void CommissionInstallation()
@@ -148,10 +180,18 @@ internal sealed class AuthenticationFeature
         try
         {
             workspace.Commission(loginView.UsernameValue, loginView.DeveloperNameValue, password.Password);
-            LoginPage(); status.Text = "New test database initialized. Sign in.";
+            LoginPage();
+            status.Text = "New test database initialized. Sign in.";
         }
-        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.InstallationSetup, ex); status.Text = "Initialization failed. Existing data was not replaced."; }
-        finally { password.Clear(); }
+        catch (Exception ex)
+        {
+            LocalDiagnostics.Record(DiagnosticOperation.InstallationSetup, ex);
+            status.Text = "Initialization failed. Existing data was not replaced.";
+        }
+        finally
+        {
+            password.Clear();
+        }
     }
 
     private void SignInDeveloper()
@@ -160,10 +200,20 @@ internal sealed class AuthenticationFeature
         try
         {
             if (!workspace.SignInDeveloper(loginView.UsernameValue, password.Password))
-            { status.Text = "Login denied. Check credentials or temporary lockout."; return; }
+            {
+                status.Text = "Login denied. Check credentials or temporary lockout.";
+                return;
+            }
             showBusinessPage();
         }
-        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.DeveloperLogin, ex); status.Text = "Login unavailable. Check database and input."; }
-        finally { password.Clear(); }
+        catch (Exception ex)
+        {
+            LocalDiagnostics.Record(DiagnosticOperation.DeveloperLogin, ex);
+            status.Text = "Login unavailable. Check database and input.";
+        }
+        finally
+        {
+            password.Clear();
+        }
     }
 }

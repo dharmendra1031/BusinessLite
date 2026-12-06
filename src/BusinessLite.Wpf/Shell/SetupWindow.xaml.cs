@@ -119,13 +119,18 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
 
     private FrameworkElement[] SharedPageControls() =>
     [
-        username, password, developerName, business, type, owner, ownerName, ownerPassword,
-        profile, modules, commission, login, save, logout, existingOwner, listShops, shops, switches,
+        password, business, type, owner, ownerName, ownerPassword,
+        profile, modules, save, logout, existingOwner, listShops, shops, switches,
         saveModules, newShop, licencePage, computerId, licenceKey, licenceStatus, activateLicence,
-        refreshLicence, status, ownerEntry, ownerLogin, ownerSelect, ownerBack, ownerBusinesses, ownerSwitch
+        refreshLicence, status, ownerSelect, ownerBack, ownerSwitch
     ];
 
-    private FrameworkElement[] Reusable() => [.. SharedPageControls(), .. productFeature.ReusableControls];
+    private FrameworkElement[] Reusable() =>
+    [
+        .. SharedPageControls(),
+        username, developerName, commission, login, ownerEntry, ownerLogin, ownerBusinesses,
+        .. productFeature.ReusableControls
+    ];
 
     private sealed class ProfileTextConverter : System.Windows.Data.IValueConverter
     {
