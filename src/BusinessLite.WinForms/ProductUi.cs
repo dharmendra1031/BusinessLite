@@ -66,7 +66,7 @@ internal sealed partial class SetupForm
         productEditor.Reset();
     }
 
-    private bool HasProductScope()=>ownerMode && !signedIn && ownerSession is not null && preview is not null;
+    private bool HasProductScope() => workspaceState.HasProductScope;
     private void ProductsPage(bool afterSave = false)
     {
         if(!HasProductScope()) return;
@@ -87,7 +87,7 @@ internal sealed partial class SetupForm
     {
         if (!HasProductScope() || productGrid.Parent is null) return;
 
-        var result = ProductApplicationService.Search(ownerSession!, preview!, productSearch.Text);
+        var result = workspaceState.SearchProducts(productSearch.Text);
         if (result.Error == ProductOperationError.AccessDenied)
         {
             OwnerLoginPage();
@@ -157,8 +157,6 @@ internal sealed partial class SetupForm
         }
 
         // Capture all control values before dispatching the operation.
-        var scope = preview!;
-        var session = ownerSession!;
         var existing = editingProduct;
         var price = validation.PricePaise;
         NewStagedProduct? input = productEditor.CreateInput(price);
@@ -167,7 +165,7 @@ internal sealed partial class SetupForm
         BeginAction(productSave, "Saving…", true);
         try
         {
-            result = await Task.Run(() => ProductApplicationService.Save(session, scope, input, existing, price));
+            result = await workspaceState.SaveProductAsync(input, existing, price);
         }
         finally { EndAction(productSave); }
 
@@ -198,15 +196,13 @@ internal sealed partial class SetupForm
     private async Task SearchProductsAsync()
     {
         if (actionBusy || !HasProductScope() || productGrid.Parent is null) return;
-        var scope = preview!;
-        var session = ownerSession!;
         string query = productSearch.Text;
 
         ProductOperationResult<IReadOnlyList<StagedProduct>> result;
         BeginAction(productFind, "Loading…", false);
         try
         {
-            result = await Task.Run(() => ProductApplicationService.Search(session, scope, query));
+            result = await workspaceState.SearchProductsAsync(query);
         }
         finally { EndAction(productFind); }
 

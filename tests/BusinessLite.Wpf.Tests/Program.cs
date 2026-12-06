@@ -3,6 +3,7 @@ using BusinessLite.Wpf;
 
 await VerifyAsyncCommand();
 await VerifyProductViewModels();
+VerifyPropertyNotifications();
 Console.WriteLine("PASS independent WPF command and view-model tests");
 
 static async Task VerifyAsyncCommand()
@@ -69,6 +70,25 @@ static async Task VerifyProductViewModels()
     Check(saves == 1 && cancels == 1, "Editor commands routed once");
     editor.Reset();
     Check(editor.Name == "" && editor.Unit is null && editor.EditingProduct is null, "Editor reset");
+}
+
+static void VerifyPropertyNotifications()
+{
+    var login = new LoginViewModel();
+    var changes = new List<string?>();
+    login.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+    login.Username = "owner";
+    login.Username = "owner";
+    Check(changes.SequenceEqual(new[] { nameof(LoginViewModel.Username) }),
+        "Unchanged properties do not raise duplicate notifications");
+
+    var business = new BusinessSetupViewModel();
+    changes.Clear();
+    business.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+    business.SelectedProfile = ShopProfile.FullRetail;
+    Check(changes.SequenceEqual(new[]
+        { nameof(BusinessSetupViewModel.SelectedProfile), nameof(BusinessSetupViewModel.ModuleDescription) }),
+        "Dependent property notifications are preserved");
 }
 
 static void Rethrow(Exception exception) =>

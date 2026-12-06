@@ -1,5 +1,3 @@
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using BusinessLite.Core.Products;
 using BusinessLite.Core.Setup;
@@ -7,7 +5,7 @@ using BusinessLite.Core.Setup;
 namespace BusinessLite.Wpf;
 
 // Product draft state only. Authorization and transaction safety stay in Core.
-internal sealed class ProductEditorViewModel : INotifyPropertyChanged
+internal sealed class ProductEditorViewModel : ObservableViewModel
 {
     private string name = "";
     private string price = "";
@@ -35,14 +33,6 @@ internal sealed class ProductEditorViewModel : INotifyPropertyChanged
     public bool TrackStock { get => trackStock; set => SetField(ref trackStock, value); }
 
     internal StagedProduct? EditingProduct { get; private set; }
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    private void SetField<T>(ref T field, T value, [CallerMemberName] string? property = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value)) return;
-        field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
-    }
 
     internal void Begin(StagedProduct? product, bool allowInventory)
     {

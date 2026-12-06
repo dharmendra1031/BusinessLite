@@ -1,11 +1,9 @@
 using BusinessLite.Core.Setup;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
 
 namespace BusinessLite.Wpf;
 
 // Non-secret setup draft; credentials are supplied only to the protected operation.
-internal sealed class BusinessSetupViewModel : INotifyPropertyChanged
+internal sealed class BusinessSetupViewModel : ObservableViewModel
 {
     private string businessName = "";
     private string businessType = "";
@@ -25,9 +23,8 @@ internal sealed class BusinessSetupViewModel : INotifyPropertyChanged
         get => selectedProfile;
         set
         {
-            if (selectedProfile == value) return;
-            SetField(ref selectedProfile, value);
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ModuleDescription)));
+            if (SetField(ref selectedProfile, value))
+                OnPropertyChanged(nameof(ModuleDescription));
         }
     }
     public string ModuleDescription => SelectedProfile is ShopProfile profile
@@ -42,12 +39,4 @@ internal sealed class BusinessSetupViewModel : INotifyPropertyChanged
         ExistingOwner = false;
     }
 
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    private void SetField<T>(ref T field, T value, [CallerMemberName] string? property = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value)) return;
-        field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
-    }
 }

@@ -1,3 +1,4 @@
+using BusinessLite.Core.Products;
 using BusinessLite.Core.Database;
 using BusinessLite.Core.Setup;
 
@@ -32,6 +33,10 @@ internal static class OwnerAccessTests
                 "Workspace starts signed out");
             Check(workspace.SignInDeveloper("developer", dev) && workspace.DeveloperSignedIn,
                 "Workspace verifies developer credentials");
+            Check(!workspace.HasProductScope &&
+                workspace.SearchProducts("").Error == ProductOperationError.AccessDenied &&
+                workspace.SaveProductAsync(null, null, null).GetAwaiter().GetResult().Error == ProductOperationError.AccessDenied,
+                "Developer cannot execute product operations");
             Check(!workspace.BeginOwnerLogin(), "Developer cannot silently enter owner mode");
             Check(workspace.ConfirmDeveloper(dev), "Protected operation rechecks developer credentials");
             Check(workspace.ListStagedBusinesses(dev).Count == 3, "Workspace lists staged businesses");
@@ -49,6 +54,9 @@ internal static class OwnerAccessTests
             Check(workspace.ListOwnerBusinesses().Count == 2, "Workspace lists authorized shops");
             Check(workspace.SelectOwnerBusiness(a, first.LocationId).BusinessId == a,
                 "Workspace selects authorized shop");
+            Check(workspace.HasProductScope && workspace.SearchProducts("").Succeeded &&
+                workspace.SearchProductsAsync("").GetAwaiter().GetResult().Succeeded,
+                "Selected owner workspace can search synchronously and asynchronously");
             Check(workspace.ListOwnerBusinesses().Count == 2 && workspace.SelectedBusiness is null,
                 "Workspace switch clears old selected scope");
             Check(workspace.SelectOwnerBusiness(b, second.LocationId).BusinessId == b,
@@ -58,6 +66,9 @@ internal static class OwnerAccessTests
             Check(previousSession.IsExpired && workspace.OwnerSession is null &&
                 workspace.SelectedBusiness is null && !workspace.OwnerMode && !workspace.DeveloperSignedIn,
                 "Workspace logout invalidates session and scope");
+            Check(!workspace.HasProductScope &&
+                workspace.SearchProductsAsync("").GetAwaiter().GetResult().Error == ProductOperationError.AccessDenied,
+                "Logout blocks workspace catalogue operations");
             workspace.BeginOwnerLogin();
             workspace.SignInOwner("owner1", pw);
             Denied(() => workspace.SelectOwnerBusiness(c, third.LocationId), "Workspace denies foreign business");

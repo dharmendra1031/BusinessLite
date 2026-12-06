@@ -1,3 +1,5 @@
+using BusinessLite.Core.Products;
+
 namespace BusinessLite.Core.Setup;
 
 // In-process development workspace only. Not an operational authorization token.
@@ -17,6 +19,48 @@ public sealed class DevelopmentWorkspace : IDisposable
     public bool OwnerMode { get; private set; }
     public OwnerPreviewSession? OwnerSession { get; private set; }
     public OwnerBusinessPreview? SelectedBusiness { get; private set; }
+
+    // This is a UI availability check, not authorization. Each catalogue operation
+    // still revalidates the captured session and scope inside its database transaction.
+    public bool HasProductScope =>
+        !disposed && OwnerMode && !DeveloperSignedIn &&
+        OwnerSession is not null && SelectedBusiness is not null;
+
+    public ProductOperationResult<IReadOnlyList<StagedProduct>> SearchProducts(string query)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope))
+            return new(Array.Empty<StagedProduct>(), ProductOperationError.AccessDenied,
+                "Owner access denied or expired.");
+
+        return ProductApplicationService.Search(session!, scope!, query);
+    }
+
+    public Task<ProductOperationResult<IReadOnlyList<StagedProduct>>> SearchProductsAsync(string query)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope))
+            return Task.FromResult(new ProductOperationResult<IReadOnlyList<StagedProduct>>(
+                Array.Empty<StagedProduct>(), ProductOperationError.AccessDenied,
+                "Owner access denied or expired."));
+
+        return Task.Run(() => ProductApplicationService.Search(session!, scope!, query));
+    }
+
+    public Task<ProductOperationResult<long>> SaveProductAsync(
+        NewStagedProduct? input, StagedProduct? existing, long? pricePaise)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope))
+            return Task.FromResult(new ProductOperationResult<long>(
+                0, ProductOperationError.AccessDenied, "Owner access denied or expired. Sign in again."));
+
+        return Task.Run(() => ProductApplicationService.Save(session!, scope!, input, existing, pricePaise));
+    }
+
+    private bool TryCaptureProductScope(out OwnerPreviewSession? session, out OwnerBusinessPreview? scope)
+    {
+        session = OwnerSession;
+        scope = SelectedBusiness;
+        return !disposed && OwnerMode && !DeveloperSignedIn && session is not null && scope is not null;
+    }
 
     public void Reset()
     {

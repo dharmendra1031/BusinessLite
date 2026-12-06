@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Windows.Input;
 using BusinessLite.Core.Products;
 using BusinessLite.Core.Setup;
@@ -15,7 +14,7 @@ internal sealed record ProductDisplay(StagedProduct Source)
 }
 
 // Presentation state only. The authorized application service still owns all I/O.
-internal sealed class ProductListViewModel : INotifyPropertyChanged
+internal sealed class ProductListViewModel : ObservableViewModel
 {
     private IReadOnlyList<ProductDisplay> rows = Array.Empty<ProductDisplay>();
     private string searchQuery = "";
@@ -36,26 +35,19 @@ internal sealed class ProductListViewModel : INotifyPropertyChanged
     public string SearchQuery
     {
         get => searchQuery;
-        set
-        {
-            if (searchQuery == value) return;
-            searchQuery = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SearchQuery)));
-        }
+        set => SetField(ref searchQuery, value);
     }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
 
     internal void ReplaceRows(IReadOnlyList<StagedProduct> products)
     {
         rows = products.Select(product => new ProductDisplay(product)).ToArray();
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Rows)));
+        OnPropertyChanged(nameof(Rows));
     }
 
     internal void ClearRows()
     {
         rows = Array.Empty<ProductDisplay>();
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Rows)));
+        OnPropertyChanged(nameof(Rows));
     }
 
     internal void Reset()

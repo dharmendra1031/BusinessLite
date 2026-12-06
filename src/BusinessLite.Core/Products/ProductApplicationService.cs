@@ -1,12 +1,26 @@
-using BusinessLite.Core.Diagnostics;
 using System.Globalization;
+using BusinessLite.Core.Diagnostics;
 using BusinessLite.Core.Setup;
 using Microsoft.Data.Sqlite;
 
 namespace BusinessLite.Core.Products;
 
-public enum ProductField { None, Name, Unit, Barcode, Price }
-public enum ProductOperationError { None, AccessDenied, InvalidInput, Constraint, Unavailable }
+public enum ProductField
+{
+    None,
+    Name,
+    Unit,
+    Barcode,
+    Price
+}
+public enum ProductOperationError
+{
+    None,
+    AccessDenied,
+    InvalidInput,
+    Constraint,
+    Unavailable
+}
 
 public sealed record ProductDraftValidation(ProductField Field, string? Message, long? PricePaise)
 {
@@ -31,7 +45,10 @@ public static class ProductApplicationService
                 return new(ProductField.Name, "Enter the product name.", null);
             if (unit is null)
                 return new(ProductField.Unit, "Select a base unit.", null);
-            try { BarcodeNormalizer.Normalize(barcode); }
+            try
+            {
+                BarcodeNormalizer.Normalize(barcode);
+            }
             catch (ArgumentException ex)
             {
                 return new(ProductField.Barcode, ex.Message, null);
@@ -77,7 +94,7 @@ public static class ProductApplicationService
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
         {
-            ReportFailure("Save", ex);
+            LocalDiagnostics.Record(DiagnosticOperation.ProductSave, ex);
             return new(0, ProductOperationError.Constraint,
                 "Check the SKU or barcode for duplicates or invalid data. Your entries are retained.");
         }
@@ -87,7 +104,7 @@ public static class ProductApplicationService
         }
         catch (Exception ex)
         {
-            ReportFailure("Save", ex);
+            LocalDiagnostics.Record(DiagnosticOperation.ProductSave, ex);
             return new(0, ProductOperationError.Unavailable,
                 "Save could not be confirmed. Check the catalogue before retrying.");
         }
@@ -108,15 +125,9 @@ public static class ProductApplicationService
         }
         catch (Exception ex)
         {
-            ReportFailure("Search", ex);
+            LocalDiagnostics.Record(DiagnosticOperation.ProductSearch, ex);
             return new(Array.Empty<StagedProduct>(), ProductOperationError.Unavailable,
                 "Catalogue could not be loaded. Try again.");
         }
-    }
-
-    private static void ReportFailure(string operation, Exception exception)
-    {
-        LocalDiagnostics.Record(operation == "Save"
-            ? DiagnosticOperation.ProductSave : DiagnosticOperation.ProductSearch, exception);
     }
 }
