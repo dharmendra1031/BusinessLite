@@ -24,6 +24,11 @@ internal sealed partial class PosPreviewWindow : Window
         InitializeComponent();
         identity.Text = scope.BusinessName + "  /  " + scope.LocationName + "  •  " + scope.Currency;
         Loaded += async (_, _) => { RefreshCart(); await SearchAsync(); search.Focus(); };
+        cash.TextChanged += (_, _) => settlement.Text = "";
+        upi.TextChanged += (_, _) => { upiConfirmed.IsChecked = false; settlement.Text = ""; };
+        tender.TextChanged += (_, _) => settlement.Text = "";
+        upiConfirmed.Checked += (_, _) => settlement.Text = "";
+        upiConfirmed.Unchecked += (_, _) => settlement.Text = "";
         Closing += (_, e) =>
         {
             if (busy) { e.Cancel = true; return; }
@@ -135,6 +140,7 @@ internal sealed partial class PosPreviewWindow : Window
         cash.Text = Money(cart.TotalPaise);
         tender.Text = cash.Text;
         upi.Text = "0.00";
+        upiConfirmed.IsChecked = false;
         settlement.Text = "";
         status.Text = "Preview only • " + cart.Lines.Count + " cart lines.";
     }
@@ -143,20 +149,38 @@ internal sealed partial class PosPreviewWindow : Window
     private void FullCash(object sender, RoutedEventArgs e) { if (Ready) { cash.Text = Money(cart.TotalPaise); tender.Text = cash.Text; upi.Text = "0.00"; settlement.Text = ""; } }
     private void FullUpi(object sender, RoutedEventArgs e) { if (Ready) { upi.Text = Money(cart.TotalPaise); cash.Text = tender.Text = "0.00"; settlement.Text = ""; } }
 
-    private void ShowPayment()
+    private async Task ShowPaymentAsync()
     {
         if (!Ready) return;
+        busy = true;
+        cash.IsEnabled = upi.IsEnabled = tender.IsEnabled = upiConfirmed.IsEnabled = false;
         try
         {
             long max = QuantityConversion.MaximumLinePaise;
-            var result = cart.PreviewSettlement(ParseScaled(cash.Text, 100, max),
-                ParseScaled(upi.Text, 100, max), ParseScaled(tender.Text, 100, max));
-            settlement.Text = "Fully allocated • Change " + scope.Currency + " " + Money(result.ChangePaise) + " • Not posted";
+            long cashAmount = ParseScaled(cash.Text, 100, max);
+            long upiAmount = ParseScaled(upi.Text, 100, max);
+            long received = ParseScaled(tender.Text, 100, max);
+            bool confirmed = upiConfirmed.IsChecked == true;
+            cart.PreviewSettlement(cashAmount, upiAmount, received, confirmed);
+            var result = await workspace.ValidatePosPreviewCheckoutAsync(cart.Lines, cart.TotalPaise,
+                cashAmount, upiAmount, received, confirmed);
+            if (!Accepted(result) || result.Value is not { } quote)
+            {
+                settlement.Text = result.Message ?? "Checkout could not be verified.";
+                return;
+            }
+            settlement.Text = "Verified preview • Change " + scope.Currency + " " + Money(quote.ChangePaise) + " • Not posted";
         }
         catch (ArgumentException ex) { settlement.Text = ex.Message; }
+        finally
+        {
+            cash.IsEnabled = upi.IsEnabled = tender.IsEnabled = upiConfirmed.IsEnabled = true;
+            busy = false;
+            if (AccessDenied) Close();
+        }
     }
 
-    private void PaymentClick(object sender, RoutedEventArgs e) => ShowPayment();
+    private async void PaymentClick(object sender, RoutedEventArgs e) => await ShowPaymentAsync();
     private async void SearchClick(object sender, RoutedEventArgs e) => await SearchAsync();
     private async void ScanClick(object sender, RoutedEventArgs e) => await ScanAsync();
     private async void SearchKey(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; await ScanAsync(); } }
@@ -167,10 +191,10 @@ internal sealed partial class PosPreviewWindow : Window
             MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) { cart.Clear(); RefreshCart(); }
     }
     private void ExitClick(object sender, RoutedEventArgs e) => Close();
-    private void KeyboardShortcut(object sender, KeyEventArgs e)
+    private async void KeyboardShortcut(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.F2) { search.Focus(); search.SelectAll(); e.Handled = true; }
-        else if (e.Key == Key.F8) { ShowPayment(); e.Handled = true; }
+        else if (e.Key == Key.F8) { e.Handled = true; await ShowPaymentAsync(); }
         else if (e.Key == Key.Escape && !busy) { Close(); e.Handled = true; }
     }
 

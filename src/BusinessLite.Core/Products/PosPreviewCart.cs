@@ -15,8 +15,6 @@ public sealed record PosPreviewProduct(long Id, string Name, long Revision, long
 
 public sealed record PosPreviewLine(StagedBarcodeMatch Match, long QuantityTicks, long BaseTicks, long GrossPaise);
 
-public sealed record PosSettlement(long CashPaise, long UpiPaise, long TenderPaise, long ChangePaise);
-
 // In-memory preview only: no stock, money, invoice or durable state is posted.
 public sealed class PosPreviewCart
 {
@@ -46,17 +44,53 @@ public sealed class PosPreviewCart
     public void RemoveAt(int index) => lines.RemoveAt(index);
     public void Clear() => lines.Clear();
 
-    public PosSettlement PreviewSettlement(long cash, long upi, long tender)
+    public PosSettlement PreviewSettlement(long cash, long upi, long tender, bool upiConfirmed)
     {
-        if (TotalPaise <= 0 || cash < 0 || upi < 0 || cash > TotalPaise || upi != TotalPaise - cash ||
-            tender < cash || tender > QuantityConversion.MaximumLinePaise || (cash == 0 && tender != 0))
-            throw new ArgumentException("Cash and UPI must cover the bill exactly; cash tender must cover the cash portion.");
-        return new(cash, upi, tender, tender - cash);
+        if (lines.Count == 0) throw new ArgumentException("Add an item before checkout.");
+        return SaleSettlement.Calculate(TotalPaise, cash, upi, tender, false, upiConfirmed);
     }
 }
 
 internal static partial class ProductRepository
 {
+    internal static PosSettlement ValidatePosPreviewCheckout(SqliteConnection db, SqliteTransaction tx,
+        OwnerBusinessPreview scope, IReadOnlyList<PosPreviewLine> lines, long expectedTotal,
+        long cash, long upi, long tender, bool upiConfirmed)
+    {
+        if (lines.Count is < 1 or > 200) throw new ArgumentException("Select 1–200 cart lines.");
+        var products = new Dictionary<long, PosPreviewProduct>();
+        var seen = new HashSet<(long Product, long Unit)>();
+        long total = 0;
+        foreach (var line in lines)
+        {
+            if (!seen.Add((line.Match.ProductId, line.Match.Unit.Id)))
+                throw new ArgumentException("Merge identical product and unit lines before checkout.");
+            if (!products.TryGetValue(line.Match.ProductId, out var product))
+            {
+                product = ReadPosPreview(db, tx, scope, line.Match.ProductId);
+                products.Add(product.Id, product);
+            }
+            var active = product.Units.SingleOrDefault(u => u.Id == line.Match.Unit.Id);
+            if (active is null || product.Revision != line.Match.ProductRevision)
+                throw new ArgumentException("Product price or unit changed. Remove the old cart lines and select the product again.");
+            var current = product.Select(active.Id);
+            if (current.Unit != line.Match.Unit || current.BaseSellingPricePaise != line.Match.BaseSellingPricePaise ||
+                current.BaseTicksPerUnit != line.Match.BaseTicksPerUnit)
+                throw new ArgumentException("Product configuration changed. Reload the cart item.");
+            long baseTicks = QuantityConversion.ToBaseTicks(line.QuantityTicks, current.Unit.TicksPerUnit,
+                current.BaseTicksPerUnit, current.Unit.Numerator, current.Unit.Denominator);
+            long gross = current.QuoteGross(line.QuantityTicks)
+                ?? throw new ArgumentException("Set a selling price before checkout.");
+            if (gross != line.GrossPaise || baseTicks != line.BaseTicks)
+                throw new ArgumentException("Cart quantity or price changed. Review the item.");
+            total = checked(total + gross);
+            if (total > QuantityConversion.MaximumLinePaise)
+                throw new ArgumentException("Cart total exceeds the supported range.");
+        }
+        if (total != expectedTotal) throw new ArgumentException("Cart total changed. Review before payment.");
+        return SaleSettlement.Calculate(total, cash, upi, tender, false, upiConfirmed);
+    }
+
     internal static PosPreviewProduct ReadPosPreview(SqliteConnection db, SqliteTransaction tx,
         OwnerBusinessPreview scope, long listingId)
     {

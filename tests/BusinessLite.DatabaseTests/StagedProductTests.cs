@@ -335,10 +335,24 @@ internal static class StagedProductTests
         cart.Add(session.ResolveStagedBarcode(a, x.LocationId, "RICE-BAG25")!, 1);
         Check(cart.Lines.Count == 2 && cart.Lines.Sum(l => l.BaseTicks) == 52250 &&
             cart.TotalPaise == 313500, "Mixed-unit cart merges only identical packaging");
-        var settlement = cart.PreviewSettlement(100000, 213500, 120000);
+        var settlement = cart.PreviewSettlement(100000, 213500, 120000, true);
         Check(settlement.ChangePaise == 20000, "Mixed payment preview computes cash change");
-        Reject<ArgumentException>(() => cart.PreviewSettlement(100000, 213499, 120000), "Underpaid checkout preview rejected");
+        Reject<ArgumentException>(() => cart.PreviewSettlement(100000, 213499, 120000, true), "Underpaid checkout preview rejected");
         Reject<InvalidOperationException>(() => cart.Add(scan, 1), "Stale cart product revision rejected");
+        var checkedPayment = session.ValidatePosPreviewCheckout(a, x.LocationId, x.SettingsRevision,
+            cart.Lines, 313500, 100000, 213500, 120000, true);
+        Check(checkedPayment == settlement, "Checkout revalidates authoritative cart in scoped transaction");
+        Reject<ArgumentException>(() => session.ValidatePosPreviewCheckout(a, x.LocationId, x.SettingsRevision,
+            cart.Lines, 313501, 100000, 213501, 120000, true), "Expected bill total must match");
+        Reject<ArgumentException>(() => session.ValidatePosPreviewCheckout(a, x.LocationId, x.SettingsRevision,
+            cart.Lines, 313500, 100000, 213500, 120000, false), "UPI confirmation required");
+        Reject<InvalidOperationException>(() => session.ValidatePosPreviewCheckout(b, y.LocationId, y.SettingsRevision,
+            cart.Lines, 313500, 100000, 213500, 120000, true), "Other business cannot quote this cart");
+        Check(session.UpdateStagedPrice(a, x.LocationId, x.SettingsRevision, rice, 4, 6100) == 5,
+            "Price change after cart creation");
+        Reject<ArgumentException>(() => session.ValidatePosPreviewCheckout(a, x.LocationId, x.SettingsRevision,
+            cart.Lines, 313500, 100000, 213500, 120000, true), "Stale price rejected at checkout");
+        SettlementParityTests();
         cart.RemoveAt(0);
         Check(cart.TotalPaise == 13500, "Cart removal recalculates total");
         cart.Clear();
@@ -351,6 +365,36 @@ internal static class StagedProductTests
         Check(Convert.ToInt64(cmd.ExecuteScalar()) == 0, "No duplicated base price");
         cmd.CommandText = "SELECT COUNT(*) FROM Documents;";
         Check(Convert.ToInt64(cmd.ExecuteScalar()) == 0, "Pricing does not post transactions");
+    }
+
+    private static void SettlementParityTests()
+    {
+        var cash = SaleSettlement.Calculate(100000, 100000, 0, 120000, false, false);
+        Check(cash.ChangePaise == 20000 && cash.PaidPaise == 100000, "Cash tender is not paid amount");
+        var upi = SaleSettlement.Calculate(100000, 0, 100000, 0, false, true);
+        Check(upi.OutstandingPaise == 0 && upi.ChangePaise == 0, "Full UPI allocation");
+        var partial = SaleSettlement.Calculate(100000, 30000, 40000, 50000, true, true);
+        Check(partial.OutstandingPaise == 30000 && partial.ChangePaise == 20000, "Partial credit allocation arithmetic");
+        Check(SaleSettlement.Calculate(100000, 0, 0, 0, true, false).OutstandingPaise == 100000,
+            "Unpaid credit allocation arithmetic");
+        Check(SaleSettlement.Calculate(0, 0, 0, 0, false, false).PaidPaise == 0, "Zero-value settlement");
+        Reject<ArgumentException>(() => SaleSettlement.Calculate(100000, 100000, 1, 100000, false, true), "Overpayment denied");
+        Reject<ArgumentException>(() => SaleSettlement.Calculate(100000, 30000, 40000, 30000, false, true), "No implicit credit");
+        Reject<ArgumentException>(() => SaleSettlement.Calculate(100000, 30000, 70000, 29999, false, true), "Insufficient cash tender denied");
+        Reject<ArgumentException>(() => SaleSettlement.Calculate(100000, 0, 100000, 10, false, true), "UPI cannot create cash change");
+        Reject<ArgumentException>(() => SaleSettlement.Calculate(100000, 30000, 70000, 30000, true, true), "Fully paid sale is not credit");
+        Reject<ArgumentException>(() => SaleSettlement.Calculate(100000, -1, 100000, 0, false, true), "Negative payment denied");
+        Reject<ArgumentException>(() => SaleSettlement.Calculate(100000, 100000, 0, 100000, false, true), "Unexpected UPI confirmation denied");
+        var balance = new InvoiceBalance(100000, 40000);
+        Check(balance.PaymentStatus == "Partial" && balance.OutstandingPaise == 60000 &&
+            balance.CanCollect(40000, 60000) && !balance.CanCollect(40000, 50000) &&
+            !balance.CanCollect(60001, 60000) && !balance.CanAdjustUnpaid(60001),
+            "Collection and unpaid return use current outstanding");
+        Check(new InvoiceBalance(100000, 0).PaymentStatus == "Unpaid" &&
+            new InvoiceBalance(80000, 80000).PaymentStatus == "Paid", "Payment status derived from net balances");
+        var invalid = new InvoiceBalance(100000, 100001);
+        Check(!invalid.IsValid && invalid.PaymentStatus == "Invalid" && !invalid.CanCollect(1, -1) &&
+            !invalid.CanAdjustUnpaid(0), "Inconsistent history blocks further settlement");
     }
 
     private static void UnitBarcodeTests(string folder)

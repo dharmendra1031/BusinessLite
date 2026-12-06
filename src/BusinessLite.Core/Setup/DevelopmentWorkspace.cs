@@ -101,6 +101,18 @@ public sealed class DevelopmentWorkspace : IDisposable
             unitId, price), 0L));
     }
 
+    public Task<ProductOperationResult<PosSettlement?>> ValidatePosPreviewCheckoutAsync(
+        IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender, bool upiConfirmed)
+    {
+        if (!TryCaptureProductScope(out var session, out var scope))
+            return Task.FromResult(new ProductOperationResult<PosSettlement?>(null,
+                ProductOperationError.AccessDenied, "Owner access denied or expired."));
+        var snapshot = lines.ToArray();
+        return Task.Run(() => UnitEditorOperation<PosSettlement?>(() =>
+            session.ValidatePosPreviewCheckout(scope.BusinessId, scope.LocationId, scope.SettingsRevision,
+                snapshot, expectedTotal, cash, upi, tender, upiConfirmed), null));
+    }
+
     public Task<ProductOperationResult<PosPreviewProduct?>> ReadPosPreviewProductAsync(long listingId)
     {
         if (!TryCaptureProductScope(out var session, out var scope))

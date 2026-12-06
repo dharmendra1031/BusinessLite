@@ -82,6 +82,7 @@
                             <StackPanel Margin="0,0,6,0"><TextBlock Text="UPI applied" /><TextBox x:Name="upi" Height="34" Text="0" MaxLength="20" /></StackPanel>
                             <StackPanel><TextBlock Text="Cash received" /><TextBox x:Name="tender" Height="34" Text="0" MaxLength="20" /></StackPanel>
                         </UniformGrid>
+                        <CheckBox x:Name="upiConfirmed" Content="UPI received and confirmed by operator" Margin="0,6,0,2" />
                         <WrapPanel>
                             <Button Content="Full cash" Click="FullCash" /><Button Content="Full UPI" Click="FullUpi" />
                             <Button Content="Preview payment (F8)" Click="PaymentClick" Background="#19488F" Foreground="White" />

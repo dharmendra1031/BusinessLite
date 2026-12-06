@@ -163,6 +163,17 @@ public sealed partial class OwnerPreviewSession
             (db, tx, scope) => ProductRepository.ResolveBarcode(db, tx, scope, code));
     }
 
+    public PosSettlement ValidatePosPreviewCheckout(long businessId, long locationId, long expectedSettingsRevision,
+        IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender, bool upiConfirmed)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        if (lines.Count is < 1 or > 200) throw new ArgumentException("Select 1–200 cart lines.");
+        var snapshot = lines.ToArray();
+        return ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, false,
+            (db, tx, scope) => ProductRepository.ValidatePosPreviewCheckout(db, tx, scope,
+                snapshot, expectedTotal, cash, upi, tender, upiConfirmed));
+    }
+
     public PosPreviewProduct ReadPosPreviewProduct(long businessId, long locationId, long listingId)
         => ExecuteCatalogueTransaction(businessId, locationId, null, false,
             (db, tx, scope) => ProductRepository.ReadPosPreview(db, tx, scope, listingId));
