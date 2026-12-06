@@ -38,8 +38,11 @@ public static partial class DeveloperSetup
         using (File.Open(copyPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
         using var copy = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            DataSource = copyPath, Mode = SqliteOpenMode.ReadWrite, Pooling = false,
-            ForeignKeys = true, DefaultTimeout = 5
+            DataSource = copyPath,
+            Mode = SqliteOpenMode.ReadWrite,
+            Pooling = false,
+            ForeignKeys = true,
+            DefaultTimeout = 5
         }.ToString());
         copy.Open();
         source.BackupDatabase(copy);

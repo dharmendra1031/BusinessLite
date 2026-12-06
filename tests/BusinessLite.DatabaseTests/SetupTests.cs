@@ -115,7 +115,9 @@ internal static class SetupTests
         Check(sandbox != secondSandbox && File.Exists(sandbox) && File.Exists(secondSandbox), "Unique studio snapshots");
         using (var snapshot = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            DataSource = sandbox, Mode = SqliteOpenMode.ReadWrite, Pooling = false
+            DataSource = sandbox,
+            Mode = SqliteOpenMode.ReadWrite,
+            Pooling = false
         }.ToString()))
         {
             snapshot.Open();
