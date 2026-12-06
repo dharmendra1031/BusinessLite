@@ -162,6 +162,7 @@ try
     Constraint("Duplicate payment drawer movement", "INSERT INTO CashRegisterMovements(BusinessId,LocationId,SessionId,PaymentId,DeltaPaise,Kind,CreatedUtc,ActorUserId,RequestKey) VALUES(1,1,1,1,1000,'Payment','2026-12-05T00:00:00Z',1,'drawer-2');");
     Check((string?)Scalar("PRAGMA integrity_check;")=="ok","Transaction schema integrity");
     Check(Scalar("PRAGMA foreign_key_check;") is null,"Transaction schema foreign keys");
+    SetupValidationTests.Run();
     SetupTests.Run(folder);
     OwnerAccessTests.Run(folder);
     StagedProductTests.Run(folder);

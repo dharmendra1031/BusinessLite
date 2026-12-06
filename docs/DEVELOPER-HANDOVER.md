@@ -42,3 +42,9 @@ Architectural choice: do not split an already small development feature into add
 - Multi-process logging coordination remains unverified. AuditEvents and SQLite transactions are separate from best-effort diagnostics.
 
 Do not call this project production-ready based only on refactoring or passing development CI. Preserve existing authorization, transaction invariants, and test assertions when implementing remaining product functions.
+
+## Maintainability rules
+
+Use the root .editorconfig for new and modified source. Keep domain/application validation independent of native controls. Never put SQL or password verification in WinForms/WPF views. Keep transaction ownership in application services and pass the existing connection and transaction to internal repositories; never open a second connection inside a repository to complete the same operation. A module save now reads the refreshed snapshot in its write transaction before committing. Preserve credential throttling commits on denied attempts, revision checks, and business isolation.
+
+New or modified behavior needs a regression test. Do not treat partial-class extraction or line count as an architectural acceptance metric. Shared UI-independent rules and repository boundaries are preferred to duplicating logic or introducing generic abstractions without a real need.

@@ -46,8 +46,12 @@ internal static class SetupTests
         var snack=shops.Single(x=>x.Id==first);
         Check(snack.Modules==ShopModules.SalesReports,"Read persisted module flags");
         var updated=ShopModules.SalesReports|ShopModules.Customer|ShopModules.CustomerCredit;
-        DeveloperSetup.SaveStagedModules(path,"developer",developerPassword,first,snack.Revision,updated,"owner1",ownerPassword);
-        var newSnack=DeveloperSetup.ListStagedBusinesses(path,"developer",developerPassword).Single(x=>x.Id==first);
+        using var workspace = new DevelopmentWorkspace(path);
+        Check(workspace.SignInDeveloper("developer", developerPassword), "Workspace authenticates before module save");
+        var refreshed = workspace.SaveModulesAndRefresh(developerPassword, snack, updated, "owner1", ownerPassword);
+        var newSnack = refreshed.Single(x => x.Id == first);
+        Check(refreshed.Count == 3 && DeveloperSetup.ListStagedBusinesses(path, "developer", developerPassword)
+            .Single(x => x.Id == first) == newSnack, "Atomic module refresh matches persisted revision");
         Check(newSnack.Modules==updated && newSnack.Revision==snack.Revision+1,"Custom switches persisted");
         Check(DeveloperSetup.ListStagedBusinesses(path,"developer",developerPassword).Single(x=>x.Id==third).Modules==ShopModules.SalesReports,"Other shop unchanged");
         try { DeveloperSetup.SaveStagedModules(path,"developer",developerPassword,first,snack.Revision,updated,"owner1",ownerPassword); throw new Exception("Stale save"); }

@@ -55,13 +55,11 @@ public static partial class DeveloperSetup
             tx.Commit(); // Persist failed-attempt throttling even when denied.
             throw new UnauthorizedAccessException("Developer authentication failed.");
         }
-        using var command = db.CreateCommand();
-        command.Transaction = tx;
         long owner;
         if (useExistingOwner)
         {
             long? existing = Authenticate(db, tx, ownerKey, ownerPassword, "Normal");
-            if (!existing.HasValue || !IsOwner(db, tx, existing.Value, null))
+            if (!existing.HasValue || !StagedBusinessRepository.IsOwner(db, tx, existing.Value, null))
             {
                 tx.Commit();
                 throw new UnauthorizedAccessException("Existing owner authorization failed.");
@@ -70,53 +68,11 @@ public static partial class DeveloperSetup
         }
         else
         {
-            command.CommandText = """
-                INSERT INTO Users(UsernameKey,DisplayName,PasswordHash,AccountType)
-                VALUES($owner,$display,$hash,'Normal') RETURNING Id;
-                """;
-            command.Parameters.AddWithValue("$owner", ownerKey);
-            command.Parameters.AddWithValue("$display", ownerDisplayName);
-            command.Parameters.AddWithValue("$hash", Passwords.Hash(ownerPassword));
-            owner = Convert.ToInt64(command.ExecuteScalar());
+            owner = StagedBusinessRepository.CreateOwner(db, tx, ownerKey, ownerDisplayName,
+                Passwords.Hash(ownerPassword));
         }
-        command.Parameters.Clear();
-        command.CommandText = """
-            INSERT INTO Businesses(Name,BusinessType,Currency,TimeZoneId,
-                PurchaseEnabled,InventoryEnabled,SupplierEnabled,SupplierPayablesEnabled,
-                CustomerEnabled,CustomerCreditEnabled,SalesReturnEnabled,PurchaseReturnEnabled,
-                CashRegisterEnabled,DiscountEnabled,SalesReportsEnabled)
-            VALUES($name,$type,'INR','India Standard Time',
-                $purchase,$inventory,$purchase,$full,$customer,$customer,$full,$full,$full,$full,1)
-            RETURNING Id;
-            """;
-        bool full = profile == ShopProfile.FullRetail;
-        bool purchase = full || profile == ShopProfile.BillingPurchase;
-        bool inventory = full || profile == ShopProfile.BillingInventory;
-        bool customer = full || profile == ShopProfile.BillingCredit;
-        command.Parameters.AddWithValue("$name", name);
-        command.Parameters.AddWithValue("$type", type);
-        command.Parameters.AddWithValue("$purchase", purchase ? 1 : 0);
-        command.Parameters.AddWithValue("$inventory", inventory ? 1 : 0);
-        command.Parameters.AddWithValue("$customer", customer ? 1 : 0);
-        command.Parameters.AddWithValue("$full", full ? 1 : 0);
-        long business = Convert.ToInt64(command.ExecuteScalar());
-        command.Parameters.Clear();
-        command.CommandText = """
-            INSERT INTO Locations(BusinessId,Code,Name,IsDefault) VALUES($business,'MAIN','Main',1);
-            INSERT INTO BusinessUsers(BusinessId,UserId,Role,AllLocations) VALUES($business,$owner,'Owner',1);
-            INSERT INTO NumberSequences(BusinessId,Type,Series,NextNumber) VALUES($business,'Sale','S',1);
-            INSERT INTO ReceiptProfiles(BusinessId,Version,MerchantName,Layout)
-            VALUES($business,1,$name,'Thermal80');
-            INSERT INTO AuditEvents(BusinessId,ActorUserId,Action,Target,CreatedUtc,Summary)
-            VALUES($business,$developer,'StageBusiness','Business',$now,$profile);
-            """;
-        command.Parameters.AddWithValue("$business", business);
-        command.Parameters.AddWithValue("$owner", owner);
-        command.Parameters.AddWithValue("$name", name);
-        command.Parameters.AddWithValue("$developer", developer.Value);
-        command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
-        command.Parameters.AddWithValue("$profile", profile.ToString());
-        command.ExecuteNonQuery();
+
+        long business = StagedBusinessRepository.CreateBusiness(db, tx, developer.Value, owner, name, type, profile);
         tx.Commit();
         return business;
     }

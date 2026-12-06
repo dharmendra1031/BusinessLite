@@ -98,10 +98,8 @@ public sealed class DevelopmentWorkspace : IDisposable
         ShopModules modules, string ownerUsername, string ownerPassword)
     {
         RequireDeveloper();
-        DeveloperSetup.SaveStagedModules(DatabasePath, DeveloperUsername, developerPassword,
+        return DeveloperSetup.SaveStagedModulesAndRead(DatabasePath, DeveloperUsername, developerPassword,
             shop.Id, shop.Revision, modules, ownerUsername, ownerPassword);
-        // Preserve the existing fresh credential check and persisted revision read.
-        return DeveloperSetup.ListStagedBusinesses(DatabasePath, DeveloperUsername, developerPassword);
     }
 
     private void RequireDeveloper()

@@ -63,16 +63,26 @@ internal sealed class BusinessSetupView
 
     internal bool Validate(PasswordBox developerPassword, Func<Control, string, bool> invalid)
     {
-        if(string.IsNullOrWhiteSpace(viewModel.BusinessName)) return invalid(BusinessName,"Enter the business name.");
-        if(string.IsNullOrWhiteSpace(viewModel.BusinessType)) return invalid(BusinessType,"Enter the business type.");
-        if(viewModel.SelectedProfile is not ShopProfile) return invalid(Profile,"Select a business profile.");
-        if(string.IsNullOrWhiteSpace(viewModel.OwnerUsername)) return invalid(OwnerUsername,"Enter the owner username.");
-        if(!viewModel.ExistingOwner && string.IsNullOrWhiteSpace(viewModel.OwnerName))
-            return invalid(OwnerName,"Enter the owner display name.");
-        if(OwnerPassword.Password.Length==0) return invalid(OwnerPassword,"Enter the owner password.");
-        if(!viewModel.ExistingOwner && OwnerPassword.Password.Length<12)
-            return invalid(OwnerPassword,"Choose an owner password with at least 12 characters.");
-        if(developerPassword.Password.Length==0) return invalid(developerPassword,"Enter the developer password.");
-        return true;
+        var result = SetupValidation.ValidateBusiness(
+            viewModel.BusinessName, viewModel.BusinessType, viewModel.SelectedProfile,
+            viewModel.OwnerUsername, viewModel.OwnerName, viewModel.ExistingOwner,
+            OwnerPassword.Password.Length, developerPassword.Password.Length);
+
+        if (result.IsValid)
+            return true;
+
+        Control field = result.Field switch
+        {
+            SetupField.BusinessName => BusinessName,
+            SetupField.BusinessType => BusinessType,
+            SetupField.BusinessProfile => Profile,
+            SetupField.OwnerUsername => OwnerUsername,
+            SetupField.OwnerName => OwnerName,
+            SetupField.OwnerPassword => OwnerPassword,
+            SetupField.DeveloperPassword => developerPassword,
+            _ => throw new InvalidOperationException("Unexpected business validation field.")
+        };
+
+        return invalid(field, result.Message);
     }
 }

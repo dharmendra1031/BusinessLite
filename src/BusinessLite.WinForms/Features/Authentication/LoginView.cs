@@ -15,10 +15,20 @@ internal sealed class LoginView
 
     internal bool Validate(bool fresh, Func<Control, string, bool> invalid)
     {
-        if(string.IsNullOrWhiteSpace(Username.Text)) return invalid(Username,"Enter the developer username.");
-        if(Password.Text.Length==0) return invalid(Password,"Enter the developer password.");
-        if(fresh && Password.Text.Length<12) return invalid(Password,"Choose a developer password with at least 12 characters.");
-        if(fresh && string.IsNullOrWhiteSpace(DeveloperName.Text)) return invalid(DeveloperName,"Enter the developer display name.");
-        return true;
+        var result = SetupValidation.ValidateDeveloper(
+            fresh, Username.Text, Password.Text.Length, DeveloperName.Text);
+
+        if (result.IsValid)
+            return true;
+
+        Control field = result.Field switch
+        {
+            SetupField.DeveloperUsername => Username,
+            SetupField.DeveloperPassword => Password,
+            SetupField.DeveloperName => DeveloperName,
+            _ => throw new InvalidOperationException("Unexpected developer validation field.")
+        };
+
+        return invalid(field, result.Message);
     }
 }
