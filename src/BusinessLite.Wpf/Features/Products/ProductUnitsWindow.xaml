@@ -5,6 +5,25 @@
         Title="Units, barcodes and prices" Width="780" Height="690"
         MinWidth="440" MinHeight="380" WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False" Background="#F4F7FC">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/BusinessLite.Wpf;component/Themes/ThemeResources.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style TargetType="{x:Type DataGridColumnHeader}">
+                <Setter Property="Background" Value="{StaticResource GridHeaderBrush}" />
+                <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Padding" Value="8" />
+            </Style>
+            <Style x:Key="PrimaryAction" TargetType="Button">
+                <Setter Property="Background" Value="{StaticResource PrimaryBrush}" />
+                <Setter Property="Foreground" Value="White" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="MinHeight" Value="36" />
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
     <Grid Margin="18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -20,17 +39,19 @@
         <DataGrid Grid.Row="1" x:Name="unitGrid" AutoGenerateColumns="False"
                   IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
                   SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="Column"
-                  EnableRowVirtualization="True" SelectionChanged="SelectUnit" AutomationProperties.Name="Active product units">
+                  EnableRowVirtualization="True" SelectionChanged="SelectUnit" AutomationProperties.Name="Active product units"
+                  AlternatingRowBackground="{StaticResource CanvasBrush}" RowHeight="34"
+                  GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{StaticResource GridLineBrush}">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="Unit" Binding="{Binding UnitCode}" Width="*" />
-                <DataGridTextColumn Header="Numerator" Binding="{Binding Numerator}" Width="*" />
-                <DataGridTextColumn Header="Denominator" Binding="{Binding Denominator}" Width="*" />
-                <DataGridCheckBoxColumn Header="Base" Binding="{Binding IsBase}" Width="Auto" />
-                <DataGridTextColumn Header="Override (minor units)" Binding="{Binding SellingPriceOverridePaise}" Width="*" />
+                <DataGridTextColumn Header="Unit" Binding="{Binding UnitCode}" Width="*" MinWidth="60" />
+                <DataGridTextColumn Header="Conversion" Binding="{Binding Conversion}" Width="2*" MinWidth="105" />
+                <DataGridTextColumn Header="Selling price / unit" Binding="{Binding Price}" Width="1.5*" MinWidth="100" />
+                <DataGridTextColumn Header="Price source" Binding="{Binding PriceSource}" Width="*" MinWidth="80" />
+                <DataGridTextColumn Header="Barcodes" Binding="{Binding BarcodeCount}" Width="Auto" />
             </DataGrid.Columns>
         </DataGrid>
         <StackPanel Grid.Row="2" Margin="0,14,0,0">
-            <TextBlock Text="New conversion: 1 selected unit = numerator / denominator base units"
+            <TextBlock Text="Configure packaging • 1 selected unit = numerator / denominator base units"
                        TextWrapping="Wrap" Margin="0,0,0,6" />
             <WrapPanel>
                 <ComboBox x:Name="unitChoice" Width="158" Height="32" Margin="0,0,8,6"
@@ -41,7 +62,7 @@
                          MaxLength="10" AutomationProperties.Name="Conversion denominator" />
             </WrapPanel>
             <WrapPanel x:Name="editActions">
-                <Button Content="Add unit" Click="AddClick" Padding="12,7" Margin="0,0,8,6" />
+                <Button Content="Add unit" Style="{StaticResource PrimaryAction}" Click="AddClick" Padding="12,7" Margin="0,0,8,6" />
                 <Button Content="Replace selected" Click="ReplaceClick" Padding="12,7" Margin="0,0,8,6" />
                 <Button Content="Retire selected" Click="RetireClick" Padding="12,7" Margin="0,0,8,6" />
             </WrapPanel>
@@ -51,7 +72,7 @@
                 <TextBlock Text="Selling price (major currency units; blank = automatic / unset for base)" TextWrapping="Wrap" Margin="0,5,0,3" />
                 <WrapPanel>
                     <TextBox x:Name="priceInput" Width="160" Height="32" MaxLength="16" AutomationProperties.Name="Selling price" />
-                    <Button Content="Save price" Click="SavePrice" Padding="12,7" Margin="8,0,0,5" />
+                    <Button Content="Save price" Style="{StaticResource PrimaryAction}" Click="SavePrice" Padding="12,7" Margin="8,0,0,5" />
                 </WrapPanel>
                 <TextBlock Text="Barcodes for selected unit" Margin="0,5,0,3" />
                 <WrapPanel>
@@ -60,7 +81,7 @@
                 </WrapPanel>
                 <WrapPanel Margin="0,5,0,0">
                     <TextBox x:Name="barcodeInput" Width="205" Height="32" MaxLength="128" AutomationProperties.Name="New barcode" />
-                    <Button Content="Add barcode" Click="AddBarcode" Padding="12,7" Margin="8,0,0,5" />
+                    <Button Content="Add barcode" Style="{StaticResource PrimaryAction}" Click="AddBarcode" Padding="12,7" Margin="8,0,0,5" />
                 </WrapPanel>
             </StackPanel>
         </StackPanel>

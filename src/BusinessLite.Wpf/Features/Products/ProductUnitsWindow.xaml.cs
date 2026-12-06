@@ -39,7 +39,9 @@ internal sealed partial class ProductUnitsWindow : Window
             if (result.Succeeded && result.Value is { } data)
             {
                 editorData = data;
-                unitGrid.ItemsSource = data.Active;
+                int baseTicks = data.Active.Single(u => u.IsBase).TicksPerUnit;
+                unitGrid.ItemsSource = data.Active.Select(u => new UnitDisplay(u, product.BaseUnitCode,
+                    baseTicks, product.SellingPricePaise, data.Barcodes.Count(b => b.ProductUnitId == u.Id))).ToArray();
                 unitChoice.ItemsSource = data.Available.Where(u => u.Code != product.BaseUnitCode).ToArray();
                 unitChoice.SelectedIndex = 0;
                 loaded = true;
@@ -64,12 +66,12 @@ internal sealed partial class ProductUnitsWindow : Window
         long? retireId = null;
         if (retireSelected)
         {
-            if (unitGrid.SelectedItem is not StagedProductUnit selected || selected.IsBase)
+            if (unitGrid.SelectedItem is not UnitDisplay selected || selected.Source.IsBase)
             {
                 message.Text = "Select an alternate unit, not the base unit.";
                 return;
             }
-            retireId = selected.Id;
+            retireId = selected.Source.Id;
         }
 
         IReadOnlyList<AlternateUnitDraft> additions = Array.Empty<AlternateUnitDraft>();
@@ -107,8 +109,9 @@ internal sealed partial class ProductUnitsWindow : Window
 
     private void SelectUnit(object sender, System.Windows.Controls.SelectionChangedEventArgs args)
     {
-        if (editorData is null || unitGrid.SelectedItem is not StagedProductUnit unit)
+        if (editorData is null || unitGrid.SelectedItem is not UnitDisplay selected)
             return;
+        var unit = selected.Source;
         long? current = unit.IsBase ? product.SellingPricePaise : unit.SellingPriceOverridePaise;
         priceInput.Text = current.HasValue
             ? (current.Value / 100m).ToString("0.00", CultureInfo.InvariantCulture) : "";
@@ -123,7 +126,8 @@ internal sealed partial class ProductUnitsWindow : Window
 
     private async void SavePrice(object sender, RoutedEventArgs args)
     {
-        if (busy || !loaded || unitGrid.SelectedItem is not StagedProductUnit unit) return;
+        if (busy || !loaded || unitGrid.SelectedItem is not UnitDisplay selected) return;
+        var unit = selected.Source;
         string value = priceInput.Text.Trim();
         long? paise = null;
         if (value.Length > 0)
@@ -141,15 +145,17 @@ internal sealed partial class ProductUnitsWindow : Window
 
     private async void AddBarcode(object sender, RoutedEventArgs args)
     {
-        if (busy || !loaded || unitGrid.SelectedItem is not StagedProductUnit unit) return;
+        if (busy || !loaded || unitGrid.SelectedItem is not UnitDisplay selected) return;
+        var unit = selected.Source;
         string code = barcodeInput.Text;
         await SaveCatalogueAsync(() => workspace.ChangeUnitBarcodeAsync(product, unit.Id, code, false));
     }
 
     private async void RemoveBarcode(object sender, RoutedEventArgs args)
     {
-        if (busy || !loaded || unitGrid.SelectedItem is not StagedProductUnit unit ||
+        if (busy || !loaded || unitGrid.SelectedItem is not UnitDisplay selected ||
             existingCodes.SelectedItem is not string code) return;
+        var unit = selected.Source;
         if (MessageBox.Show(this, "Remove this barcode from the selected staged unit?", "Confirm removal",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         await SaveCatalogueAsync(() => workspace.ChangeUnitBarcodeAsync(product, unit.Id, code, true));
@@ -174,11 +180,35 @@ internal sealed partial class ProductUnitsWindow : Window
     {
         busy = value;
         editActions.IsEnabled = loaded && !value;
-        catalogueActions.IsEnabled = loaded && !value && unitGrid.SelectedItem is StagedProductUnit;
+        catalogueActions.IsEnabled = loaded && !value && unitGrid.SelectedItem is UnitDisplay;
         closeButton.IsEnabled = !value;
         unitChoice.IsEnabled = !value;
         numerator.IsEnabled = !value;
         denominator.IsEnabled = !value;
         unitGrid.IsEnabled = !value;
+    }
+}
+
+// A readable native grid projection; exact factors stay in the source record.
+internal sealed record UnitDisplay(StagedProductUnit Source, string BaseCode, int BaseTicks,
+    long? BasePrice, int BarcodeCount)
+{
+    public string UnitCode => Source.UnitCode;
+    public string Conversion => "1 " + UnitCode + " = " +
+        (Source.Denominator == 1 ? Source.Numerator.ToString(CultureInfo.InvariantCulture)
+            : Source.Numerator.ToString(CultureInfo.InvariantCulture) + "/" + Source.Denominator.ToString(CultureInfo.InvariantCulture))
+        + " " + BaseCode;
+    public string PriceSource => Source.IsBase ? "Base" : Source.SellingPriceOverridePaise.HasValue ? "Manual" : "Automatic";
+    public string Price
+    {
+        get
+        {
+            try
+            {
+                long? amount = UnitSellingPrice.CalculateGross(Source, Source.TicksPerUnit, BaseTicks, BasePrice);
+                return amount.HasValue ? (amount.Value / 100m).ToString("N2", CultureInfo.InvariantCulture) : "Not set";
+            }
+            catch (ArgumentException) { return "Out of range"; }
+        }
     }
 }
