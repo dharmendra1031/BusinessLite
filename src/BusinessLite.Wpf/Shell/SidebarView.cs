@@ -11,7 +11,7 @@ internal static class SidebarView
     internal static void Render(StackPanel navigation,
         SetupPage page, bool developerSignedIn, bool isOwnerMode, OwnerBusinessPreview? preview,
         Button newShop, Button listShops, Button licencePage, Button logout,
-        Button productsNav, Button ownerSwitch, Button ownerBack)
+        Button productsNav, Button ownerSwitch, Button ownerBack, Button databaseStudio)
     {
         var kind = SetupNavigation.WorkspaceKind(developerSignedIn, isOwnerMode, preview is not null);
         navigation.Children.Add(Copy("BusinessLite", 29, Brushes.White, true));
@@ -22,7 +22,8 @@ internal static class SidebarView
         if (kind == SetupWorkspaceKind.Developer)
         {
             NavButton(navigation, newShop, page == SetupPage.BusinessSetup); NavButton(navigation, listShops, page == SetupPage.BusinessModules);
-            NavButton(navigation, licencePage, page == SetupPage.Licence); NavButton(navigation, logout, false);
+            NavButton(navigation, licencePage, page == SetupPage.Licence);
+            NavButton(navigation, databaseStudio, false); NavButton(navigation, logout, false);
             var local = Copy("LOCAL INSTALLATION\nDevelopment build", 12, ThemePalette.Get("Line"));
             local.Margin = new Thickness(0, 26, 0, 0); navigation.Children.Add(local);
         }

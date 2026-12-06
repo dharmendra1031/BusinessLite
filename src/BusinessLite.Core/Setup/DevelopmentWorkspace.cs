@@ -172,6 +172,13 @@ public sealed class DevelopmentWorkspace : IDisposable
             DeveloperSetup.VerifyDeveloper(DatabasePath, DeveloperUsername, password);
     }
 
+    public string CreateDatabaseStudioCopy(string developerPassword, string destinationFolder)
+    {
+        RequireDeveloper();
+        return DeveloperSetup.CreateDatabaseStudioCopy(DatabasePath, DeveloperUsername,
+            developerPassword, destinationFolder);
+    }
+
     public long StageBusiness(string developerPassword, string businessName, string businessType,
         ShopProfile profile, string ownerUsername, string ownerName, string ownerPassword,
         bool useExistingOwner = false)

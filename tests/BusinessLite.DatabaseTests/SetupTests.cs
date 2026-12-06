@@ -92,6 +92,41 @@ internal static class SetupTests
         Check(workspace.ListStagedBusinesses(developerPassword).Single(x => x.Id == first) == newSnack,
             "Audit failure rolls back module flags and revision");
         Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM AuditEvents WHERE Action='StageModules'")) == 1, "Module audit");
+        string studioFolder = Path.Combine(folder, "studio");
+        Directory.CreateDirectory(studioFolder);
+        using (var signedOut = new DevelopmentWorkspace(path))
+        {
+            try
+            {
+                signedOut.CreateDatabaseStudioCopy(developerPassword, studioFolder);
+                throw new InvalidOperationException("Signed-out copy accepted.");
+            }
+            catch (UnauthorizedAccessException) { Check(true, "Studio requires developer workspace"); }
+        }
+        try
+        {
+            workspace.CreateDatabaseStudioCopy("wrong", studioFolder);
+            throw new InvalidOperationException("Wrong password copy accepted.");
+        }
+        catch (UnauthorizedAccessException) { Check(true, "Studio reauthenticates developer"); }
+        Check(Directory.GetFileSystemEntries(studioFolder).Length == 0, "Denied studio creates no copy");
+        string sandbox = workspace.CreateDatabaseStudioCopy(developerPassword, studioFolder);
+        string secondSandbox = workspace.CreateDatabaseStudioCopy(developerPassword, studioFolder);
+        Check(sandbox != secondSandbox && File.Exists(sandbox) && File.Exists(secondSandbox), "Unique studio snapshots");
+        using (var snapshot = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = sandbox, Mode = SqliteOpenMode.ReadWrite, Pooling = false
+        }.ToString()))
+        {
+            snapshot.Open();
+            using var edit = snapshot.CreateCommand();
+            edit.CommandText = "SELECT COUNT(*) FROM Businesses;";
+            Check(Convert.ToInt64(edit.ExecuteScalar()) == 3, "Studio copies committed data");
+            edit.CommandText = "CREATE TABLE StudioScratch(Id INTEGER PRIMARY KEY); INSERT INTO StudioScratch VALUES(1);";
+            edit.ExecuteNonQuery();
+        }
+        Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM sqlite_schema WHERE name='StudioScratch';")) == 0,
+            "Studio schema edits isolated from live database");
         for (int i = 0; i < 5; i++) Check(!DeveloperSetup.VerifyDeveloper(path, "developer", "wrong"), "Failed attempt " + (i + 1));
         Check(!DeveloperSetup.VerifyDeveloper(path, "developer", developerPassword), "Temporary lockout persists");
         Check(Convert.ToInt64(Scalar("SELECT FailedAttempts FROM Users WHERE AccountType='Developer'")) == 5, "Lockout persisted in DB");

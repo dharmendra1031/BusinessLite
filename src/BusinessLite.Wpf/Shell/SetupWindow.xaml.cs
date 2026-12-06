@@ -17,6 +17,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private readonly ActionFeedback feedback;
     private readonly ProductFeature productFeature;
     private readonly bool uiTest;
+    private readonly Button databaseStudio = new() { Content = "SQLite Management Studio" };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private SetupPage currentPage;
     private PasswordBox? ActiveDeveloperInput() => currentPage switch
@@ -46,6 +47,11 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         licenceFeature = new LicenceFeature(this, workspaceState, licence, ActiveDeveloperInput, status);
         businessFeature = new BusinessSetupFeature(this, workspaceState, ActiveDeveloperInput, status,
             authentication.LoginPage);
+        databaseStudio.Click += (_, _) =>
+        {
+            if (!signedIn || ownerMode || feedback.IsBusy) return;
+            new DatabaseStudioWindow(workspaceState) { Owner = this }.ShowDialog();
+        };
         body.SizeChanged += (_, _) => FitPage();
         ApplyStyle();
         var sessionTimer = new System.Windows.Threading.DispatcherTimer
@@ -179,7 +185,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         SidebarView.Render(navigation, page, signedIn, ownerMode, preview,
             businessFeature.View.NewShop, businessFeature.View.ListShops,
             licenceFeature.View.LicencePage, authentication.Logout,
-            productFeature.NavigationButton, authentication.OwnerSwitch, authentication.OwnerBack);
+            productFeature.NavigationButton, authentication.OwnerSwitch, authentication.OwnerBack, databaseStudio);
         body.Children.Add(Copy(SetupNavigation.Breadcrumb(page, signedIn, preview is not null), 12, Muted, true));
         var heading = Copy(title, preview is not null ? 26 : 32, Ink, true);
         heading.Margin = new Thickness(0, 7, 0, 6);
