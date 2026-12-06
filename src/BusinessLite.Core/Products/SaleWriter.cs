@@ -16,7 +16,7 @@ internal sealed record SaleReceipt(long Id, string Series, long Number, long Tot
 internal static class SaleWriter
 {
     internal static SaleReceipt Post(string path, OwnerBusinessPreview identity, string requestKey,
-        IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender, bool upiConfirmed)
+        IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender, bool upiConfirmed, long? customerId = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
         if (lines.Count is < 1 or > 200 || !Guid.TryParseExact(requestKey, "N", out _))
@@ -35,6 +35,9 @@ internal static class SaleWriter
             upiConfirmed,
             Lines = snapshot
         })));
+        if (customerId.HasValue)
+            hash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(hash + ":customer:" +
+                customerId.Value.ToString(CultureInfo.InvariantCulture))));
         using var db = LocalDatabase.Open(path);
         using var tx = db.BeginTransaction(deferred: false);
         var scope = OwnerScopeRepository.ReadScopes(db, tx, identity.OwnerId, identity.BusinessId,
@@ -82,6 +85,15 @@ internal static class SaleWriter
             throw new InvalidOperationException("Cash-register posting is not implemented by this writer.");
         var payment = ProductRepository.ValidatePosPreviewCheckout(db, tx, scope, snapshot,
             expectedTotal, cash, upi, tender, upiConfirmed);
+        string? customer = null;
+        if (customerId.HasValue)
+        {
+            if (!scope.Modules.HasFlag(ShopModules.Customer))
+                throw new InvalidOperationException("Customer module is disabled.");
+            Set("SELECT Name FROM Parties WHERE BusinessId=$b AND Id=$p AND Active=1 AND Role IN ('Customer','Both');",
+                ("$b", scope.BusinessId), ("$p", customerId));
+            customer = cmd.ExecuteScalar() as string ?? throw new ArgumentException("Select an active customer.");
+        }
         var stock = SaleStockPosting.Prepare(db, tx, scope, snapshot);
 
         Set("SELECT TimeZoneId FROM Businesses WHERE Id=$b;", ("$b", scope.BusinessId));
@@ -101,12 +113,12 @@ internal static class SaleWriter
 
         Set("""
             INSERT INTO Documents(BusinessId,LocationId,Type,State,Series,Currency,BusinessDate,
-                CreatedUtc,ActorUserId,SubtotalPaise,DiscountPaise,TotalPaise,ReceiptProfileId,InventoryTracked)
-            VALUES($b,$l,'Sale','Draft','S',$currency,$date,$utc,$actor,$total,0,$total,$profile,$tracked)
+                CreatedUtc,ActorUserId,SubtotalPaise,DiscountPaise,TotalPaise,ReceiptProfileId,InventoryTracked,PartyId,PartyNameSnapshot)
+            VALUES($b,$l,'Sale','Draft','S',$currency,$date,$utc,$actor,$total,0,$total,$profile,$tracked,$party,$name)
             RETURNING Id;
             """, ("$b", scope.BusinessId), ("$l", scope.LocationId), ("$currency", scope.Currency),
             ("$date", date), ("$utc", utc), ("$actor", scope.OwnerId), ("$total", expectedTotal), ("$profile", profile),
-            ("$tracked", stock.Count > 0 ? 1 : 0));
+            ("$tracked", stock.Count > 0 ? 1 : 0), ("$party", customerId), ("$name", customer));
         long id = Convert.ToInt64(cmd.ExecuteScalar());
         int lineNo = 0;
         foreach (var line in snapshot)
@@ -138,13 +150,14 @@ internal static class SaleWriter
         {
             if (amount == 0) return;
             Set("""
-                INSERT INTO Payments(BusinessId,LocationId,Direction,Method,Purpose,AmountPaise,Currency,
+                INSERT INTO Payments(BusinessId,LocationId,PartyId,Direction,Method,Purpose,AmountPaise,Currency,
                     CreatedUtc,ActorUserId,RequestKey,RequestHash,TenderPaise,ChangePaise)
-                VALUES($b,$l,'IN',$method,'Sale',$amount,$currency,$utc,$actor,$key,$hash,$tender,$change)
+                VALUES($b,$l,$party,'IN',$method,'Sale',$amount,$currency,$utc,$actor,$key,$hash,$tender,$change)
                 RETURNING Id;
                 """, ("$b", scope.BusinessId), ("$l", scope.LocationId), ("$method", method), ("$amount", amount),
                 ("$currency", scope.Currency), ("$utc", utc), ("$actor", scope.OwnerId),
-                ("$key", requestKey + ":" + method), ("$hash", hash), ("$tender", cashTender), ("$change", change));
+                ("$key", requestKey + ":" + method), ("$hash", hash), ("$tender", cashTender), ("$change", change),
+                ("$party", customerId));
             long paymentId = Convert.ToInt64(cmd.ExecuteScalar());
             Set("""
                 INSERT INTO PaymentAllocations(BusinessId,PaymentId,DocumentId,Currency,AppliedPaise)

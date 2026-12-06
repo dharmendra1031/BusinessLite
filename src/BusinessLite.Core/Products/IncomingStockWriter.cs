@@ -18,16 +18,16 @@ internal static class IncomingStockWriter
 {
     internal static IncomingReceipt PostPurchase(string path, OwnerBusinessPreview identity, string key,
         IReadOnlyList<ReceiptInput> lines, long expectedTotal, long? supplierId, string? invoiceReference,
-        long cash, long upi, bool upiConfirmed) =>
-        Post(path, identity, key, lines, false, expectedTotal, supplierId, invoiceReference, cash, upi, upiConfirmed);
+        long cash, long upi, bool upiConfirmed, bool credit = false) =>
+        Post(path, identity, key, lines, false, expectedTotal, supplierId, invoiceReference, cash, upi, upiConfirmed, credit);
 
     internal static IncomingReceipt PostOpening(string path, OwnerBusinessPreview identity, string key,
         IReadOnlyList<ReceiptInput> lines) =>
-        Post(path, identity, key, lines, true, 0, null, null, 0, 0, false);
+        Post(path, identity, key, lines, true, 0, null, null, 0, 0, false, false);
 
     private static IncomingReceipt Post(string path, OwnerBusinessPreview identity, string key,
         IReadOnlyList<ReceiptInput> inputs, bool opening, long expectedTotal, long? supplierId,
-        string? reference, long cash, long upi, bool upiConfirmed)
+        string? reference, long cash, long upi, bool upiConfirmed, bool credit)
     {
         ArgumentNullException.ThrowIfNull(inputs);
         if (inputs.Count is < 1 or > 200 || !Guid.TryParseExact(key, "N", out _))
@@ -53,6 +53,8 @@ internal static class IncomingStockWriter
             upiConfirmed,
             Lines = snapshot
         })));
+        if (credit)
+            hash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(hash + ":credit")));
         using var db = LocalDatabase.Open(path);
         using var tx = db.BeginTransaction(deferred: false);
         var scope = OwnerScopeRepository.ReadScopes(db, tx, identity.OwnerId, identity.BusinessId,
@@ -152,7 +154,13 @@ internal static class IncomingStockWriter
         if (total != expectedTotal)
             throw new ArgumentException("Invoice total changed; review purchase.");
         if (!opening)
-            SaleSettlement.Calculate(total, cash, upi, cash, false, upiConfirmed);
+        {
+            if (credit && (!scope.Modules.HasFlag(ShopModules.SupplierPayables) || supplierId is null))
+                throw new InvalidOperationException("Supplier credit requires an active named supplier and payables enabled.");
+            var allocation = SaleSettlement.Calculate(total, cash, upi, cash, credit, upiConfirmed);
+            if (credit && allocation.OutstandingPaise <= 0)
+                throw new ArgumentException("Credit purchase requires a positive outstanding amount.");
+        }
 
         Set("SELECT TimeZoneId FROM Businesses WHERE Id=$b;", ("$b", scope.BusinessId));
         string zone = (string)(cmd.ExecuteScalar() ?? throw new InvalidOperationException("Business timezone unavailable."));

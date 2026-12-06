@@ -72,6 +72,7 @@ internal static class StagedProductTests
         IndependentModuleTests(folder);
         IncomingStockTests(folder);
         PartyIdentityTests(folder);
+        PartyLedgerTests(folder);
         ProductApplicationTests(folder);
         void Execute(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
         long Scalar(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
@@ -286,6 +287,93 @@ internal static class StagedProductTests
         session.Dispose();
         Check(ProductApplicationService.Search(session, scope, "").Error == ProductOperationError.AccessDenied,
             "Shared search rejects closed session");
+    }
+
+    private static void PartyLedgerTests(string folder)
+    {
+        string path = Path.Combine(folder, "party-ledger.db");
+        const string dev = "Synthetic-Developer-123", pw = "Synthetic-Owner-456";
+        DeveloperSetup.Commission(path, "developer", "Developer", dev);
+        long a = DeveloperSetup.StageBusiness(path, "developer", dev, "Trading", "Retail",
+            ShopProfile.FullRetail, "owner", "Owner", pw);
+        long b = DeveloperSetup.StageBusiness(path, "developer", dev, "Other", "Retail",
+            ShopProfile.PurchaseOnly, "owner", "", pw, true);
+        using var session = OwnerAccess.SignIn(path, "owner", pw);
+        var x = session.ListBusinesses().Single(v => v.BusinessId == a);
+        var y = session.ListBusinesses().Single(v => v.BusinessId == b);
+        DeveloperSetup.SaveStagedModules(path, "developer", dev, a, x.SettingsRevision,
+            ShopModules.Billing | ShopModules.Purchase | ShopModules.Customer | ShopModules.CustomerCredit |
+            ShopModules.Supplier | ShopModules.SupplierPayables, "owner", pw);
+        x = session.ListBusinesses().Single(v => v.BusinessId == a);
+        long party = session.CreateStagedParty(a, x.LocationId, x.SettingsRevision,
+            new("Trader", PartyTradingRole.Both, "5550100"));
+        long item = session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision, new("Rice", "KG", 10000));
+        var product = session.ReadPosPreviewProduct(a, x.LocationId, item);
+        var unit = product.Units.Single(u => u.IsBase);
+        var cart = new PosPreviewCart();
+        cart.Add(product.Select(unit.Id), 10000);
+        var input = new ReceiptInput(item, product.Revision, unit.Id, 10000, 7000);
+        using var db = LocalDatabase.Open(path);
+        using var cmd = db.CreateCommand();
+        void Execute(string sql) { cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
+        Execute("UPDATE InstallationSettings SET SetupComplete=1; UPDATE Businesses SET SetupComplete=1;");
+        string saleKey = Guid.NewGuid().ToString("N");
+        var sale = SaleWriter.Post(path, x, saleKey, cart.Lines, 100000, 100000, 0, 100000, false, party);
+        string purchaseKey = Guid.NewGuid().ToString("N");
+        IncomingReceipt Purchase() => IncomingStockWriter.PostPurchase(path, x, purchaseKey, [input],
+            70000, party, "INV-1", 20000, 0, false, credit: true);
+        var invoice = Purchase();
+        Check(Purchase() == invoice, "Credit purchase replay does not duplicate liability");
+        var ledger = PartyLedgerService.Read(path, x, party);
+        Check(ledger.ReceivablePaise == 0 && ledger.PayablePaise == 50000 &&
+            ledger.Invoices.Count == 2 && ledger.Invoices.Single(i => i.Id == sale.Id).Balance.PaymentStatus == "Paid",
+            "One party has independent customer and supplier invoices");
+        string key = Guid.NewGuid().ToString("N");
+        PartyPaymentReceipt Pay() => PartyLedgerService.Pay(path, x, party, invoice.Id, key, 20000, 50000, "UPI", true);
+        Execute("""
+            CREATE TRIGGER TestRejectPartyPayment BEFORE INSERT ON AuditEvents
+            WHEN NEW.Action='PaySupplier' BEGIN SELECT RAISE(ABORT,'Synthetic ledger failure'); END;
+            """);
+        Reject<SqliteException>(() => Pay(), "Late payment failure rolls back allocation");
+        Check(PartyLedgerService.Read(path, x, party).PayablePaise == 50000, "Liability unchanged after failure");
+        Execute("DROP TRIGGER TestRejectPartyPayment;");
+        var payment = Pay();
+        Check(Pay() == payment && PartyLedgerService.Read(path, x, party).PayablePaise == 30000,
+            "Supplier payment posts once");
+        Reject<InvalidOperationException>(() => PartyLedgerService.Pay(path, x, party, invoice.Id,
+            Guid.NewGuid().ToString("N"), 10000, 50000, "Cash", false), "Stale outstanding rejected");
+        Reject<ArgumentException>(() => PartyLedgerService.Pay(path, x, party, invoice.Id,
+            Guid.NewGuid().ToString("N"), 10000, 30000, "UPI", false), "Unconfirmed UPI rejected");
+        Reject<ArgumentException>(() => PartyLedgerService.Read(path, y, party), "Cross-business ledger denied");
+        PartyLedgerService.Pay(path, x, party, invoice.Id, Guid.NewGuid().ToString("N"), 30000, 30000, "Cash", false);
+        Check(PartyLedgerService.Read(path, x, party).PayablePaise == 0, "Supplier fully settled");
+        Reject<InvalidOperationException>(() => PartyLedgerService.Pay(path, x, party, invoice.Id,
+            Guid.NewGuid().ToString("N"), 1, 1, "Cash", false), "Paid invoice cannot be overpaid");
+        // Synthetic unpaid customer document: the future authorized credit-sale writer
+        // must additionally enforce credit limit and due date before posting.
+        Execute($"""
+            INSERT INTO Documents(BusinessId,LocationId,Type,State,Series,PartyId,Currency,BusinessDate,
+                CreatedUtc,ActorUserId,SubtotalPaise,DiscountPaise,TotalPaise,ReceiptProfileId,PartyNameSnapshot)
+            SELECT {a},{x.LocationId},'Sale','Draft','S',{party},'INR','2026-12-06',
+                '2026-12-06T00:00:00Z',{x.OwnerId},100000,0,100000,Id,'Trader'
+            FROM ReceiptProfiles WHERE BusinessId={a} LIMIT 1;
+            INSERT INTO DocumentLines(BusinessId,DocumentId,LineNo,BusinessProductId,ProductUnitId,
+                ProductNameSnapshot,UnitCodeSnapshot,QuantityTicks,BaseQuantityTicks,ConversionNumerator,
+                ConversionDenominator,RatePaise,GrossPaise,DiscountPaise,NetPaise,StockApplicable)
+            VALUES({a},last_insert_rowid(),1,{item},{unit.Id},'Rice','KG',10000,10000,1,1,10000,100000,0,100000,0);
+            UPDATE Documents SET State='Posted',Number=2,PostedUtc='2026-12-06T00:00:00Z',
+                RequestKey='synthetic-credit',RequestHash=printf('%064d',1)
+            WHERE BusinessId={a} AND State='Draft';
+            """);
+        var customerInvoice = PartyLedgerService.Read(path, x, party).Invoices.Single(i => i.Balance.OutstandingPaise == 100000);
+        PartyLedgerService.Pay(path, x, party, customerInvoice.Id, Guid.NewGuid().ToString("N"),
+            40000, 100000, "Cash", false);
+        ledger = PartyLedgerService.Read(path, x, party);
+        Check(ledger.ReceivablePaise == 60000 && ledger.PayablePaise == 0 &&
+            ledger.Invoices.Single(i => i.Id == customerInvoice.Id).Balance.PaymentStatus == "Partial",
+            "Customer collection reduces only receivable");
+        cmd.CommandText = "PRAGMA foreign_key_check;";
+        Check(cmd.ExecuteScalar() is null, "Party ledger foreign keys");
     }
 
     private static void PartyIdentityTests(string folder)
