@@ -11,7 +11,7 @@ internal static class SidebarView
     internal static void Render(StackPanel navigation,
         SetupPage page, bool developerSignedIn, bool isOwnerMode, OwnerBusinessPreview? preview,
         Button newShop, Button listShops, Button licencePage, Button logout,
-        Button productsNav, Button ownerSwitch, Button ownerBack, Button databaseStudio, Button posPreview, Button partiesNav, Button purchaseNav)
+        Button productsNav, Button ownerSwitch, Button ownerBack, Button databaseStudio, Button posPreview, Button partiesNav, Button purchaseNav, Button inventoryNav)
     {
         var kind = SetupNavigation.WorkspaceKind(developerSignedIn, isOwnerMode, preview is not null);
         navigation.Children.Add(Copy("BusinessLite", 29, Brushes.White, true));
@@ -44,6 +44,8 @@ internal static class SidebarView
                     NavButton(navigation, posPreview, false);
                 if (preview.Modules.HasFlag(ShopModules.Purchase))
                     NavButton(navigation, purchaseNav, false);
+                if (preview.Modules.HasFlag(ShopModules.Inventory))
+                    NavButton(navigation, inventoryNav, false);
                 var masters = Copy("MASTERS", 11, ThemePalette.Get("Line"), true);
                 masters.Margin = new Thickness(8, 6, 0, 5); navigation.Children.Add(masters);
                 NavButton(navigation, productsNav, SetupNavigation.IsProductPage(page));

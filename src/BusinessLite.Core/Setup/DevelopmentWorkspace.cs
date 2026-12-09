@@ -197,7 +197,7 @@ public sealed class DevelopmentWorkspace : IDisposable
         return Task.Run(() => CheckoutOperation<InvoiceSnapshot?>(() => session.ReadPostedInvoice(scope, id), null));
     }
 
-    private Task<ProductOperationResult<T>> PurchaseOperation<T>(OwnerBusinessPreview expected,
+    private Task<ProductOperationResult<T>> ScopedOperation<T>(OwnerBusinessPreview expected,
         Func<OwnerPreviewSession, OwnerBusinessPreview, T> action, T fallback)
     {
         if (!TryCaptureProductScope(out var session, out var scope) || scope != expected)
@@ -206,32 +206,49 @@ public sealed class DevelopmentWorkspace : IDisposable
     }
 
     internal Task<ProductOperationResult<PosPreviewProduct?>> ReadPurchaseProductAsync(OwnerBusinessPreview expected, long id)
-        => PurchaseOperation<PosPreviewProduct?>(expected, (session, scope) => session.ReadPurchaseProduct(scope, id), null);
+        => ScopedOperation<PosPreviewProduct?>(expected, (session, scope) => session.ReadPurchaseProduct(scope, id), null);
 
     internal Task<ProductOperationResult<PurchaseItemInfo?>> ReadPurchaseItemInfoAsync(OwnerBusinessPreview expected, long id, long unitId)
-        => PurchaseOperation<PurchaseItemInfo?>(expected, (session, scope) => session.ReadPurchaseItemInfo(scope, id, unitId), null);
+        => ScopedOperation<PurchaseItemInfo?>(expected, (session, scope) => session.ReadPurchaseItemInfo(scope, id, unitId), null);
 
     internal Task<ProductOperationResult<IReadOnlyList<PartyContact>>> SearchPurchaseSuppliersAsync(OwnerBusinessPreview expected, string term)
-        => PurchaseOperation(expected, (session, scope) => session.SearchPurchaseSuppliers(scope, term),
+        => ScopedOperation(expected, (session, scope) => session.SearchPurchaseSuppliers(scope, term),
             (IReadOnlyList<PartyContact>)Array.Empty<PartyContact>());
 
     internal Task<ProductOperationResult<IReadOnlyList<InvoiceListRow>>> ReadPurchaseHistoryAsync(OwnerBusinessPreview expected)
-        => PurchaseOperation(expected, (session, scope) => session.ReadPurchaseHistory(scope),
+        => ScopedOperation(expected, (session, scope) => session.ReadPurchaseHistory(scope),
             (IReadOnlyList<InvoiceListRow>)Array.Empty<InvoiceListRow>());
 
     internal Task<ProductOperationResult<PendingPurchase?>> ResolvePurchaseAsync(OwnerBusinessPreview expected)
-        => PurchaseOperation<PendingPurchase?>(expected, (session, scope) => session.ResolvePendingPurchase(scope), null);
+        => ScopedOperation<PendingPurchase?>(expected, (session, scope) => session.ResolvePendingPurchase(scope), null);
 
     internal Task<ProductOperationResult<PendingPurchase?>> PostPurchaseAsync(OwnerBusinessPreview expected,
         IReadOnlyList<ReceiptInput> lines, long total, long? supplier, string? reference, long cash, long upi, bool confirmed, bool credit)
     {
         var snapshot = lines.ToArray();
-        return PurchaseOperation<PendingPurchase?>(expected, (session, scope) =>
+        return ScopedOperation<PendingPurchase?>(expected, (session, scope) =>
             session.PostOperationalPurchase(scope, snapshot, total, supplier, reference, cash, upi, confirmed, credit), null);
     }
 
     internal Task<ProductOperationResult<bool>> AcknowledgePurchaseAsync(OwnerBusinessPreview expected, PendingPurchase pending)
-        => PurchaseOperation(expected, (session, scope) => session.AcknowledgePendingPurchase(scope, pending), false);
+        => ScopedOperation(expected, (session, scope) => session.AcknowledgePendingPurchase(scope, pending), false);
+
+    internal Task<ProductOperationResult<IReadOnlyList<InventoryRow>>> ReadInventoryAsync(OwnerBusinessPreview expected, string query, long after)
+        => ScopedOperation(expected, (session, scope) => session.ReadInventory(scope, query, after),
+            (IReadOnlyList<InventoryRow>)Array.Empty<InventoryRow>());
+
+    internal Task<ProductOperationResult<IReadOnlyList<InventoryMovement>>> ReadInventoryMovementsAsync(OwnerBusinessPreview expected, long id)
+        => ScopedOperation(expected, (session, scope) => session.ReadInventoryMovements(scope, id),
+            (IReadOnlyList<InventoryMovement>)Array.Empty<InventoryMovement>());
+
+    internal Task<ProductOperationResult<PendingOpening?>> ResolveOpeningAsync(OwnerBusinessPreview expected)
+        => ScopedOperation<PendingOpening?>(expected, (session, scope) => session.ResolveOpening(scope), null);
+
+    internal Task<ProductOperationResult<PendingOpening?>> PostOpeningAsync(OwnerBusinessPreview expected, ReceiptInput line)
+        => ScopedOperation<PendingOpening?>(expected, (session, scope) => session.PostOpening(scope, line), null);
+
+    internal Task<ProductOperationResult<bool>> AcknowledgeOpeningAsync(OwnerBusinessPreview expected, PendingOpening pending)
+        => ScopedOperation(expected, (session, scope) => session.AcknowledgeOpening(scope, pending), false);
 
     internal Task<ProductOperationResult<PendingSale?>> ResolveSaleAsync(OwnerBusinessPreview expected)
     {

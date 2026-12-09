@@ -477,6 +477,8 @@ internal static class StagedProductTests
         var purchase = Create(p, false);
         var opening = Create(w, true);
         var combined = Create(k, true);
+        long newStockId = session.CreateStagedProduct(w.BusinessId, w.LocationId, w.SettingsRevision,
+            new("Sugar", "KG", null, true));
         using var db = LocalDatabase.Open(path);
         using var cmd = db.CreateCommand();
         void Execute(string sql) { cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
@@ -553,6 +555,27 @@ internal static class StagedProductTests
         Check(live.ResolvePendingPurchase(current) is null && live.ReadPurchaseHistory(current).Count == 2 &&
             Count($"SELECT COUNT(*) FROM StockBalances WHERE BusinessId={a};") == 0,
             "Purchase-only history and no stock movement");
+        var warehouse = live.ListBusinesses().Single(x => x.BusinessId == b);
+        var inventory = live.ReadInventory(warehouse, "");
+        var sugar = inventory.Single(x => x.Id == newStockId);
+        Check(sugar.EpochCount == 0 && sugar.Ticks is null &&
+            inventory.Single(x => x.Id == opening.ProductId).Ticks == 50000, "Inventory-only stock list");
+        Reject<InvalidOperationException>(() => live.ReadInventory(current, ""), "Inventory OFF denied");
+        valid = false;
+        Reject<UnauthorizedAccessException>(() => live.PostOpening(warehouse,
+            new(sugar.Id, sugar.Revision, sugar.UnitId, sugar.Scale * 2L, 4000)), "Unlicensed opening denied");
+        valid = true;
+        var newOpening = live.PostOpening(warehouse, new(sugar.Id, sugar.Revision, sugar.UnitId, sugar.Scale * 2L, 4000));
+        Check(newOpening.Receipt is not null && live.ResolveOpening(warehouse) == newOpening,
+            "Opening stock recovery");
+        Reject<InvalidOperationException>(() => live.PostOpening(warehouse,
+            new(sugar.Id, sugar.Revision, sugar.UnitId, sugar.Scale * 2L, 4000)), "Pending opening blocks repeat");
+        live.AcknowledgeOpening(warehouse, newOpening);
+        var savedStock = live.ReadInventory(warehouse, "Sugar").Single();
+        Check(savedStock.Ticks == sugar.Scale * 2L && savedStock.ValuePaise == 8000 &&
+            live.ReadInventoryMovements(warehouse, sugar.Id).Single().Change == 2m &&
+            Count($"SELECT COUNT(*) FROM Payments WHERE BusinessId={b};") == 0,
+            "Standalone opening posts stock and movement without payments");
         cmd.CommandText = "PRAGMA foreign_key_check;";
         Check(cmd.ExecuteScalar() is null, "Incoming documents foreign keys");
     }

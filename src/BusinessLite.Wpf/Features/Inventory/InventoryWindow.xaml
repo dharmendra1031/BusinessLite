@@ -1,0 +1,65 @@
+<Window x:Class="BusinessLite.Wpf.InventoryWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="BusinessLite — Inventory" Width="1050" Height="700" MinWidth="780" MinHeight="530"
+        WindowStartupLocation="CenterOwner" Background="#F4F7FC" PreviewKeyDown="KeyboardShortcut">
+    <Window.Resources>
+        <Style TargetType="Button"><Setter Property="Padding" Value="10,6" /><Setter Property="Margin" Value="3" /></Style>
+    </Window.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="#132744" Padding="14">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Close" Click="CloseClick" />
+                <StackPanel><TextBlock Text="Inventory" FontSize="24" Foreground="White" FontWeight="SemiBold" />
+                    <TextBlock x:Name="identity" Foreground="#D4E3F6" /></StackPanel>
+            </DockPanel>
+        </Border>
+        <TextBlock DockPanel.Dock="Bottom" x:Name="status" Margin="12" TextWrapping="Wrap" />
+        <Grid x:Name="workspacePanel" Margin="12">
+            <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="210" /></Grid.RowDefinitions>
+            <DockPanel>
+                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <TextBox x:Name="search" Width="240" Height="34" MaxLength="100" AutomationProperties.Name="Find product" />
+                    <Button Content="Search (F2)" Click="SearchClick" />
+                    <Button Content="First page" Click="SearchClick" />
+                    <Button x:Name="next" Content="Next page" Click="NextClick" />
+                </WrapPanel>
+                <DataGrid x:Name="stock" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                          SelectionMode="Single" SelectionChanged="Selected" EnableRowVirtualization="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" />
+                        <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="*" />
+                        <DataGridTextColumn Header="Current stock" Binding="{Binding Quantity}" Width="*" />
+                        <DataGridTextColumn Header="Stock value" Binding="{Binding Value}" Width="*" />
+                        <DataGridTextColumn Header="Status" Binding="{Binding State}" Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+            <Grid Grid.Row="1" Margin="0,12,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
+                <Border BorderBrush="#D5DFEB" BorderThickness="1" Background="White" Padding="10" Margin="0,0,10,0">
+                    <StackPanel x:Name="openingPanel">
+                        <TextBlock x:Name="selectedName" Text="Select a product" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock x:Name="quantityLabel" Text="Opening quantity" Margin="0,6,0,0" />
+                        <TextBox x:Name="quantity" Height="30" MaxLength="24" />
+                        <TextBlock Text="Purchase cost per base unit (optional)" Margin="0,6,0,0" />
+                        <TextBox x:Name="cost" Height="30" MaxLength="20" />
+                        <Button x:Name="save" Content="Save opening stock" Click="SaveClick" Background="#19488F" Foreground="White" />
+                    </StackPanel>
+                </Border>
+                <DockPanel Grid.Column="1">
+                    <TextBlock DockPanel.Dock="Top" Text="Recent stock movements (latest 50)" FontWeight="SemiBold" Margin="0,0,0,5" />
+                    <DataGrid x:Name="movements" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="*" />
+                            <DataGridTextColumn Header="Ref" Binding="{Binding Number}" Width="*" />
+                            <DataGridTextColumn Header="Type" Binding="{Binding Kind}" Width="*" />
+                            <DataGridTextColumn Header="Change" Binding="{Binding Change}" Width="*" />
+                            <DataGridTextColumn Header="Balance" Binding="{Binding Balance}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Grid>
+        </Grid>
+    </DockPanel>
+</Window>

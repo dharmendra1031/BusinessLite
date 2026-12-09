@@ -21,6 +21,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private readonly Button posPreview = new() { Content = "Start billing" };
     private readonly Button partiesNav = new() { Content = "Party master" };
     private readonly Button purchaseNav = new() { Content = "Purchases" };
+    private readonly Button inventoryNav = new() { Content = "Inventory" };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private SetupPage currentPage;
     private PasswordBox? ActiveDeveloperInput() => currentPage switch
@@ -59,6 +60,19 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         {
             if (!workspaceState.HasProductScope || feedback.IsBusy || preview is not { } selected) return;
             var window = new PartyRegisterWindow(workspaceState, selected) { Owner = this };
+            window.ShowDialog();
+            if (window.AccessDenied) authentication.OwnerLoginPage();
+        };
+        inventoryNav.Click += (_, _) =>
+        {
+            if (!workspaceState.HasProductScope || feedback.IsBusy || preview is not { } selected ||
+                !selected.Modules.HasFlag(ShopModules.Inventory)) return;
+            if (!selected.InstallationSetupComplete || !selected.BusinessSetupComplete)
+            {
+                MessageBox.Show(this, "Complete business setup before using inventory.", "Inventory");
+                return;
+            }
+            var window = new InventoryWindow(workspaceState, selected) { Owner = this };
             window.ShowDialog();
             if (window.AccessDenied) authentication.OwnerLoginPage();
         };
@@ -216,7 +230,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         SidebarView.Render(navigation, page, signedIn, ownerMode, preview,
             businessFeature.View.NewShop, businessFeature.View.ListShops,
             licenceFeature.View.LicencePage, authentication.Logout,
-            productFeature.NavigationButton, authentication.OwnerSwitch, authentication.OwnerBack, databaseStudio, posPreview, partiesNav, purchaseNav);
+            productFeature.NavigationButton, authentication.OwnerSwitch, authentication.OwnerBack, databaseStudio, posPreview, partiesNav, purchaseNav, inventoryNav);
         body.Children.Add(Copy(SetupNavigation.Breadcrumb(page, signedIn, preview is not null), 12, Muted, true));
         var heading = Copy(title, preview is not null ? 26 : 32, Ink, true);
         heading.Margin = new Thickness(0, 7, 0, 6);
