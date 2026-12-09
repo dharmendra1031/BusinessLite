@@ -125,9 +125,18 @@ public sealed partial class OwnerPreviewSession
             string date = BusinessDate.FromUtc(now, zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             string hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
             {
-                scope.BusinessId, scope.LocationId, scope.OwnerId, scope.SettingsRevision,
-                Product = product.Id, countedAgainst.Revision, countedAgainst.Epoch, countedAgainst.StockRevision,
-                Before = before, Counted = counted, Reason = reason, UnitCost = unitCost
+                scope.BusinessId,
+                scope.LocationId,
+                scope.OwnerId,
+                scope.SettingsRevision,
+                Product = product.Id,
+                countedAgainst.Revision,
+                countedAgainst.Epoch,
+                countedAgainst.StockRevision,
+                Before = before,
+                Counted = counted,
+                Reason = reason,
+                UnitCost = unitCost
             })));
             using (var file = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
