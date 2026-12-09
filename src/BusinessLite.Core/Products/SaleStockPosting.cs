@@ -63,7 +63,7 @@ internal static class SaleStockPosting
     }
 
     internal static void Deduct(SqliteConnection db, SqliteTransaction tx, OwnerBusinessPreview scope,
-        SaleStockBalance balance, long sourceLineId, long quantity, long? cost, string utc)
+        SaleStockBalance balance, long sourceLineId, long quantity, long? cost, string utc, string leg = "Sale")
     {
         if (quantity <= 0 || quantity > balance.Ticks || cost != balance.AllocateCost(quantity))
             throw new InvalidOperationException("Stock quantity or valuation changed.");
@@ -92,12 +92,13 @@ internal static class SaleStockPosting
         cmd.CommandText = """
             INSERT INTO StockMovements(BusinessId,LocationId,BusinessProductId,SourceLineId,Leg,Epoch,
                 DeltaBaseTicks,DeltaValuePaise,ResultBaseTicks,CreatedUtc,ActorUserId)
-            VALUES($b,$l,$p,$line,'Sale',$epoch,$delta,$cost,$remaining,$utc,$actor);
+            VALUES($b,$l,$p,$line,$leg,$epoch,$delta,$cost,$remaining,$utc,$actor);
             """;
         cmd.Parameters.AddWithValue("$b", scope.BusinessId);
         cmd.Parameters.AddWithValue("$l", scope.LocationId);
         cmd.Parameters.AddWithValue("$p", balance.ProductId);
         cmd.Parameters.AddWithValue("$line", sourceLineId);
+        cmd.Parameters.AddWithValue("$leg", leg);
         cmd.Parameters.AddWithValue("$epoch", balance.Epoch);
         cmd.Parameters.AddWithValue("$delta", -quantity);
         cmd.Parameters.AddWithValue("$cost", (object?)(-cost) ?? DBNull.Value);

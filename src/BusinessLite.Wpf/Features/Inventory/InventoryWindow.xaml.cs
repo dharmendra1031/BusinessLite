@@ -23,7 +23,7 @@ internal sealed partial class InventoryWindow : Window
         InitializeComponent();
         identity.Text = scope.BusinessName + " / " + scope.LocationName + " • " + scope.Currency;
         openingPanel.IsEnabled = false;
-        Loaded += async (_, _) => await RunAsync(async () => { await ResolveAsync(); await LoadAsync(0); });
+        Loaded += async (_, _) => await RunAsync(async () => { await ResolveAsync(); if (!AccessDenied) await ResolveAdjustmentAsync(); await LoadAsync(0); });
         Closing += (_, e) => { if (busy) e.Cancel = true; };
     }
 
@@ -50,7 +50,8 @@ internal sealed partial class InventoryWindow : Window
     {
         openingPanel.IsEnabled = false;
         selectedName.Text = "Select a product";
-        quantity.Clear(); cost.Clear();
+        quantity.Clear(); cost.Clear(); reason.Clear();
+        reasonPanel.Visibility = Visibility.Collapsed; difference.Text = "";
         movements.ItemsSource = null;
     }
 
@@ -80,11 +81,65 @@ internal sealed partial class InventoryWindow : Window
         await RunAsync(async () =>
         {
             selectedName.Text = selected.Name;
-            quantityLabel.Text = "Opening quantity (" + selected.Unit + ")";
-            openingPanel.IsEnabled = selected.Source.EpochCount == 0;
+            bool count = selected.Source.EpochCount == 1;
+            quantityLabel.Text = (count ? "Physical quantity (" : "Opening quantity (") + selected.Unit + ")";
+            openingPanel.IsEnabled = selected.Source.EpochCount <= 1;
+            reasonPanel.Visibility = count ? Visibility.Visible : Visibility.Collapsed;
+            save.Content = count ? "Save stock count" : "Save opening stock";
+            costLabel.Text = count ? "Cost of added units (optional; blank uses existing average if known)" :
+                "Purchase cost per base unit (optional)";
+            quantity.Text = count ? selected.Quantity : "";
+            UpdateDifference();
             var result = await workspace.ReadInventoryMovementsAsync(scope, selected.Source.Id);
             if (Accepted(result)) movements.ItemsSource = result.Value;
         });
+    }
+
+    private void CountChanged(object sender, TextChangedEventArgs e)
+    {
+        if (difference is not null && cost is not null && stock is not null) UpdateDifference();
+    }
+
+    private void UpdateDifference()
+    {
+        if (stock.SelectedItem is not StockDisplay row || row.Source.Ticks is not long before)
+        {
+            difference.Text = "";
+            cost.IsEnabled = true;
+            return;
+        }
+        try
+        {
+            long counted = Parse(quantity.Text, row.Source.Scale, QuantityConversion.MaximumQuantityTicks);
+            long delta = counted - before;
+            difference.Text = "System: " + row.Quantity + " " + row.Unit + " • Difference: " +
+                ((decimal)delta / row.Source.Scale).ToString("+0.######;-0.######;0", CultureInfo.InvariantCulture);
+            cost.IsEnabled = delta > 0;
+            if (delta <= 0) cost.Clear();
+        }
+        catch (ArgumentException) { difference.Text = "Enter physical quantity."; cost.IsEnabled = false; }
+    }
+
+    private async Task<bool> ResolveAdjustmentAsync()
+    {
+        var result = await workspace.ResolveAdjustmentAsync(scope);
+        if (!Accepted(result)) return false;
+        if (result.Value is not { } pending) return true;
+        await FinishAdjustmentAsync(pending);
+        return false;
+    }
+
+    private async Task FinishAdjustmentAsync(PendingAdjustment pending)
+    {
+        string message = pending.Receipt is { } receipt
+            ? "Stock adjustment " + receipt.Series + "-" + receipt.Number + " saved."
+            : "Pending adjustment was not saved. Refresh stock and recount.";
+        MessageBox.Show(this, message, "Stock count", MessageBoxButton.OK, MessageBoxImage.Information);
+        if (Accepted(await workspace.AcknowledgeAdjustmentAsync(scope, pending)))
+        {
+            await LoadAsync(0);
+            status.Text = message;
+        }
     }
 
     private static long Parse(string text, int scale, long max)
@@ -119,10 +174,24 @@ internal sealed partial class InventoryWindow : Window
 
     private async void SaveClick(object sender, RoutedEventArgs e) => await RunAsync(async () =>
     {
-        if (!await ResolveAsync()) return;
-        if (stock.SelectedItem is not StockDisplay row || row.Source.EpochCount != 0)
-            throw new ArgumentException("Select a product without an opening stock record.");
+        if (!await ResolveAsync() || !await ResolveAdjustmentAsync()) return;
+        if (stock.SelectedItem is not StockDisplay row || row.Source.EpochCount > 1)
+            throw new ArgumentException("Select a product with a valid stock record.");
         long ticks = Parse(quantity.Text, row.Source.Scale, QuantityConversion.MaximumQuantityTicks);
+        if (row.Source.EpochCount == 1)
+        {
+            if (row.Source.Ticks == ticks) { status.Text = "Physical count matches system stock. No adjustment needed."; return; }
+            if (reason.Text.Trim().Length < 3) throw new ArgumentException("Enter the reason for the difference.");
+            long? addedCost = ticks > row.Source.Ticks && !string.IsNullOrWhiteSpace(cost.Text)
+                ? Parse(cost.Text, 100, 100_000_000_000) : null;
+            if (MessageBox.Show(this, difference.Text + "\nReason: " + reason.Text.Trim() +
+                "\nSave this stock adjustment? No payment will be created.", "Confirm stock count",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            var adjusted = await workspace.PostAdjustmentAsync(scope, row.Source, ticks, reason.Text, addedCost);
+            if (Accepted(adjusted) && adjusted.Value is { } adjustment) await FinishAdjustmentAsync(adjustment);
+            else if (!AccessDenied) status.Text += " Refresh and check the count before retrying.";
+            return;
+        }
         if (ticks <= 0) throw new ArgumentException("Enter a positive opening quantity.");
         long? price = string.IsNullOrWhiteSpace(cost.Text) ? null : Parse(cost.Text, 100, 100_000_000_000);
         if (MessageBox.Show(this, "Record " + quantity.Text + " " + row.Unit + " opening stock for " + row.Name +

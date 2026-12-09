@@ -250,6 +250,16 @@ public sealed class DevelopmentWorkspace : IDisposable
     internal Task<ProductOperationResult<bool>> AcknowledgeOpeningAsync(OwnerBusinessPreview expected, PendingOpening pending)
         => ScopedOperation(expected, (session, scope) => session.AcknowledgeOpening(scope, pending), false);
 
+    internal Task<ProductOperationResult<PendingAdjustment?>> ResolveAdjustmentAsync(OwnerBusinessPreview expected)
+        => ScopedOperation<PendingAdjustment?>(expected, (session, scope) => session.ResolveAdjustment(scope), null);
+
+    internal Task<ProductOperationResult<PendingAdjustment?>> PostAdjustmentAsync(OwnerBusinessPreview expected,
+        InventoryRow row, long counted, string reason, long? cost)
+        => ScopedOperation<PendingAdjustment?>(expected, (session, scope) => session.PostAdjustment(scope, row, counted, reason, cost), null);
+
+    internal Task<ProductOperationResult<bool>> AcknowledgeAdjustmentAsync(OwnerBusinessPreview expected, PendingAdjustment pending)
+        => ScopedOperation(expected, (session, scope) => session.AcknowledgeAdjustment(scope, pending), false);
+
     internal Task<ProductOperationResult<PendingSale?>> ResolveSaleAsync(OwnerBusinessPreview expected)
     {
         if (!TryCaptureProductScope(out var session, out var scope) || scope != expected)

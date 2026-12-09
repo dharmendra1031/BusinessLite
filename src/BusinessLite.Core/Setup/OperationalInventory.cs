@@ -4,8 +4,8 @@ using BusinessLite.Core.Products;
 namespace BusinessLite.Core.Setup;
 
 internal sealed record InventoryRow(long Id, string Name, long Revision, long UnitId, string Unit,
-    int Scale, long EpochCount, long? Ticks, long? ValuePaise);
-internal sealed record InventoryMovement(string Date, string Number, string Kind, decimal Change, decimal Balance);
+    int Scale, long EpochCount, long? Ticks, long? ValuePaise, long? Epoch, long? StockRevision);
+internal sealed record InventoryMovement(string Date, string Number, string Kind, decimal Change, decimal Balance, string Reason);
 internal sealed record PendingOpening(string Key, SaleReceipt? Receipt);
 
 public sealed partial class OwnerPreviewSession
@@ -24,7 +24,9 @@ public sealed partial class OwnerPreviewSession
                     cmd.CommandText = """
                         SELECT bp.Id,bp.DisplayName,bp.Revision,pu.Id,u.Code,u.TicksPerUnit,
                             COUNT(sb.Epoch),CASE WHEN COUNT(sb.Epoch)=1 THEN MAX(sb.BaseTicks) END,
-                            CASE WHEN COUNT(sb.Epoch)=1 THEN MAX(sb.ValuePaise) END
+                            CASE WHEN COUNT(sb.Epoch)=1 THEN MAX(sb.ValuePaise) END,
+                            CASE WHEN COUNT(sb.Epoch)=1 THEN MAX(sb.Epoch) END,
+                            CASE WHEN COUNT(sb.Epoch)=1 THEN MAX(sb.Revision) END
                         FROM BusinessProducts bp
                         JOIN ProductUnits pu ON pu.BusinessId=bp.BusinessId AND pu.BusinessProductId=bp.Id AND pu.IsBase=1
                         JOIN Units u ON u.Id=pu.UnitId
@@ -43,7 +45,8 @@ public sealed partial class OwnerPreviewSession
                     while (row.Read())
                         result.Add(new(row.GetInt64(0), row.GetString(1), row.GetInt64(2), row.GetInt64(3),
                             row.GetString(4), row.GetInt32(5), row.GetInt64(6),
-                            row.IsDBNull(7) ? null : row.GetInt64(7), row.IsDBNull(8) ? null : row.GetInt64(8)));
+                            row.IsDBNull(7) ? null : row.GetInt64(7), row.IsDBNull(8) ? null : row.GetInt64(8),
+                            row.IsDBNull(9) ? null : row.GetInt64(9), row.IsDBNull(10) ? null : row.GetInt64(10)));
                     return (IReadOnlyList<InventoryRow>)result.AsReadOnly();
                 });
         }
@@ -60,7 +63,9 @@ public sealed partial class OwnerPreviewSession
                     using var cmd = db.CreateCommand();
                     cmd.Transaction = tx;
                     cmd.CommandText = """
-                        SELECT d.BusinessDate,d.Series,d.Number,m.Leg,m.DeltaBaseTicks,m.ResultBaseTicks,u.TicksPerUnit
+                        SELECT d.BusinessDate,d.Series,d.Number,m.Leg,m.DeltaBaseTicks,m.ResultBaseTicks,u.TicksPerUnit,
+                            COALESCE((SELECT a.Summary FROM AuditEvents a WHERE a.BusinessId=m.BusinessId
+                                AND a.Action='PostAdjustment' AND a.Target='StockAdjustment:'||d.Id ORDER BY a.Id DESC LIMIT 1),'')
                         FROM StockMovements m JOIN DocumentLines dl ON dl.BusinessId=m.BusinessId AND dl.Id=m.SourceLineId
                         JOIN Documents d ON d.BusinessId=dl.BusinessId AND d.Id=dl.DocumentId AND d.State='Posted'
                         JOIN ProductUnits pu ON pu.BusinessId=m.BusinessId AND pu.BusinessProductId=m.BusinessProductId AND pu.IsBase=1
@@ -75,7 +80,7 @@ public sealed partial class OwnerPreviewSession
                     var result = new List<InventoryMovement>();
                     while (row.Read())
                         result.Add(new(row.GetString(0), row.GetString(1) + "-" + row.GetInt64(2), row.GetString(3),
-                            (decimal)row.GetInt64(4) / row.GetInt32(6), (decimal)row.GetInt64(5) / row.GetInt32(6)));
+                            (decimal)row.GetInt64(4) / row.GetInt32(6), (decimal)row.GetInt64(5) / row.GetInt32(6), row.GetString(7)));
                     return (IReadOnlyList<InventoryMovement>)result.AsReadOnly();
                 });
         }

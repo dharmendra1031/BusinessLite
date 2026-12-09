@@ -16,7 +16,7 @@
         </Border>
         <TextBlock DockPanel.Dock="Bottom" x:Name="status" Margin="12" TextWrapping="Wrap" />
         <Grid x:Name="workspacePanel" Margin="12">
-            <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="210" /></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="260" /></Grid.RowDefinitions>
             <DockPanel>
                 <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                     <TextBox x:Name="search" Width="240" Height="34" MaxLength="100" AutomationProperties.Name="Find product" />
@@ -41,8 +41,13 @@
                     <StackPanel x:Name="openingPanel">
                         <TextBlock x:Name="selectedName" Text="Select a product" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock x:Name="quantityLabel" Text="Opening quantity" Margin="0,6,0,0" />
-                        <TextBox x:Name="quantity" Height="30" MaxLength="24" />
-                        <TextBlock Text="Purchase cost per base unit (optional)" Margin="0,6,0,0" />
+                        <TextBox x:Name="quantity" Height="30" MaxLength="24" TextChanged="CountChanged" />
+                        <TextBlock x:Name="difference" TextWrapping="Wrap" />
+                        <StackPanel x:Name="reasonPanel" Visibility="Collapsed">
+                            <TextBlock Text="Reason for difference" />
+                            <TextBox x:Name="reason" Height="28" MaxLength="200" />
+                        </StackPanel>
+                        <TextBlock x:Name="costLabel" Text="Purchase cost per base unit (optional)" Margin="0,6,0,0" TextWrapping="Wrap" />
                         <TextBox x:Name="cost" Height="30" MaxLength="20" />
                         <Button x:Name="save" Content="Save opening stock" Click="SaveClick" Background="#19488F" Foreground="White" />
                     </StackPanel>
@@ -56,6 +61,7 @@
                             <DataGridTextColumn Header="Type" Binding="{Binding Kind}" Width="*" />
                             <DataGridTextColumn Header="Change" Binding="{Binding Change}" Width="*" />
                             <DataGridTextColumn Header="Balance" Binding="{Binding Balance}" Width="*" />
+                            <DataGridTextColumn Header="Reason" Binding="{Binding Reason}" Width="2*" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>

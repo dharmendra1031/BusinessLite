@@ -576,6 +576,25 @@ internal static class StagedProductTests
             live.ReadInventoryMovements(warehouse, sugar.Id).Single().Change == 2m &&
             Count($"SELECT COUNT(*) FROM Payments WHERE BusinessId={b};") == 0,
             "Standalone opening posts stock and movement without payments");
+        var loss = live.PostAdjustment(warehouse, savedStock, sugar.Scale, "Physical count shortage", null);
+        Check(loss.Receipt is not null && live.ResolveAdjustment(warehouse) == loss, "Adjustment committed and recoverable");
+        Reject<InvalidOperationException>(() => live.PostAdjustment(warehouse, savedStock, 0, "Repeated count", null),
+            "Pending adjustment blocks repeat");
+        live.AcknowledgeAdjustment(warehouse, loss);
+        var remaining = live.ReadInventory(warehouse, "Sugar").Single();
+        Check(remaining.Ticks == sugar.Scale && remaining.ValuePaise == 4000, "Shortage reduces weighted stock value");
+        Reject<InvalidOperationException>(() => live.PostAdjustment(warehouse, savedStock, 0, "Stale physical count", null),
+            "Stale count denied");
+        var gain = live.PostAdjustment(warehouse, remaining, sugar.Scale * 3L, "Physical count surplus", null);
+        live.AcknowledgeAdjustment(warehouse, gain);
+        var increased = live.ReadInventory(warehouse, "Sugar").Single();
+        var movements = live.ReadInventoryMovements(warehouse, sugar.Id);
+        Check(increased.Ticks == sugar.Scale * 3L && increased.ValuePaise == 12000 &&
+            movements[0].Change == 2m && movements[0].Kind == "Adjustment" && movements[0].Reason == "Physical count surplus" &&
+            movements[1].Change == -1m && Count($"SELECT COUNT(*) FROM Payments WHERE BusinessId={b};") == 0,
+            "Surplus uses existing average; movement and reason retained without payments");
+        Reject<ArgumentException>(() => live.PostAdjustment(warehouse, increased, increased.Ticks!.Value, "No difference", null),
+            "Matching count needs no adjustment");
         cmd.CommandText = "PRAGMA foreign_key_check;";
         Check(cmd.ExecuteScalar() is null, "Incoming documents foreign keys");
     }
