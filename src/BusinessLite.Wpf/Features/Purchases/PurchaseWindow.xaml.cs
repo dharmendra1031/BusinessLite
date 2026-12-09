@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using BusinessLite.Core.Parties;
 using BusinessLite.Core.Products;
 using BusinessLite.Core.Setup;
@@ -14,6 +15,8 @@ internal sealed partial class PurchaseWindow : Window
     private readonly List<PurchaseRow> rows = [];
     private PosPreviewProduct? selected;
     private bool busy;
+    private bool paymentEdited, refreshingPayment;
+    private PurchaseItemInfo? currentInfo;
     internal bool AccessDenied { get; private set; }
 
     internal PurchaseWindow(DevelopmentWorkspace workspace, OwnerBusinessPreview scope)
@@ -32,8 +35,8 @@ internal sealed partial class PurchaseWindow : Window
             if (!AccessDenied && rows.Count > 0 && MessageBox.Show(this, "Discard unsaved purchase lines? Pending posting remains recoverable.",
                 "Close purchases", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) e.Cancel = true;
         };
-        cash.TextChanged += (_, _) => credit.IsChecked = false;
-        upi.TextChanged += (_, _) => { upiConfirmed.IsChecked = false; credit.IsChecked = false; };
+        cash.TextChanged += (_, _) => { if (!refreshingPayment) paymentEdited = true; credit.IsChecked = false; UpdateBalance(); };
+        upi.TextChanged += (_, _) => { if (!refreshingPayment) paymentEdited = true; upiConfirmed.IsChecked = false; credit.IsChecked = false; UpdateBalance(); };
         suppliers.SelectionChanged += (_, _) => credit.IsChecked = false;
         Refresh();
     }
@@ -71,9 +74,57 @@ internal sealed partial class PurchaseWindow : Window
     {
         basket.ItemsSource = rows.ToArray();
         total.Text = scope.Currency + " " + Money(Total);
-        cash.Text = Money(Total);
-        upi.Text = "0.00";
-        upiConfirmed.IsChecked = credit.IsChecked = false;
+        refreshingPayment = true;
+        try
+        {
+            if (!paymentEdited) { cash.Text = Money(Total); upi.Text = "0.00"; }
+            // A changed basket must be explicitly reconfirmed, even when payment amounts are retained.
+            upiConfirmed.IsChecked = credit.IsChecked = false;
+        }
+        finally { refreshingPayment = false; }
+        UpdateBalance();
+    }
+
+    private void UpdateBalance()
+    {
+        try
+        {
+            long paid = Parse(cash.Text, 100, QuantityConversion.MaximumLinePaise) +
+                Parse(upi.Text, 100, QuantityConversion.MaximumLinePaise);
+            balance.Text = paid > Total ? "Payment exceeds total by " + Money(paid - Total) :
+                "Remaining to pay: " + scope.Currency + " " + Money(Total - paid);
+        }
+        catch (ArgumentException) { balance.Text = "Enter valid payment amounts."; }
+    }
+
+    private async Task LoadItemInfoAsync()
+    {
+        currentInfo = null;
+        useLastRate.IsEnabled = false;
+        itemInfo.Text = "";
+        if (selected is null || units.SelectedItem is not UnitChoice choice) return;
+        var result = await workspace.ReadPurchaseItemInfoAsync(scope, selected.Id, choice.Source.Id);
+        if (!Accepted(result) || result.Value is not { } info) return;
+        currentInfo = info;
+        itemInfo.Text = info.LastRatePaise is long last
+            ? "Last rate: " + scope.Currency + " " + Money(last) + " • " + info.LastDate +
+                (string.IsNullOrEmpty(info.LastSupplier) ? "" : " • " + info.LastSupplier)
+            : "No previous purchase for this unit.";
+        if (info.Stock is decimal stock)
+            itemInfo.Text += "\nCurrent stock: " + stock.ToString("0.######", CultureInfo.InvariantCulture) + " " + info.BaseUnit;
+        useLastRate.IsEnabled = info.LastRatePaise.HasValue;
+    }
+
+    private async void UnitChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (busy || selected is null) return;
+        rate.Clear(); // A rate for a BAG must not be silently carried to KG.
+        await RunAsync(LoadItemInfoAsync);
+    }
+
+    private void UseLastRateClick(object sender, RoutedEventArgs e)
+    {
+        if (!busy && currentInfo?.LastRatePaise is long last) { rate.Text = Money(last); quantity.Focus(); }
     }
 
     private async Task SearchAsync()
@@ -82,6 +133,7 @@ internal sealed partial class PurchaseWindow : Window
         selected = null;
         units.ItemsSource = null;
         selection.Text = "Select product";
+        currentInfo = null; useLastRate.IsEnabled = false; itemInfo.Text = ""; rate.Clear();
         var result = await workspace.SearchProductsAsync(search.Text);
         if (Accepted(result)) products.ItemsSource = result.Value.ToArray();
     }
@@ -100,8 +152,11 @@ internal sealed partial class PurchaseWindow : Window
             selected = product;
             selection.Text = product.Name;
             units.ItemsSource = product.Units.Select(u => new UnitChoice(u)).ToArray();
-            units.SelectedIndex = 0;
+            units.SelectedItem = units.Items.Cast<UnitChoice>().Single(u => u.Source.IsBase);
+            quantity.Text = "1";
+            await LoadItemInfoAsync();
         });
+        if (!AccessDenied) quantity.Focus();
     }
 
     private void AddClick(object sender, RoutedEventArgs e)
@@ -125,9 +180,31 @@ internal sealed partial class PurchaseWindow : Window
             if (index < 0) rows.Add(row);
             else rows[index] = row;
             Refresh();
-            status.Text = "Purchase line ready. Same product/unit replaces its prior line.";
+            status.Text = "Item added. " + (paymentEdited ? "Review payment amounts before saving." : "Search the next item.");
+            search.Focus(); search.SelectAll();
         }
         catch (ArgumentException ex) { status.Text = ex.Message; }
+    }
+
+    private async void EditClick(object sender, RoutedEventArgs e)
+    {
+        if (busy || basket.SelectedItem is not PurchaseRow row) return;
+        await RunAsync(async () =>
+        {
+            selected = null; units.ItemsSource = null; rate.Clear();
+            var result = await workspace.ReadPurchaseProductAsync(scope, row.Input.ProductId);
+            if (!Accepted(result) || result.Value is not { } product) return;
+            if (product.Revision != row.Input.ProductRevision)
+                throw new ArgumentException("Product changed. Remove the old line and select it again.");
+            selected = product; selection.Text = product.Name;
+            units.ItemsSource = product.Units.Select(u => new UnitChoice(u)).ToArray();
+            units.SelectedItem = units.Items.Cast<UnitChoice>().Single(u => u.Source.Id == row.Input.UnitId);
+            quantity.Text = row.Quantity.ToString("0.######", CultureInfo.InvariantCulture);
+            rate.Text = row.Rate;
+            await LoadItemInfoAsync();
+            status.Text = "Change quantity or rate, then select Add / update line.";
+        });
+        if (!AccessDenied) quantity.Focus();
     }
 
     private void RemoveClick(object sender, RoutedEventArgs e)
@@ -147,7 +224,7 @@ internal sealed partial class PurchaseWindow : Window
     });
     private void SupplierClearClick(object sender, RoutedEventArgs e)
     { if (!busy) { suppliers.ItemsSource = null; supplierSearch.Clear(); reference.Clear(); } }
-    private void FullCash(object sender, RoutedEventArgs e) { if (!busy) { cash.Text = Money(Total); upi.Text = "0.00"; } }
+    private void FullCash(object sender, RoutedEventArgs e) { if (!busy) { cash.Text = Money(Total); upi.Text = "0.00"; paymentEdited = false; } }
     private void FullUpi(object sender, RoutedEventArgs e) { if (!busy) { cash.Text = "0.00"; upi.Text = Money(Total); } }
 
     private async Task<bool> ResolveAsync()
@@ -168,7 +245,7 @@ internal sealed partial class PurchaseWindow : Window
         if (!Accepted(ack)) return;
         if (pending.Receipt is not null)
         {
-            rows.Clear(); reference.Clear(); suppliers.ItemsSource = null; supplierSearch.Clear(); Refresh();
+            rows.Clear(); reference.Clear(); suppliers.ItemsSource = null; supplierSearch.Clear(); paymentEdited = false; Refresh();
         }
         status.Text = message;
         await HistoryAsync();
@@ -203,6 +280,19 @@ internal sealed partial class PurchaseWindow : Window
         if (Accepted(result)) history.ItemsSource = result.Value.Select(r => new HistoryRow(r)).ToArray();
     }
     private async void HistoryClick(object sender, RoutedEventArgs e) => await RunAsync(HistoryAsync);
+    private void KeyboardShortcut(object sender, KeyEventArgs e)
+    {
+        if (busy) return;
+        if (e.Key == Key.F2) { search.Focus(); search.SelectAll(); e.Handled = true; }
+        else if (e.Key == Key.F8 && tabs.SelectedIndex == 0) { e.Handled = true; SaveClick(sender, e); }
+        else if (e.Key == Key.Enter && search.IsKeyboardFocusWithin) { e.Handled = true; SearchClick(sender, e); }
+        else if (e.Key == Key.Enter && (quantity.IsKeyboardFocusWithin || rate.IsKeyboardFocusWithin))
+        {
+            e.Handled = true;
+            if (quantity.IsKeyboardFocusWithin) rate.Focus(); else AddClick(sender, e);
+        }
+        else if (e.Key == Key.Enter && supplierSearch.IsKeyboardFocusWithin) { e.Handled = true; SupplierSearchClick(sender, e); }
+    }
     private void CloseClick(object sender, RoutedEventArgs e) { if (!busy) Close(); }
 
     private sealed record UnitChoice(StagedProductUnit Source)

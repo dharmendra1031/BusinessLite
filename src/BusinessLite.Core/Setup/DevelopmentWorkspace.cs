@@ -208,6 +208,9 @@ public sealed class DevelopmentWorkspace : IDisposable
     internal Task<ProductOperationResult<PosPreviewProduct?>> ReadPurchaseProductAsync(OwnerBusinessPreview expected, long id)
         => PurchaseOperation<PosPreviewProduct?>(expected, (session, scope) => session.ReadPurchaseProduct(scope, id), null);
 
+    internal Task<ProductOperationResult<PurchaseItemInfo?>> ReadPurchaseItemInfoAsync(OwnerBusinessPreview expected, long id, long unitId)
+        => PurchaseOperation<PurchaseItemInfo?>(expected, (session, scope) => session.ReadPurchaseItemInfo(scope, id, unitId), null);
+
     internal Task<ProductOperationResult<IReadOnlyList<PartyContact>>> SearchPurchaseSuppliersAsync(OwnerBusinessPreview expected, string term)
         => PurchaseOperation(expected, (session, scope) => session.SearchPurchaseSuppliers(scope, term),
             (IReadOnlyList<PartyContact>)Array.Empty<PartyContact>());

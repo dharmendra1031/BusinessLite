@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="BusinessLite — Purchases" WindowState="Maximized" MinWidth="780" MinHeight="530"
-        WindowStartupLocation="CenterOwner" Background="#F4F7FC">
+        WindowStartupLocation="CenterOwner" Background="#F4F7FC" PreviewKeyDown="KeyboardShortcut">
     <Window.Resources>
         <Style TargetType="Button"><Setter Property="Padding" Value="10,6" /><Setter Property="Margin" Value="3" /></Style>
         <Style TargetType="TextBox"><Setter Property="MinHeight" Value="30" /><Setter Property="Margin" Value="3" /></Style>
@@ -28,7 +28,9 @@
                         </StackPanel>
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                             <TextBlock x:Name="selection" Text="Select product" FontWeight="SemiBold" />
-                            <ComboBox x:Name="units" DisplayMemberPath="Label" />
+                            <ComboBox x:Name="units" DisplayMemberPath="Label" SelectionChanged="UnitChanged" />
+                            <TextBlock x:Name="itemInfo" TextWrapping="Wrap" Margin="3" Foreground="#19488F" />
+                            <Button x:Name="useLastRate" Content="Use last purchase rate" Click="UseLastRateClick" IsEnabled="False" HorizontalAlignment="Left" />
                             <UniformGrid Columns="2">
                                 <StackPanel><TextBlock Text="Quantity" /><TextBox x:Name="quantity" Text="1" MaxLength="24" /></StackPanel>
                                 <StackPanel><TextBlock Text="Purchase rate per unit" /><TextBox x:Name="rate" MaxLength="20" /></StackPanel>
@@ -52,16 +54,17 @@
                             <TextBox x:Name="reference" MaxLength="128" />
                         </StackPanel>
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                            <Button Content="Remove selected line" Click="RemoveClick" HorizontalAlignment="Left" />
+                            <WrapPanel><Button Content="Edit selected line" Click="EditClick" /><Button Content="Remove selected line" Click="RemoveClick" /></WrapPanel>
                             <Border Background="#132744" Padding="10"><TextBlock x:Name="total" FontSize="26" Foreground="White" /></Border>
                             <UniformGrid Columns="2">
                                 <StackPanel><TextBlock Text="Cash paid" /><TextBox x:Name="cash" Text="0" MaxLength="20" /></StackPanel>
                                 <StackPanel><TextBlock Text="UPI paid" /><TextBox x:Name="upi" Text="0" MaxLength="20" /></StackPanel>
                             </UniformGrid>
+                            <TextBlock x:Name="balance" Margin="3" FontWeight="SemiBold" TextWrapping="Wrap" />
                             <CheckBox x:Name="upiConfirmed" Content="UPI payment confirmed" Margin="3" />
                             <CheckBox x:Name="credit" Content="Confirm remaining supplier payable" Margin="3" />
                             <WrapPanel><Button Content="Full cash" Click="FullCash" /><Button Content="Full UPI" Click="FullUpi" />
-                                <Button Content="Save purchase" Click="SaveClick" Background="#19488F" Foreground="White" /></WrapPanel>
+                                <Button Content="Save purchase (F8)" Click="SaveClick" Background="#19488F" Foreground="White" /></WrapPanel>
                         </StackPanel>
                         <DataGrid x:Name="basket" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single">
                             <DataGrid.Columns><DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" />

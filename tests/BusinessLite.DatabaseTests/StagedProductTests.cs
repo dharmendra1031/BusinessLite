@@ -540,6 +540,16 @@ internal static class StagedProductTests
         Reject<InvalidOperationException>(() => live.PostOperationalPurchase(current, [purchase], 200000,
             100, "A-102", 200000, 0, false, false), "Pending purchase blocks duplicate posting");
         live.AcknowledgePendingPurchase(current, pending);
+        var last = live.ReadPurchaseItemInfo(current, purchase.ProductId, purchase.UnitId);
+        Check(last.LastRatePaise == 200000 && last.LastSupplier == "Supplier" && last.Stock is null,
+            "Purchase-only last exact unit rate without stock");
+        var combinedScope = live.ListBusinesses().Single(x => x.BusinessId == c);
+        var latestCombined = live.ReadPurchaseItemInfo(combinedScope, combined.ProductId, combined.UnitId);
+        Check(latestCombined.LastRatePaise == 250000 && latestCombined.Stock == 100m && latestCombined.BaseUnit == "KG",
+            "Latest selected unit purchase rate and scoped base stock");
+        var baseId = live.ReadPurchaseProduct(combinedScope, combined.ProductId).Units.Single(u => u.IsBase).Id;
+        Check(live.ReadPurchaseItemInfo(combinedScope, combined.ProductId, baseId).LastRatePaise is null,
+            "Alternate packaging rate is not reused for base unit");
         Check(live.ResolvePendingPurchase(current) is null && live.ReadPurchaseHistory(current).Count == 2 &&
             Count($"SELECT COUNT(*) FROM StockBalances WHERE BusinessId={a};") == 0,
             "Purchase-only history and no stock movement");

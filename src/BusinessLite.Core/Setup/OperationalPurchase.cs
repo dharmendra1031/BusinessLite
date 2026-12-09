@@ -5,6 +5,7 @@ using BusinessLite.Core.Products;
 namespace BusinessLite.Core.Setup;
 
 internal sealed record PendingPurchase(string Key, IncomingReceipt? Receipt);
+internal sealed record PurchaseItemInfo(long? LastRatePaise, string? LastDate, string? LastSupplier, decimal? Stock, string BaseUnit);
 
 public sealed partial class OwnerPreviewSession
 {
@@ -15,6 +16,60 @@ public sealed partial class OwnerPreviewSession
             var scope = OperationalScope(expected, ShopModules.Purchase);
             return ExecuteCatalogueTransaction(scope.BusinessId, scope.LocationId, scope.SettingsRevision, false,
                 (db, tx, current) => ProductRepository.ReadPosPreview(db, tx, current, id));
+        }
+    }
+
+    internal PurchaseItemInfo ReadPurchaseItemInfo(OwnerBusinessPreview expected, long id, long unitId)
+    {
+        lock (gate)
+        {
+            var scope = OperationalScope(expected, ShopModules.Purchase);
+            return ExecuteCatalogueTransaction(scope.BusinessId, scope.LocationId, scope.SettingsRevision, false,
+                (db, tx, current) =>
+                {
+                    var product = ProductRepository.ReadPosPreview(db, tx, current, id);
+                    if (!product.Units.Any(u => u.Id == unitId))
+                        throw new ArgumentException("Selected unit unavailable.");
+                    var baseUnit = product.Units.Single(u => u.IsBase);
+                    using var cmd = db.CreateCommand();
+                    cmd.Transaction = tx;
+                    cmd.Parameters.AddWithValue("$b", current.BusinessId);
+                    cmd.Parameters.AddWithValue("$l", current.LocationId);
+                    cmd.Parameters.AddWithValue("$p", id);
+                    cmd.Parameters.AddWithValue("$u", unitId);
+                    cmd.CommandText = """
+                        SELECT dl.RatePaise,d.BusinessDate,d.PartyNameSnapshot
+                        FROM Documents d JOIN DocumentLines dl ON dl.BusinessId=d.BusinessId AND dl.DocumentId=d.Id
+                        WHERE d.BusinessId=$b AND d.LocationId=$l AND d.Type='PurchaseInvoice' AND d.State='Posted'
+                            AND dl.BusinessProductId=$p AND dl.ProductUnitId=$u
+                        ORDER BY d.Id DESC,dl.LineNo DESC LIMIT 1;
+                        """;
+                    long? lastRate = null;
+                    string? lastDate = null, lastSupplier = null;
+                    using (var row = cmd.ExecuteReader())
+                    {
+                        if (row.Read())
+                        {
+                            lastRate = row.GetInt64(0);
+                            lastDate = row.GetString(1);
+                            lastSupplier = row.IsDBNull(2) ? null : row.GetString(2);
+                        }
+                    }
+                    decimal? stock = null;
+                    if (current.Modules.HasFlag(ShopModules.Inventory))
+                    {
+                        cmd.Parameters.RemoveAt("$u");
+                        cmd.CommandText = "SELECT TrackStock FROM BusinessProducts WHERE BusinessId=$b AND Id=$p;";
+                        if (Convert.ToInt64(cmd.ExecuteScalar()) == 1)
+                        {
+                            cmd.CommandText = "SELECT BaseTicks FROM StockBalances WHERE BusinessId=$b AND LocationId=$l AND BusinessProductId=$p;";
+                            using var row = cmd.ExecuteReader();
+                            stock = row.Read() ? (decimal)row.GetInt64(0) / baseUnit.TicksPerUnit : 0m;
+                            if (row.Read()) stock = null; // Ambiguous stock epochs: do not display a misleading quantity.
+                        }
+                    }
+                    return new PurchaseItemInfo(lastRate, lastDate, lastSupplier, stock, baseUnit.UnitCode);
+                });
         }
     }
 
