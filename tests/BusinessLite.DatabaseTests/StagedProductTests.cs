@@ -74,6 +74,7 @@ internal static class StagedProductTests
         IncomingStockTests(folder);
         PartyIdentityTests(folder);
         PartyLedgerTests(folder);
+        StandaloneKhataTests(folder);
         ProductApplicationTests(folder);
         void Execute(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
         long Scalar(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
@@ -288,6 +289,59 @@ internal static class StagedProductTests
         session.Dispose();
         Check(ProductApplicationService.Search(session, scope, "").Error == ProductOperationError.AccessDenied,
             "Shared search rejects closed session");
+    }
+
+    private static void StandaloneKhataTests(string folder)
+    {
+        string path = Path.Combine(folder, "standalone-khata.db");
+        const string dev = "Synthetic-Developer-123", pw = "Synthetic-Owner-456";
+        DeveloperSetup.Commission(path, "developer", "Developer", dev);
+        long business = DeveloperSetup.StageBusiness(path, "developer", dev, "Khata only", "Retail",
+            ShopProfile.CustomerOnly, "owner", "Owner", pw);
+        using var session = OwnerAccess.SignIn(path, "owner", pw);
+        var staged = session.ListBusinesses().Single();
+        DeveloperSetup.SaveStagedModules(path, "developer", dev, business, staged.SettingsRevision,
+            ShopModules.Customer | ShopModules.CustomerCredit, "owner", pw);
+        staged = session.ListBusinesses().Single();
+        long party = session.CreateStagedParty(business, staged.LocationId, staged.SettingsRevision,
+            new("Customer", PartyTradingRole.Customer, "5550101"));
+        using var db = LocalDatabase.Open(path);
+        using var cmd = db.CreateCommand();
+        void Execute(string sql) { cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
+        long Count(string sql) { cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
+        Execute("UPDATE InstallationSettings SET SetupComplete=1; UPDATE Businesses SET SetupComplete=1;");
+        var scope = session.ListBusinesses().Single();
+        string key = Guid.NewGuid().ToString("N");
+        long debt = KhataService.Post(path, scope, party, key, 50000, "Existing customer debt");
+        Check(debt == KhataService.Post(path, scope, party, key, 50000, "Existing customer debt") &&
+            PartyLedgerService.Read(path, scope, party).ReceivablePaise == 50000 &&
+            Count("SELECT COUNT(*) FROM Documents;") == 0 && Count("SELECT COUNT(*) FROM Payments;") == 0,
+            "Standalone debt without invoices, stock or fictitious receipt");
+        string receiptKey = Guid.NewGuid().ToString("N");
+        long Receive() => KhataService.Post(path, scope, party, receiptKey, 20000, "Cash received",
+            debtId: debt, expectedOutstanding: 50000, method: "Cash");
+        Execute("""
+            CREATE TRIGGER TestRejectKhata BEFORE INSERT ON AuditEvents
+            WHEN NEW.Action='CollectKhata' BEGIN SELECT RAISE(ABORT,'Synthetic khata failure'); END;
+            """);
+        Reject<SqliteException>(() => Receive(), "Khata payment rollback");
+        Check(Count("SELECT COUNT(*) FROM Payments;") == 0, "Failed khata settlement creates no payment");
+        Execute("DROP TRIGGER TestRejectKhata;");
+        long receipt = Receive();
+        Check(receipt == Receive() && PartyLedgerService.Read(path, scope, party).ReceivablePaise == 30000 &&
+            Count("SELECT COUNT(*) FROM Payments;") == 1 && Count("SELECT COUNT(*) FROM PaymentAllocations;") == 0,
+            "Collection posts one linked payment and reduces combined ledger");
+        Reject<InvalidOperationException>(() => KhataService.Post(path, scope, party, Guid.NewGuid().ToString("N"),
+            10000, "Stale amount", debtId: debt, expectedOutstanding: 50000, method: "Cash"), "Stale debt denied");
+        Reject<ArgumentException>(() => KhataService.Post(path, scope, party, Guid.NewGuid().ToString("N"),
+            40000, "Overpayment", debtId: debt, expectedOutstanding: 30000, method: "Cash"), "Overpayment denied");
+        KhataService.Post(path, scope, party, Guid.NewGuid().ToString("N"), 30000, "UPI received",
+            debtId: debt, expectedOutstanding: 30000, method: "UPI", upiConfirmed: true);
+        Check(PartyLedgerService.Read(path, scope, party).ReceivablePaise == 0 &&
+            Count("SELECT COUNT(*) FROM Documents;") == 0 && Count("SELECT COUNT(*) FROM StockMovements;") == 0,
+            "Standalone customer khata settles in full");
+        cmd.CommandText = "PRAGMA foreign_key_check;";
+        Check(cmd.ExecuteScalar() is null, "Khata foreign keys");
     }
 
     private static void PartyLedgerTests(string folder)

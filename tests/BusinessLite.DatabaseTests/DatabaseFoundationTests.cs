@@ -56,11 +56,11 @@ public sealed class DatabaseFoundationTests
             Check(!File.Exists(path), "Missing DB not created");
             LocalDatabase.Create(path);
             using var connection = LocalDatabase.Open(path);
-            Check(Convert.ToInt64(Scalar("PRAGMA user_version;")) == 7, "Schema version");
+            Check(Convert.ToInt64(Scalar("PRAGMA user_version;")) == 8, "Schema version");
             Check(Convert.ToInt64(Scalar("PRAGMA foreign_keys;")) == 1, "Foreign keys enabled");
             Check(Convert.ToInt64(Scalar("PRAGMA synchronous;")) == 2, "FULL durability");
             Check((string?)Scalar("PRAGMA journal_mode;") == "wal", "WAL");
-            Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%';")) == 26, "26 application tables");
+            Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%';")) == 27, "27 application tables");
             Check(Convert.ToInt64(Scalar("SELECT SetupComplete FROM InstallationSettings;")) == 0, "Setup not complete");
             var identity = Scalar("SELECT InstallationId FROM InstallationSettings;");
             Reject<IOException>("No overwrite", () => LocalDatabase.Create(path));
@@ -131,7 +131,7 @@ public sealed class DatabaseFoundationTests
             Reject<InvalidOperationException>("Unknown newer schema rejected", () => { using var db = LocalDatabase.Open(path); });
             Run("PRAGMA user_version=1;");
             Reject<InvalidOperationException>("Older schema requires controlled upgrade", () => { using var db = LocalDatabase.Open(path); });
-            Run("PRAGMA user_version=7;");
+            Run("PRAGMA user_version=8;");
             var foreign = Path.Combine(folder, "foreign.db");
             using (var db = new SqliteConnection($"Data Source={foreign};Pooling=False"))
             { db.Open(); }

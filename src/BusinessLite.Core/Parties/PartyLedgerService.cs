@@ -15,7 +15,7 @@ internal sealed record PartyInvoice(long Id, string Type, string Series, long Nu
     internal InvoiceBalance Balance => new(TotalPaise, PaidPaise);
 }
 internal sealed record PartyLedger(long PartyId, string Currency, long ReceivablePaise, long PayablePaise,
-    IReadOnlyList<PartyInvoice> Invoices);
+    IReadOnlyList<PartyInvoice> Invoices, IReadOnlyList<KhataDebt> KhataDebts);
 internal sealed record PartyPaymentReceipt(long PaymentId, long DocumentId, long AmountPaise);
 
 // Internal completed-fixture transaction foundation. Not an operational session
@@ -38,8 +38,10 @@ internal static class PartyLedgerService
             else
                 payable = checked(payable + invoice.Balance.OutstandingPaise);
         }
+        var khata = KhataService.Read(db, tx, scope, partyId);
+        receivable = checked(receivable + khata.Sum(d => d.Outstanding));
         tx.Commit();
-        return new(partyId, scope.Currency, receivable, payable, invoices);
+        return new(partyId, scope.Currency, receivable, payable, invoices, khata);
     }
 
     internal static PartyPaymentReceipt Pay(string path, OwnerBusinessPreview identity, long partyId,

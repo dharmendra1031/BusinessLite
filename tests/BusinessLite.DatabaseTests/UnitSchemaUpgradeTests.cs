@@ -51,7 +51,8 @@ internal static class UnitSchemaUpgradeTests
         LocalDatabase.CreateUnitSchemaUpgradeCopy(sourcePath, copyPath);
 
         using var copy = LocalDatabase.Open(copyPath);
-        Check(Scalar(copy, "PRAGMA user_version;") == 7, "Upgraded copy version");
+        Check(Scalar(copy, "PRAGMA user_version;") == 8, "Upgraded copy version");
+        Check(Scalar(copy, "SELECT COUNT(*) FROM KhataEntries;") == 0, "No invented debts on upgrade");
         Check(Scalar(copy, "SELECT SUM(CreditLimitPaise) FROM Parties;") == 0, "Legacy contacts cannot issue new credit by default");
         Check(Scalar(copy, "SELECT COUNT(*) FROM Parties WHERE BusinessId=1 AND OwnerUserId=1 AND Role='Owner';") == 1,
             "Legacy owner identity created without guessing a contact match");

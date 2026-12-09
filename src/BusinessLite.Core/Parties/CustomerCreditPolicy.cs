@@ -36,6 +36,14 @@ internal static class CustomerCreditPolicy
                 throw new InvalidOperationException("Resolve overdue or unclassified customer debt before extending credit.");
             existing = checked(existing + balance);
         }
+        foreach (var debt in KhataService.Read(db, tx, scope, partyId.Value, allLocations: true))
+        {
+            if (debt.Outstanding == 0) continue;
+            if (!DateOnly.TryParseExact(debt.DueDate, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var due) || due < today)
+                throw new InvalidOperationException("Resolve overdue or unclassified customer debt before extending credit.");
+            existing = checked(existing + debt.Outstanding);
+        }
         if (limit <= 0 || existing > limit || outstanding > limit - existing)
             throw new InvalidOperationException("Customer credit limit exceeded.");
     }

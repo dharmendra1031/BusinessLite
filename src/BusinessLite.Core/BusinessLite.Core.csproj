@@ -15,5 +15,6 @@
     <EmbeddedResource Include="Database/SchemaV5.sql" LogicalName="BusinessLite.SchemaV5.sql" />
     <EmbeddedResource Include="Database/SchemaV6.sql" LogicalName="BusinessLite.SchemaV6.sql" />
     <EmbeddedResource Include="Database/SchemaV7.sql" LogicalName="BusinessLite.SchemaV7.sql" />
+    <EmbeddedResource Include="Database/SchemaV8.sql" LogicalName="BusinessLite.SchemaV8.sql" />
   </ItemGroup>
 </Project>

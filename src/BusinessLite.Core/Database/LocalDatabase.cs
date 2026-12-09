@@ -4,7 +4,7 @@ namespace BusinessLite.Core.Database;
 
 public static class LocalDatabase
 {
-    public const int SchemaVersion = 7;
+    public const int SchemaVersion = 8;
     private const int ApplicationId = 0x424C4954; // BLIT
     private static readonly string[] Tables =
     [
@@ -50,11 +50,12 @@ public static class LocalDatabase
         ApplyModuleSchema(connection, transaction);
         ApplyPartySchema(connection, transaction);
         ApplyCreditSchema(connection, transaction);
+        ApplyKhataSchema(connection, transaction);
         command.CommandText = """
             INSERT INTO InstallationSettings(Id,InstallationId,CreatedUtc)
             VALUES(1,$id,$time);
             PRAGMA application_id=1112295764;
-            PRAGMA user_version=7;
+            PRAGMA user_version=8;
             """;
         command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString());
         command.Parameters.AddWithValue("$time", DateTimeOffset.UtcNow.ToString("O"));
@@ -90,8 +91,8 @@ public static class LocalDatabase
 
         using var source = Connect(sourcePath);
         int version = Convert.ToInt32(Scalar(source, "PRAGMA user_version;"));
-        if (version is not (3 or 4 or 5 or 6))
-            throw new InvalidOperationException("Only schema V3 through V6 can be upgraded.");
+        if (version is not (3 or 4 or 5 or 6 or 7))
+            throw new InvalidOperationException("Only schema V3 through V7 can be upgraded.");
         Validate(source, version);
         Execute(source, "PRAGMA query_only=ON;");
 
@@ -114,7 +115,9 @@ public static class LocalDatabase
                 ApplyModuleSchema(destination, transaction);
             if (version < 6)
                 ApplyPartySchema(destination, transaction);
-            ApplyCreditSchema(destination, transaction);
+            if (version < 7)
+                ApplyCreditSchema(destination, transaction);
+            ApplyKhataSchema(destination, transaction);
             using var command = destination.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = "PRAGMA foreign_key_check;";
@@ -123,7 +126,7 @@ public static class LocalDatabase
                 if (rows.Read())
                     throw new InvalidOperationException("Unit schema upgrade violates foreign keys.");
             }
-            command.CommandText = "PRAGMA user_version=7;";
+            command.CommandText = "PRAGMA user_version=8;";
             command.ExecuteNonQuery();
             transaction.Commit();
         }
@@ -136,6 +139,17 @@ public static class LocalDatabase
         if (!string.Equals(Convert.ToString(Scalar(destination, "PRAGMA integrity_check;")),
                 "ok", StringComparison.Ordinal))
             throw new InvalidOperationException("Upgraded copy failed integrity verification.");
+    }
+
+    private static void ApplyKhataSchema(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using var resource = typeof(LocalDatabase).Assembly.GetManifestResourceStream("BusinessLite.SchemaV8.sql")
+            ?? throw new InvalidOperationException("Missing khata schema resource.");
+        using var reader = new StreamReader(resource);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = reader.ReadToEnd();
+        command.ExecuteNonQuery();
     }
 
     private static void ApplyCreditSchema(SqliteConnection connection, SqliteTransaction transaction)
@@ -252,7 +266,7 @@ public static class LocalDatabase
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
             while (rows.Read()) names.Add(rows.GetString(0));
-            if (!names.SetEquals(Tables))
+            if (!names.SetEquals(expectedVersion >= 8 ? Tables.Append("KhataEntries") : Tables))
                 throw new InvalidOperationException("Unexpected database schema. Recovery required.");
         }
         if (Convert.ToInt64(Scalar(connection, "SELECT COUNT(*) FROM InstallationSettings WHERE Id=1;")) != 1)
