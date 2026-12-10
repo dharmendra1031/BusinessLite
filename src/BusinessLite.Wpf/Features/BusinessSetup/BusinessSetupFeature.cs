@@ -22,7 +22,7 @@ internal sealed class BusinessSetupFeature
     internal FrameworkElement[] StyledControls =>
     [
         .. ControlsToDetach, View.BusinessName, View.BusinessType, View.OwnerUsername,
-        View.OwnerName, View.OwnerPassword, View.Profile, View.Modules, View.ExistingOwner,
+        View.OwnerName, View.OwnerPassword, View.ConfirmOwnerPassword, View.Profile, View.Modules, View.ExistingOwner,
         View.Shops, View.Switches
     ];
 
@@ -49,8 +49,8 @@ internal sealed class BusinessSetupFeature
         View.NewShop.Click += (_, _) => Open();
         View.SaveModules.Click += (_, _) => SaveBusinessModules();
         View.Shops.SelectionChanged += (_, _) => LoadModules();
-        View.ExistingOwner.Checked += (_, _) => View.OwnerName.IsEnabled = false;
-        View.ExistingOwner.Unchecked += (_, _) => View.OwnerName.IsEnabled = true;
+        View.ExistingOwner.Checked += (_, _) => { View.UpdateOwnerFields(); host.RefreshTabOrder(); };
+        View.ExistingOwner.Unchecked += (_, _) => { View.UpdateOwnerFields(); host.RefreshTabOrder(); };
     }
 
     private bool ValidateBusiness()
@@ -100,6 +100,11 @@ internal sealed class BusinessSetupFeature
             status.Text = ex.Message;
             return;
         }
+        catch (ArgumentException ex) when (ex.ParamName == "ownerUsername")
+        {
+            Invalid(View.OwnerUsername, "Username already exists. Choose another username or use the existing owner.");
+            return;
+        }
         catch (Exception ex)
         {
             LocalDiagnostics.Record(DiagnosticOperation.BusinessSetup, ex);
@@ -108,7 +113,7 @@ internal sealed class BusinessSetupFeature
         }
         finally
         {
-            View.OwnerPassword.Clear();
+            View.ClearCredentials();
         }
 
         View.ResetDraft();
@@ -141,7 +146,7 @@ internal sealed class BusinessSetupFeature
         }
         finally
         {
-            View.OwnerPassword.Clear();
+            View.ClearCredentials();
         }
     }
 
@@ -230,7 +235,7 @@ internal sealed class BusinessSetupFeature
         }
         finally
         {
-            View.OwnerPassword.Clear();
+            View.ClearCredentials();
         }
     }
 }

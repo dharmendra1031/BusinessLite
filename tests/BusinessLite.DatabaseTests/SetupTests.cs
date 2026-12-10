@@ -58,7 +58,7 @@ internal static class SetupTests
         try { DeveloperSetup.StageBusiness(path, "owner1", ownerPassword, "Unauthorized", "Counter", ShopProfile.BillingOnly, "x", "X", ownerPassword); throw new Exception("Unauthorized setup"); }
         catch (UnauthorizedAccessException) { Check(true, "Owner cannot stage business"); }
         try { DeveloperSetup.StageBusiness(path, "developer", developerPassword, "Duplicate", "Counter", ShopProfile.BillingOnly, "owner1", "Duplicate", ownerPassword); throw new Exception("Duplicate accepted"); }
-        catch (SqliteException ex) when (ex.SqliteErrorCode == 19) { Check(true, "Duplicate owner rejected"); }
+        catch (ArgumentException ex) when (ex.ParamName == "ownerUsername") { Check(true, "Duplicate owner rejected with specific validation"); }
         Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM Businesses")) == 2 &&
               Convert.ToInt64(Scalar("SELECT COUNT(*) FROM Users")) == 3, "Failed setup no extra records");
         try

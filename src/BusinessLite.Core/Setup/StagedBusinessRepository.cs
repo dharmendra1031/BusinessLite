@@ -13,12 +13,16 @@ internal static class StagedBusinessRepository
         command.Transaction = tx;
         command.CommandText = """
             INSERT INTO Users(UsernameKey,DisplayName,PasswordHash,AccountType)
-            VALUES($owner,$display,$hash,'Normal') RETURNING Id;
+            VALUES($owner,$display,$hash,'Normal')
+            ON CONFLICT(UsernameKey) DO NOTHING RETURNING Id;
             """;
         command.Parameters.AddWithValue("$owner", ownerKey);
         command.Parameters.AddWithValue("$display", ownerDisplayName);
         command.Parameters.AddWithValue("$hash", passwordHash);
-        return Convert.ToInt64(command.ExecuteScalar());
+        object? id = command.ExecuteScalar();
+        if (id is null)
+            throw new ArgumentException("Username already exists. Choose another username or use the existing owner.", "ownerUsername");
+        return Convert.ToInt64(id);
     }
 
     internal static long CreateBusiness(SqliteConnection db, SqliteTransaction tx,

@@ -116,6 +116,12 @@
                     <PasswordBox x:Name="OwnerPassword" DataContext="{x:Null}"
                                  Style="{StaticResource SetupField}" MaxLength="256"
                                  AutomationProperties.Name="Owner password" />
+                    <StackPanel x:Name="ownerConfirmationFields">
+                        <TextBlock Text="Confirm owner password" Style="{StaticResource SetupLabel}" />
+                        <PasswordBox x:Name="ConfirmOwnerPassword" DataContext="{x:Null}"
+                                     Style="{StaticResource SetupField}" MaxLength="256"
+                                     AutomationProperties.Name="Confirm owner password" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </WrapPanel>

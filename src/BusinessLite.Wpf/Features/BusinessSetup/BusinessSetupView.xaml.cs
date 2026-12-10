@@ -50,16 +50,26 @@ internal sealed partial class BusinessSetupView : UserControl
         ownerDescription.Text = configureModules
             ? "Confirm the business owner before changing modules."
             : "Create an account or authorize an existing owner.";
-        ownerPasswordLabel.Text = configureModules ? "Owner password" : "Owner password (8+ characters)";
-        System.Windows.Automation.AutomationProperties.SetName(OwnerPassword, ownerPasswordLabel.Text);
+        UpdateOwnerFields();
 
         ResizeFor(body);
         body.Children.Add(this);
     }
 
+    internal void UpdateOwnerFields()
+    {
+        bool newOwner = businessCard.Visibility == Visibility.Visible && !UseExistingOwner;
+        OwnerName.IsEnabled = newOwner;
+        ownerConfirmationFields.Visibility = newOwner ? Visibility.Visible : Visibility.Collapsed;
+        ownerPasswordLabel.Text = newOwner ? "Owner password (8+ characters)" : "Owner password";
+        System.Windows.Automation.AutomationProperties.SetName(OwnerPassword, ownerPasswordLabel.Text);
+        ConfirmOwnerPassword.Clear();
+    }
+
     internal void ClearCredentials()
     {
         OwnerPassword.Clear();
+        ConfirmOwnerPassword.Clear();
     }
 
     internal void ResizeFor(StackPanel body)
@@ -86,7 +96,11 @@ internal sealed partial class BusinessSetupView : UserControl
             OwnerPassword.Password.Length);
 
         if (result.IsValid)
+        {
+            if (!UseExistingOwner && OwnerPassword.Password != ConfirmOwnerPassword.Password)
+                return invalid(ConfirmOwnerPassword, "Owner passwords do not match.");
             return true;
+        }
 
         Control field = result.Field switch
         {

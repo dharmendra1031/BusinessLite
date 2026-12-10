@@ -21,6 +21,7 @@ internal sealed partial class SetupWindow
     private TextBox owner => businessFeature.View.OwnerUsername;
     private TextBox ownerName => businessFeature.View.OwnerName;
     private PasswordBox ownerPassword => businessFeature.View.OwnerPassword;
+    private PasswordBox confirmOwnerPassword => businessFeature.View.ConfirmOwnerPassword;
     private ComboBox profile => businessFeature.View.Profile;
     private TextBlock modules => businessFeature.View.Modules;
     private Button commission => authentication.View.Commission;
@@ -51,7 +52,7 @@ internal sealed partial class SetupWindow
 
     private void AssertCredentialsCleared()
     {
-        if (new[] { authentication.View.Password, authentication.View.ConfirmPassword, businessSetupView.OwnerPassword }
+        if (new[] { authentication.View.Password, authentication.View.ConfirmPassword, businessSetupView.OwnerPassword, confirmOwnerPassword }
             .Any(input => input.Password.Length != 0 || input.DataContext is not null))
             throw new InvalidOperationException("A screen retained credential state after navigation.");
     }
@@ -258,6 +259,11 @@ internal sealed partial class SetupWindow
             if (business.Text != "Snack Shop") throw new Exception("Resize lost business input");
             business.SetCurrentValue(TextBox.TextProperty, "Snack Shop"); type.SetCurrentValue(TextBox.TextProperty, "Counter"); owner.SetCurrentValue(TextBox.TextProperty, "owner"); ownerName.SetCurrentValue(TextBox.TextProperty, "Owner");
             ownerPassword.Password = secret; profile.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, ShopProfile.BillingOnly);
+            confirmOwnerPassword.Password = "wrong-confirmation";
+            Click(save);
+            if (invalidField != confirmOwnerPassword || !status.Text.Contains("do not match") || business.Text != "Snack Shop")
+                throw new InvalidOperationException("Owner password confirmation did not protect business creation.");
+            confirmOwnerPassword.Password = secret;
             double normalWidth = Width, normalHeight = Height;
             Width = 800; Height = 600; UpdateLayout(); FitPage();
             Click(save);
@@ -269,8 +275,17 @@ internal sealed partial class SetupWindow
             AssertCredentialsCleared();
             business.SetCurrentValue(TextBox.TextProperty, "Retry shop");
             type.SetCurrentValue(TextBox.TextProperty, "Counter");
-            existingOwner.IsChecked = true;
             owner.SetCurrentValue(TextBox.TextProperty, "owner");
+            ownerName.SetCurrentValue(TextBox.TextProperty, "Duplicate owner");
+            ownerPassword.Password = secret;
+            confirmOwnerPassword.Password = secret;
+            Click(save);
+            if (!signedIn || invalidField != owner || !status.Text.Contains("Username already exists") || business.Text != "Retry shop")
+                throw new InvalidOperationException("Duplicate owner username did not receive specific validation.");
+            AssertCredentialsCleared();
+            existingOwner.IsChecked = true;
+            if (confirmOwnerPassword.IsVisible)
+                throw new InvalidOperationException("Existing owner incorrectly requires password confirmation.");
             ownerPassword.Password = "wrong-owner";
             Click(save);
             if (!signedIn || currentPage != SetupPage.BusinessSetup ||
@@ -294,7 +309,7 @@ internal sealed partial class SetupWindow
                 !ReferenceEquals(businessSetupView.FindName("Shops"), shops) ||
                 businessSetupView.moduleCard.Visibility != Visibility.Visible ||
                 businessSetupView.businessCard.Visibility != Visibility.Collapsed ||
-                ownerName.IsVisible || existingOwner.IsVisible ||
+                ownerName.IsVisible || existingOwner.IsVisible || confirmOwnerPassword.IsVisible ||
                 password.IsVisible || businessSetupView.FindName("ModuleDeveloperPassword") is not null ||
                 password.Password.Length != 0 || ownerPassword.Password.Length != 0)
                 throw new InvalidOperationException("Module configuration XAML layout or credential cleanup is missing.");
