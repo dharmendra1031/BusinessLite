@@ -25,11 +25,11 @@
         </Border>
         <TextBlock DockPanel.Dock="Bottom" x:Name="status" Margin="12" TextWrapping="Wrap" />
         <Grid x:Name="workspacePanel" Margin="12">
-            <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="260" /></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="55*" /><RowDefinition Height="45*" /></Grid.RowDefinitions>
             <DockPanel>
                 <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                    <TextBox x:Name="search" Width="240" Height="34" MaxLength="100" AutomationProperties.Name="Find product" />
-                    <Button Content="Search (F2)" Click="SearchClick" />
+                    <TextBox x:Name="search" Width="240" MinHeight="32" MaxLength="100" AutomationProperties.Name="Find product" />
+                    <Button Content="Search" Click="SearchClick" />
                     <Button Content="First page" Click="SearchClick" />
                     <Button x:Name="next" Content="Next page" Click="NextClick" />
                 </WrapPanel>
@@ -47,19 +47,25 @@
             <Grid Grid.Row="1" Margin="0,12,0,0">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
                 <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Background="{StaticResource SurfaceBrush}" Padding="10" Margin="0,0,10,0">
-                    <StackPanel x:Name="openingPanel">
+                    <DockPanel x:Name="openingPanel">
+                        <Button x:Name="save" DockPanel.Dock="Bottom" Content="Save opening stock" Click="SaveClick" Style="{StaticResource CommonPrimaryButton}" MinHeight="36" />
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
                         <TextBlock x:Name="selectedName" Text="Select a product" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock x:Name="quantityLabel" Text="Opening quantity" Margin="0,6,0,0" />
                         <TextBox x:Name="quantity" Height="30" MaxLength="24" TextChanged="CountChanged" />
-                        <TextBlock x:Name="difference" TextWrapping="Wrap" />
+                        <Border Background="{StaticResource CanvasBrush}" CornerRadius="6" Padding="8" Margin="0,4">
+                            <TextBlock x:Name="difference" TextWrapping="Wrap" FontWeight="SemiBold" />
+                        </Border>
                         <StackPanel x:Name="reasonPanel" Visibility="Collapsed">
                             <TextBlock Text="Reason for difference" />
                             <TextBox x:Name="reason" Height="28" MaxLength="200" />
                         </StackPanel>
                         <TextBlock x:Name="costLabel" Text="Purchase cost per base unit (optional)" Margin="0,6,0,0" TextWrapping="Wrap" />
                         <TextBox x:Name="cost" Height="30" MaxLength="20" />
-                        <Button x:Name="save" Content="Save opening stock" Click="SaveClick" Background="{StaticResource PrimaryBrush}" Foreground="White" />
-                    </StackPanel>
+                        </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
                 </Border>
                 <DockPanel Grid.Column="1">
                     <TextBlock DockPanel.Dock="Top" Text="Recent stock movements (latest 50)" FontWeight="SemiBold" Margin="0,0,0,5" />

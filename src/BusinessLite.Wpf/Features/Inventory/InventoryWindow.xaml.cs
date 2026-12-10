@@ -51,7 +51,9 @@ internal sealed partial class InventoryWindow : Window
         openingPanel.IsEnabled = false;
         selectedName.Text = "Select a product";
         quantity.Clear(); cost.Clear(); reason.Clear();
-        reasonPanel.Visibility = Visibility.Collapsed; difference.Text = "";
+        reasonPanel.Visibility = Visibility.Collapsed;
+        costLabel.Visibility = cost.Visibility = Visibility.Visible;
+        difference.Text = "";
         movements.ItemsSource = null;
     }
 
@@ -66,7 +68,8 @@ internal sealed partial class InventoryWindow : Window
         cursor = list.LastOrDefault()?.Id ?? 0;
         stock.ItemsSource = list.Select(x => new StockDisplay(x)).ToArray();
         stock.SelectedIndex = -1;
-        status.Text = list.Length + " products. Select a product to view movements or record opening stock.";
+        status.Text = list.Length == 0 ? "No matching products." :
+            list.Length + " products. Select a product to view movements or enter actual stock.";
     }
 
     private async void SearchClick(object sender, RoutedEventArgs e) => await RunAsync(async () =>
@@ -84,11 +87,11 @@ internal sealed partial class InventoryWindow : Window
             bool count = selected.Source.EpochCount == 1;
             quantityLabel.Text = (count ? "Physical quantity (" : "Opening quantity (") + selected.Unit + ")";
             openingPanel.IsEnabled = selected.Source.EpochCount <= 1;
-            reasonPanel.Visibility = count ? Visibility.Visible : Visibility.Collapsed;
+            reasonPanel.Visibility = Visibility.Collapsed;
             save.Content = count ? "Save stock count" : "Save opening stock";
             costLabel.Text = count ? "Cost of added units (optional; blank uses existing average if known)" :
                 "Purchase cost per base unit (optional)";
-            quantity.Text = count ? selected.Quantity : "";
+            quantity.Text = "";
             UpdateDifference();
             var result = await workspace.ReadInventoryMovementsAsync(scope, selected.Source.Id);
             if (Accepted(result)) movements.ItemsSource = result.Value;
@@ -97,27 +100,43 @@ internal sealed partial class InventoryWindow : Window
 
     private void CountChanged(object sender, TextChangedEventArgs e)
     {
-        if (difference is not null && cost is not null && stock is not null) UpdateDifference();
+        if (difference is not null && cost is not null && costLabel is not null && reasonPanel is not null && stock is not null)
+            UpdateDifference();
     }
 
     private void UpdateDifference()
     {
         if (stock.SelectedItem is not StockDisplay row || row.Source.Ticks is not long before)
         {
-            difference.Text = "";
+            difference.Text = "Enter opening quantity.";
+            reasonPanel.Visibility = Visibility.Collapsed;
+            costLabel.Visibility = cost.Visibility = Visibility.Visible;
             cost.IsEnabled = true;
+            return;
+        }
+        difference.Text = "System stock: " + row.Quantity + " " + row.Unit;
+        reasonPanel.Visibility = Visibility.Collapsed;
+        costLabel.Visibility = cost.Visibility = Visibility.Collapsed;
+        cost.IsEnabled = false;
+        if (string.IsNullOrWhiteSpace(quantity.Text))
+        {
+            difference.Text += "\nEnter the actual counted quantity.";
             return;
         }
         try
         {
             long counted = Parse(quantity.Text, row.Source.Scale, QuantityConversion.MaximumQuantityTicks);
             long delta = counted - before;
-            difference.Text = "System: " + row.Quantity + " " + row.Unit + " • Difference: " +
-                ((decimal)delta / row.Source.Scale).ToString("+0.######;-0.######;0", CultureInfo.InvariantCulture);
+            difference.Text += "\nDifference: " +
+                ((decimal)delta / row.Source.Scale).ToString("+0.######;-0.######;0", CultureInfo.InvariantCulture) +
+                " " + row.Unit;
+            if (delta == 0) difference.Text += " • Stock matches";
+            reasonPanel.Visibility = delta == 0 ? Visibility.Collapsed : Visibility.Visible;
+            costLabel.Visibility = cost.Visibility = delta > 0 ? Visibility.Visible : Visibility.Collapsed;
             cost.IsEnabled = delta > 0;
             if (delta <= 0) cost.Clear();
         }
-        catch (ArgumentException) { difference.Text = "Enter physical quantity."; cost.IsEnabled = false; }
+        catch (ArgumentException) { difference.Text += "\nEnter a valid physical quantity."; }
     }
 
     private async Task<bool> ResolveAdjustmentAsync()

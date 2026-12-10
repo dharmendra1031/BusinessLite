@@ -38,7 +38,10 @@ internal sealed partial class PurchaseWindow : Window
         cash.TextChanged += (_, _) => { if (!refreshingPayment) paymentEdited = true; credit.IsChecked = false; UpdateBalance(); };
         upi.TextChanged += (_, _) => { if (!refreshingPayment) paymentEdited = true; upiConfirmed.IsChecked = false; credit.IsChecked = false; UpdateBalance(); };
         suppliers.SelectionChanged += (_, _) => credit.IsChecked = false;
+        quantity.TextChanged += (_, _) => UpdateLinePreview();
+        rate.TextChanged += (_, _) => UpdateLinePreview();
         Refresh();
+        UpdateLinePreview();
     }
 
     private bool Accepted<T>(ProductOperationResult<T> result)
@@ -74,6 +77,7 @@ internal sealed partial class PurchaseWindow : Window
     {
         basket.ItemsSource = rows.ToArray();
         total.Text = scope.Currency + " " + Money(Total);
+        lineCount.Text = rows.Count + " lines";
         refreshingPayment = true;
         try
         {
@@ -97,11 +101,34 @@ internal sealed partial class PurchaseWindow : Window
         catch (ArgumentException) { balance.Text = "Enter valid payment amounts."; }
     }
 
+    private void UpdateLinePreview()
+    {
+        linePreview.Text = "";
+        if (selected is null || units.SelectedItem is not UnitChoice choice ||
+            string.IsNullOrWhiteSpace(rate.Text)) return;
+        try
+        {
+            var unit = choice.Source;
+            var baseUnit = selected.Units.Single(u => u.IsBase);
+            long ticks = Parse(quantity.Text, unit.TicksPerUnit, QuantityConversion.MaximumQuantityTicks);
+            long cost = Parse(rate.Text, 100, 100_000_000_000);
+            long baseTicks = QuantityConversion.ToBaseTicks(ticks, unit.TicksPerUnit, baseUnit.TicksPerUnit,
+                unit.Numerator, unit.Denominator);
+            long amount = cost == 0 ? 0 : QuantityConversion.CalculateGross(ticks, unit.TicksPerUnit, cost);
+            linePreview.Text = "Line total: " + scope.Currency + " " + Money(amount) +
+                " • " + ((decimal)baseTicks / baseUnit.TicksPerUnit).ToString("0.######", CultureInfo.InvariantCulture) +
+                " " + baseUnit.UnitCode;
+        }
+        catch (ArgumentException) { linePreview.Text = "Check quantity and purchase rate."; }
+        catch (InvalidOperationException) { linePreview.Text = "Check unit and quantity."; }
+    }
+
     private async Task LoadItemInfoAsync()
     {
         currentInfo = null;
         useLastRate.IsEnabled = false;
         itemInfo.Text = "";
+        UpdateLinePreview();
         if (selected is null || units.SelectedItem is not UnitChoice choice) return;
         var result = await workspace.ReadPurchaseItemInfoAsync(scope, selected.Id, choice.Source.Id);
         if (!Accepted(result) || result.Value is not { } info) return;
@@ -134,8 +161,13 @@ internal sealed partial class PurchaseWindow : Window
         units.ItemsSource = null;
         selection.Text = "Select product";
         currentInfo = null; useLastRate.IsEnabled = false; itemInfo.Text = ""; rate.Clear();
+        UpdateLinePreview();
         var result = await workspace.SearchProductsAsync(search.Text);
-        if (Accepted(result)) products.ItemsSource = result.Value.ToArray();
+        if (Accepted(result))
+        {
+            products.ItemsSource = result.Value.ToArray();
+            status.Text = result.Value.Count + " matching products";
+        }
     }
 
     private async void SearchClick(object sender, RoutedEventArgs e) => await RunAsync(SearchAsync);

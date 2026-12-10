@@ -31,18 +31,24 @@
                     <DockPanel Margin="0,0,10,0">
                         <StackPanel DockPanel.Dock="Top">
                             <TextBlock Text="Find product" FontWeight="SemiBold" />
-                            <DockPanel><Button DockPanel.Dock="Right" Content="Search" Click="SearchClick" /><TextBox x:Name="search" MaxLength="300" /></DockPanel>
+                            <DockPanel><Button DockPanel.Dock="Right" Content="Search" Click="SearchClick" /><TextBox x:Name="search" MaxLength="300" AutomationProperties.Name="Search product name, item code or barcode" /></DockPanel>
                         </StackPanel>
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                             <TextBlock x:Name="selection" Text="Select product" FontWeight="SemiBold" />
-                            <ComboBox x:Name="units" DisplayMemberPath="Label" SelectionChanged="UnitChanged" />
-                            <TextBlock x:Name="itemInfo" TextWrapping="Wrap" Margin="3" Foreground="{StaticResource PrimaryBrush}" />
-                            <Button x:Name="useLastRate" Content="Use last purchase rate" Click="UseLastRateClick" IsEnabled="False" HorizontalAlignment="Left" />
+                            <TextBlock Text="Purchase unit" Margin="3,4,3,0" Foreground="{StaticResource MutedBrush}" />
+                            <ComboBox x:Name="units" DisplayMemberPath="Label" SelectionChanged="UnitChanged" AutomationProperties.Name="Purchase unit" />
+                            <Border Background="{StaticResource CanvasBrush}" CornerRadius="6" Padding="6" Margin="3,2">
+                                <StackPanel>
+                                    <TextBlock x:Name="itemInfo" TextWrapping="Wrap" Margin="3" Foreground="{StaticResource PrimaryBrush}" />
+                                    <Button x:Name="useLastRate" Content="Use last purchase rate" Click="UseLastRateClick" IsEnabled="False" HorizontalAlignment="Left" />
+                                </StackPanel>
+                            </Border>
                             <UniformGrid Columns="2">
-                                <StackPanel><TextBlock Text="Quantity" /><TextBox x:Name="quantity" Text="1" MaxLength="24" /></StackPanel>
-                                <StackPanel><TextBlock Text="Purchase rate per unit" /><TextBox x:Name="rate" MaxLength="20" /></StackPanel>
+                                <StackPanel><TextBlock Text="Quantity" /><TextBox x:Name="quantity" Text="1" MaxLength="24" AutomationProperties.Name="Purchase quantity" /></StackPanel>
+                                <StackPanel><TextBlock Text="Purchase rate per unit" /><TextBox x:Name="rate" MaxLength="20" AutomationProperties.Name="Purchase rate per unit" /></StackPanel>
                             </UniformGrid>
-                            <Button Content="Add / update line" Click="AddClick" Background="{StaticResource PrimaryBrush}" Foreground="White" />
+                            <TextBlock x:Name="linePreview" Margin="3,4" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
+                            <Button Content="Add / update line" Click="AddClick" Style="{StaticResource CommonPrimaryButton}" />
                         </StackPanel>
                         <DataGrid x:Name="products" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                                   SelectionMode="Single" SelectionChanged="ProductSelected" EnableRowVirtualization="True">
@@ -62,7 +68,15 @@
                         </StackPanel>
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                             <WrapPanel><Button Content="Edit selected line" Click="EditClick" /><Button Content="Remove selected line" Click="RemoveClick" /></WrapPanel>
-                            <Border Background="{StaticResource NavyBrush}" Padding="10"><TextBlock x:Name="total" FontSize="26" Foreground="White" /></Border>
+                            <Border Background="{StaticResource NavyBrush}" CornerRadius="6" Padding="10" Margin="0,4">
+                                <DockPanel>
+                                    <TextBlock x:Name="lineCount" DockPanel.Dock="Right" Foreground="{StaticResource HeaderTextBrush}" VerticalAlignment="Center" />
+                                    <StackPanel>
+                                        <TextBlock Text="Purchase total" Foreground="{StaticResource HeaderTextBrush}" />
+                                        <TextBlock x:Name="total" FontSize="26" Foreground="White" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
                             <UniformGrid Columns="2">
                                 <StackPanel><TextBlock Text="Cash paid" /><TextBox x:Name="cash" Text="0" MaxLength="20" /></StackPanel>
                                 <StackPanel><TextBlock Text="UPI paid" /><TextBox x:Name="upi" Text="0" MaxLength="20" /></StackPanel>
@@ -71,7 +85,8 @@
                             <CheckBox x:Name="upiConfirmed" Content="UPI payment confirmed" Margin="3" />
                             <CheckBox x:Name="credit" Content="Confirm remaining supplier payable" Margin="3" />
                             <WrapPanel><Button Content="Full cash" Click="FullCash" /><Button Content="Full UPI" Click="FullUpi" />
-                                <Button Content="Save purchase (F8)" Click="SaveClick" Background="{StaticResource PrimaryBrush}" Foreground="White" /></WrapPanel>
+                                </WrapPanel>
+                            <Button Content="Save purchase (F8)" Click="SaveClick" Style="{StaticResource CommonPrimaryButton}" MinHeight="38" />
                         </StackPanel>
                         <DataGrid x:Name="basket" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single">
                             <DataGrid.Columns><DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" />
