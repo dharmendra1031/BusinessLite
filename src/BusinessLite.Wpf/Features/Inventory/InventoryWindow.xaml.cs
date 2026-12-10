@@ -40,10 +40,8 @@ internal sealed partial class InventoryWindow : Window
         if (busy || AccessDenied) return;
         busy = true;
         workspacePanel.IsEnabled = false;
-        try { await action(); }
-        catch (ArgumentException ex) { status.Text = ex.Message; }
-        catch (InvalidOperationException ex) { status.Text = ex.Message; }
-        finally { busy = false; workspacePanel.IsEnabled = true; next.IsEnabled = hasNext; if (AccessDenied) Close(); }
+        await ActionFeedback.RunWorkspaceActionAsync(action, error => status.Text = error,
+            () => { busy = false; workspacePanel.IsEnabled = true; next.IsEnabled = hasNext; if (AccessDenied) Close(); });
     }
 
     private void ResetSelection()

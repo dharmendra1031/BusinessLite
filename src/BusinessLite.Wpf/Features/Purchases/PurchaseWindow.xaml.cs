@@ -56,10 +56,8 @@ internal sealed partial class PurchaseWindow : Window
         if (busy || AccessDenied) return;
         busy = true;
         tabs.IsEnabled = false;
-        try { await action(); }
-        catch (ArgumentException ex) { status.Text = ex.Message; }
-        catch (InvalidOperationException ex) { status.Text = ex.Message; }
-        finally { busy = false; tabs.IsEnabled = true; if (AccessDenied) Close(); }
+        await ActionFeedback.RunWorkspaceActionAsync(action, error => status.Text = error,
+            () => { busy = false; tabs.IsEnabled = true; if (AccessDenied) Close(); });
     }
 
     private long Total => rows.Sum(r => r.AmountPaise);

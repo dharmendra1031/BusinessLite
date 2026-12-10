@@ -129,6 +129,15 @@ internal sealed class ActionFeedback
     internal void ResetOutcomeButton(Button button)
     { button.Content = normalActionContent; button.Background = Teal.Clone(); }
 
+    // Keep the screen-specific busy state and restore it even when an unexpected error escapes.
+    internal static async Task RunWorkspaceActionAsync(Func<Task> action, Action<string> reportError, Action finish)
+    {
+        try { await action(); }
+        catch (ArgumentException ex) { reportError(ex.Message); }
+        catch (InvalidOperationException ex) { reportError(ex.Message); }
+        finally { finish(); }
+    }
+
     // One native layout for outcomes, warnings and explicit confirmations.
     private static (Window Dialog, Border Root, StackPanel Panel, Button Primary) BuildDialog(
         Window owner, string title, string message, string symbol, Brush accent, bool confirmation)

@@ -88,6 +88,38 @@ public sealed class ProductViewModelTests
     }
 
     [TestMethod]
+    public async Task WorkspaceFeedbackAlwaysRestoresUi()
+    {
+        int finished = 0;
+        string? error = null;
+        await ActionFeedback.RunWorkspaceActionAsync(() => Task.CompletedTask, value => error = value, () => finished++);
+        Check(finished == 1 && error is null, "Success restores UI once");
+
+        await ActionFeedback.RunWorkspaceActionAsync(() => Task.FromException(new ArgumentException("Invalid input")),
+            value => error = value, () => finished++);
+        Check(finished == 2 && error == "Invalid input", "Invalid input reported and UI restored");
+
+        await ActionFeedback.RunWorkspaceActionAsync(() => throw new InvalidOperationException("Review pending operation"),
+            value => error = value, () => finished++);
+        Check(finished == 3 && error == "Review pending operation", "Invalid state reported and UI restored");
+
+        var unexpected = new System.IO.IOException("Unexpected failure");
+        try
+        {
+            await ActionFeedback.RunWorkspaceActionAsync(() => Task.FromException(unexpected),
+                value => error = value, () => finished++);
+        }
+        catch (System.IO.IOException ex)
+        {
+            Check(ReferenceEquals(ex, unexpected) && finished == 4 && error == "Review pending operation",
+                "Unexpected exception propagates after restoring UI");
+            return;
+        }
+
+        Assert.Fail("Unexpected exceptions must not be swallowed.");
+    }
+
+    [TestMethod]
     public void PropertyNotificationsAreNotDuplicated()
     {
         var login = new LoginViewModel();
