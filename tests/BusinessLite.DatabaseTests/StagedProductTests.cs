@@ -444,6 +444,42 @@ internal static class StagedProductTests
             Reject<InvalidOperationException>(() => CustomerCreditPolicy.Validate(db, transaction, x, party, 1,
                 due.AddDays(1), due.AddDays(2)), "Overdue debt blocks further credit");
         }
+        bool licenceValid = true;
+        using var operational = OwnerAccess.SignIn(path, "owner", pw, () => licenceValid);
+        var live = operational.ListBusinesses().Single(v => v.BusinessId == a);
+        var current = operational.SearchStagedParties(a, live.LocationId).Single(p => p.Id == party);
+        Reject<UnauthorizedAccessException>(() => session.CreateStagedParty(a, x.LocationId, x.SettingsRevision,
+            new("Preview customer", PartyTradingRole.Customer)), "Public preview cannot create operational contacts");
+        licenceValid = false;
+        Reject<UnauthorizedAccessException>(() => operational.UpdateStagedParty(a, live.LocationId, live.SettingsRevision,
+            party, current.Revision, new("Trader renamed", PartyTradingRole.Both, "5550102")),
+            "Invalid licence blocks operational contact edits");
+        licenceValid = true;
+        long liveCustomer = operational.CreateStagedParty(a, live.LocationId, live.SettingsRevision,
+            new("New customer", PartyTradingRole.Customer));
+        long liveSupplier = operational.CreateStagedParty(a, live.LocationId, live.SettingsRevision,
+            new("New supplier", PartyTradingRole.Supplier, "5550103"));
+        Check(operational.SearchStagedParties(a, live.LocationId, "New customer").Single().Id == liveCustomer &&
+            operational.SearchStagedParties(a, live.LocationId, "New supplier").Single().Id == liveSupplier,
+            "Create customers and suppliers after live invoices");
+        Check(operational.UpdateStagedParty(a, live.LocationId, live.SettingsRevision,
+            party, current.Revision, new("Trader renamed", PartyTradingRole.Both, "5550102")) == party,
+            "Update operational contact without changing identity");
+        var renamed = operational.SearchStagedParties(a, live.LocationId, "Trader renamed").Single();
+        Check(renamed.PublicId == current.PublicId && renamed.Revision == current.Revision + 1,
+            "Operational contact identity and revision preserved");
+        Reject<ArgumentException>(() => operational.UpdateStagedParty(a, live.LocationId, live.SettingsRevision,
+            party, renamed.Revision, new("Trader renamed", PartyTradingRole.Customer, "5550102")),
+            "Financial history prevents removing supplier role");
+        Reject<ArgumentException>(() => operational.UpdateStagedParty(a, live.LocationId, live.SettingsRevision,
+            party, renamed.Revision, new("Trader renamed", PartyTradingRole.Both, "5550102", Active: false)),
+            "Financial history prevents disabling contact");
+        Check(operational.SetStagedCreditLimit(a, live.LocationId, live.SettingsRevision,
+            party, renamed.Revision, 150000, "Approved live credit limit") == renamed.Revision + 1,
+            "Operational credit limit change audited");
+        var unchangedLedger = PartyLedgerService.Read(path, live, party);
+        Check(unchangedLedger.ReceivablePaise == 100000 && unchangedLedger.PayablePaise == 0 &&
+            unchangedLedger.Invoices.Count == 4, "Contact changes preserve financial balances and invoices");
         cmd.CommandText = "PRAGMA foreign_key_check;";
         Check(cmd.ExecuteScalar() is null, "Party ledger foreign keys");
     }

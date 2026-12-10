@@ -16,14 +16,14 @@ public sealed partial class OwnerPreviewSession
     public long SetStagedCreditLimit(long businessId, long locationId, long expectedSettingsRevision,
         long partyId, long expectedPartyRevision, long limitPaise, string reason)
         => ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, true,
-            (db, tx, scope) => CustomerCreditPolicy.SetLimit(db, tx, scope, partyId, expectedPartyRevision, limitPaise, reason));
+            (db, tx, scope) => CustomerCreditPolicy.SetLimit(db, tx, scope, partyId, expectedPartyRevision, limitPaise, reason), allowOperationalWrite: true);
 
     public long CreateStagedParty(long businessId, long locationId, long expectedSettingsRevision, PartyDraft input)
         => ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, true,
-            (db, tx, scope) => PartyRepository.Save(db, tx, scope, null, null, input));
+            (db, tx, scope) => PartyRepository.Save(db, tx, scope, null, null, input), allowOperationalWrite: true);
 
     public long UpdateStagedParty(long businessId, long locationId, long expectedSettingsRevision,
         long partyId, long expectedPartyRevision, PartyDraft input)
         => ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, true,
-            (db, tx, scope) => PartyRepository.Save(db, tx, scope, partyId, expectedPartyRevision, input));
+            (db, tx, scope) => PartyRepository.Save(db, tx, scope, partyId, expectedPartyRevision, input), allowOperationalWrite: true);
 }

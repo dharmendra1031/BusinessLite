@@ -93,12 +93,28 @@ internal static class PartyRepository
         bool ownerLinked = false;
         if (id.HasValue)
         {
-            Set("SELECT OwnerUserId,Revision FROM Parties WHERE BusinessId=$b AND Id=$id;",
+            Set("SELECT OwnerUserId,Revision,Role FROM Parties WHERE BusinessId=$b AND Id=$id;",
                 ("$b", scope.BusinessId), ("$id", id));
-            using var row = cmd.ExecuteReader();
-            if (!row.Read() || row.GetInt64(1) != expectedRevision)
-                throw new InvalidOperationException("Contact changed or is unavailable.");
-            ownerLinked = !row.IsDBNull(0);
+            string previousRole;
+            using (var row = cmd.ExecuteReader())
+            {
+                if (!row.Read() || row.GetInt64(1) != expectedRevision)
+                    throw new InvalidOperationException("Contact changed or is unavailable.");
+                ownerLinked = !row.IsDBNull(0);
+                previousRole = row.GetString(2);
+            }
+            bool removesCustomer = (previousRole is "Customer" or "Both") && !customer;
+            bool removesSupplier = (previousRole is "Supplier" or "Both") && !supplier;
+            if (!input.Active || removesCustomer || removesSupplier)
+            {
+                Set("""
+                    SELECT EXISTS(SELECT 1 FROM Documents WHERE BusinessId=$b AND PartyId=$id)
+                        OR EXISTS(SELECT 1 FROM Payments WHERE BusinessId=$b AND PartyId=$id)
+                        OR EXISTS(SELECT 1 FROM KhataEntries WHERE BusinessId=$b AND PartyId=$id);
+                    """, ("$b", scope.BusinessId), ("$id", id));
+                if (Convert.ToInt64(cmd.ExecuteScalar()) != 0)
+                    throw new ArgumentException("A contact with financial history cannot be disabled or lose a trading role.");
+            }
         }
         if ((!ownerLinked && !customer && !supplier) || (ownerLinked && !input.Active))
             throw new ArgumentException("Choose a trading role; owner contacts cannot be disabled here.");
