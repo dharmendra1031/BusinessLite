@@ -22,7 +22,7 @@
     <SolidColorBrush x:Key="WarningTextBrush" Color="#B45309" />
 
     <Style x:Key="CommonButton" TargetType="Button">
-        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="MinHeight" Value="36" />
         <Setter Property="Padding" Value="12,5" />
         <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
         <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
@@ -35,20 +35,56 @@
         <Setter Property="Foreground" Value="White" />
         <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
     </Style>
-    <Style x:Key="CommonTextBox" TargetType="TextBox">
-        <Setter Property="MinHeight" Value="30" />
+    <Style x:Key="CommonDestructiveButton" TargetType="Button" BasedOn="{StaticResource CommonButton}">
+        <Setter Property="Foreground" Value="{StaticResource ErrorTextBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource ErrorTextBrush}" />
+    </Style>
+
+    <!-- Native focus and disabled templates remain intact. Local validation can override border colors. -->
+    <Style x:Key="CommonField" TargetType="Control">
+        <Setter Property="MinHeight" Value="34" />
+        <Setter Property="Padding" Value="7,4" />
+        <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Style.Triggers>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="CommonTextBox" TargetType="TextBox" BasedOn="{StaticResource CommonField}">
+        <Setter Property="MinHeight" Value="34" />
         <Setter Property="Padding" Value="7,4" />
         <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
         <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <Style x:Key="CommonComboBox" TargetType="ComboBox">
-        <Setter Property="MinHeight" Value="30" />
+    <Style x:Key="CommonComboBox" TargetType="ComboBox" BasedOn="{StaticResource CommonField}">
+        <Setter Property="MinHeight" Value="34" />
         <Setter Property="Padding" Value="6,3" />
         <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style TargetType="PasswordBox" BasedOn="{StaticResource CommonField}">
+        <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+    </Style>
+    <Style TargetType="DatePicker" BasedOn="{StaticResource CommonField}" />
+    <Style TargetType="CheckBox">
+        <Setter Property="MinHeight" Value="26" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style TargetType="TabItem">
+        <Setter Property="Padding" Value="14,7" />
+        <Setter Property="MinHeight" Value="34" />
+    </Style>
+    <Style x:Key="CommonNumberCell" TargetType="TextBlock">
+        <Setter Property="TextAlignment" Value="Right" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="4,0,8,0" />
     </Style>
     <Style x:Key="CommonColumnHeader" TargetType="DataGridColumnHeader">
         <Setter Property="Background" Value="{StaticResource GridHeaderBrush}" />
@@ -62,7 +98,7 @@
         <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="HeadersVisibility" Value="Column" />
-        <Setter Property="MinRowHeight" Value="30" />
+        <Setter Property="MinRowHeight" Value="32" />
         <Setter Property="AlternatingRowBackground" Value="{StaticResource CanvasBrush}" />
         <Setter Property="GridLinesVisibility" Value="Horizontal" />
         <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource GridLineBrush}" />

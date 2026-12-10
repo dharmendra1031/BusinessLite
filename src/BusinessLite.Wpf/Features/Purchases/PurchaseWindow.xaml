@@ -11,8 +11,8 @@
             <Style TargetType="DataGrid" BasedOn="{StaticResource CommonDataGrid}" />
             <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource CommonColumnHeader}" />
             <Style TargetType="Button" BasedOn="{StaticResource CommonButton}"><Setter Property="Padding" Value="10,6" /><Setter Property="Margin" Value="3" /></Style>
-            <Style TargetType="TextBox" BasedOn="{StaticResource CommonTextBox}"><Setter Property="MinHeight" Value="30" /><Setter Property="Margin" Value="3" /></Style>
-            <Style TargetType="ComboBox" BasedOn="{StaticResource CommonComboBox}"><Setter Property="MinHeight" Value="30" /><Setter Property="Margin" Value="3" /></Style>
+            <Style TargetType="TextBox" BasedOn="{StaticResource CommonTextBox}"><Setter Property="MinHeight" Value="34" /><Setter Property="Margin" Value="3" /></Style>
+            <Style TargetType="ComboBox" BasedOn="{StaticResource CommonComboBox}"><Setter Property="MinHeight" Value="34" /><Setter Property="Margin" Value="3" /></Style>
         </ResourceDictionary>
     </Window.Resources>
     <DockPanel>
@@ -50,7 +50,7 @@
                             <TextBlock x:Name="linePreview" Margin="3,4" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
                             <Button Content="Add / update line" Click="AddClick" Style="{StaticResource CommonPrimaryButton}" />
                         </StackPanel>
-                        <DataGrid x:Name="products" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                        <DataGrid x:Name="products" AutomationProperties.Name="Purchase product list" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                                   SelectionMode="Single" SelectionChanged="ProductSelected" EnableRowVirtualization="True">
                             <DataGrid.Columns><DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" />
                                 <DataGridTextColumn Header="Base unit" Binding="{Binding BaseUnitCode}" Width="*" /></DataGrid.Columns>
@@ -61,13 +61,13 @@
                             <TextBlock Text="Supplier (optional for paid purchase)" FontWeight="SemiBold" />
                             <DockPanel><Button DockPanel.Dock="Right" Content="Clear" Click="SupplierClearClick" />
                                 <Button DockPanel.Dock="Right" Content="Find" Click="SupplierSearchClick" />
-                                <TextBox x:Name="supplierSearch" MaxLength="100" /></DockPanel>
-                            <ComboBox x:Name="suppliers" DisplayMemberPath="Label" />
+                                <TextBox x:Name="supplierSearch" AutomationProperties.Name="Search supplier" MaxLength="100" /></DockPanel>
+                            <ComboBox x:Name="suppliers" AutomationProperties.Name="Select supplier" DisplayMemberPath="Label" />
                             <TextBlock Text="Supplier invoice reference (if available)" />
-                            <TextBox x:Name="reference" MaxLength="128" />
+                            <TextBox x:Name="reference" AutomationProperties.Name="Supplier invoice reference" MaxLength="128" />
                         </StackPanel>
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                            <WrapPanel><Button Content="Edit selected line" Click="EditClick" /><Button Content="Remove selected line" Click="RemoveClick" /></WrapPanel>
+                            <WrapPanel><Button Content="Edit selected line" Click="EditClick" /><Button Content="Remove selected line" Click="RemoveClick" Style="{StaticResource CommonDestructiveButton}" /></WrapPanel>
                             <Border Background="{StaticResource NavyBrush}" CornerRadius="6" Padding="10" Margin="0,4">
                                 <DockPanel>
                                     <TextBlock x:Name="lineCount" DockPanel.Dock="Right" Foreground="{StaticResource HeaderTextBrush}" VerticalAlignment="Center" />
@@ -78,8 +78,8 @@
                                 </DockPanel>
                             </Border>
                             <UniformGrid Columns="2">
-                                <StackPanel><TextBlock Text="Cash paid" /><TextBox x:Name="cash" Text="0" MaxLength="20" /></StackPanel>
-                                <StackPanel><TextBlock Text="UPI paid" /><TextBox x:Name="upi" Text="0" MaxLength="20" /></StackPanel>
+                                <StackPanel><TextBlock Text="Cash paid" /><TextBox x:Name="cash" AutomationProperties.Name="Cash paid" Text="0" MaxLength="20" /></StackPanel>
+                                <StackPanel><TextBlock Text="UPI paid" /><TextBox x:Name="upi" AutomationProperties.Name="UPI paid" Text="0" MaxLength="20" /></StackPanel>
                             </UniformGrid>
                             <TextBlock x:Name="balance" Margin="3" FontWeight="SemiBold" TextWrapping="Wrap" />
                             <CheckBox x:Name="upiConfirmed" Content="UPI payment confirmed" Margin="3" />
@@ -88,12 +88,12 @@
                                 </WrapPanel>
                             <Button Content="Save purchase (F8)" Click="SaveClick" Style="{StaticResource CommonPrimaryButton}" MinHeight="38" />
                         </StackPanel>
-                        <DataGrid x:Name="basket" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single">
+                        <DataGrid x:Name="basket" AutomationProperties.Name="Purchase items" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single">
                             <DataGrid.Columns><DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" />
                                 <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="*" />
-                                <DataGridTextColumn Header="Qty" Binding="{Binding Quantity}" Width="*" />
-                                <DataGridTextColumn Header="Rate" Binding="{Binding Rate}" Width="*" />
-                                <DataGridTextColumn Header="Amount" Binding="{Binding Amount}" Width="*" /></DataGrid.Columns>
+                                <DataGridTextColumn Header="Qty" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Quantity}" Width="*" />
+                                <DataGridTextColumn Header="Rate" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Rate}" Width="*" />
+                                <DataGridTextColumn Header="Amount" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Amount}" Width="*" /></DataGrid.Columns>
                         </DataGrid>
                     </DockPanel>
                 </Grid>
@@ -101,11 +101,11 @@
             <TabItem Header="Recent purchases">
                 <DockPanel Margin="8">
                     <Button DockPanel.Dock="Top" Content="Refresh latest 50" Click="HistoryClick" HorizontalAlignment="Left" />
-                    <DataGrid x:Name="history" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
+                    <DataGrid x:Name="history" AutomationProperties.Name="Recent purchases" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
                         <DataGrid.Columns><DataGridTextColumn Header="Invoice" Binding="{Binding Number}" Width="*" />
                             <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="*" />
                             <DataGridTextColumn Header="Supplier" Binding="{Binding Supplier}" Width="2*" />
-                            <DataGridTextColumn Header="Total" Binding="{Binding Total}" Width="*" /></DataGrid.Columns>
+                            <DataGridTextColumn Header="Total" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Total}" Width="*" /></DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>
             </TabItem>

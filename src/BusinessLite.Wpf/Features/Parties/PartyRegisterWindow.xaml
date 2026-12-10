@@ -17,12 +17,12 @@
             <Setter Property="Padding" Value="8" />
             </Style>
             <Style TargetType="Button" BasedOn="{StaticResource CommonButton}">
-            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="MinHeight" Value="36" />
             <Setter Property="Padding" Value="12,4" />
             <Setter Property="Margin" Value="0,0,6,0" />
             </Style>
             <Style TargetType="TextBox" BasedOn="{StaticResource CommonTextBox}">
-            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="MinHeight" Value="34" />
             <Setter Property="Padding" Value="7,4" />
             <Setter Property="Margin" Value="0,4,0,10" />
             </Style>

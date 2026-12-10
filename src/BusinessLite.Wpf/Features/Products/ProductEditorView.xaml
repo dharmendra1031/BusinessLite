@@ -18,7 +18,7 @@
                 <ResourceDictionary Source="/BusinessLite.Wpf;component/Themes/ThemeResources.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <Style x:Key="EditorCard" TargetType="Border">
-                <Setter Property="Background" Value="White" />
+                <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
                 <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="CornerRadius" Value="8" />
@@ -45,8 +45,8 @@
                 <Setter Property="TextWrapping" Value="Wrap" />
                 <Setter Property="Margin" Value="0,4,0,3" />
             </Style>
-            <Style x:Key="EditorField" TargetType="Control">
-                <Setter Property="MinHeight" Value="32" />
+            <Style x:Key="EditorField" TargetType="Control" BasedOn="{StaticResource CommonField}">
+                <Setter Property="MinHeight" Value="34" />
                 <Setter Property="Padding" Value="7,4" />
                 <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
                 <Setter Property="MaxWidth" Value="294" />
@@ -105,7 +105,7 @@
                 <TextBlock x:Name="priceLabel"
                            Text="Selling price (optional)"
                            Style="{StaticResource FieldLabel}" />
-                <TextBox x:Name="productPrice"
+                <TextBox x:Name="productPrice" AutomationProperties.Name="Selling price"
                          Style="{StaticResource EditorField}"
                          MaxLength="16"
                          Text="{Binding Price, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />

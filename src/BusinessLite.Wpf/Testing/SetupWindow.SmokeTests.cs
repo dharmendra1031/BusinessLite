@@ -329,6 +329,11 @@ internal sealed partial class SetupWindow
                 productFeature.List.productSearch.Parent is null)
                 throw new InvalidOperationException("Returning to the catalogue detached its XAML controls.");
             if (productFeature.List.productGrid.Items.Count != 1) throw new Exception("Product create UI failed");
+            if (productFeature.List.productGrid.Columns[2] is not DataGridTextColumn priceColumn ||
+                priceColumn.ElementStyle is null ||
+                !priceColumn.ElementStyle.Setters.OfType<Setter>().Any(x =>
+                    x.Property == TextBlock.TextAlignmentProperty && Equals(x.Value, TextAlignment.Right)))
+                throw new InvalidOperationException("Product price column must use right-aligned numeric text.");
             Capture("09-products");
             if (feedback.LastOutcome != "success" || feedback.IsBusy || !shell.IsEnabled) throw new Exception("Success feedback or action restoration missing");
             Click(productFeature.List.productAdd);

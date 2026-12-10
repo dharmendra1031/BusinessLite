@@ -25,14 +25,14 @@
                 <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="Padding" Value="8" />
             </Style>
-            <Style x:Key="ProductGridPriceStyle" TargetType="{x:Type TextBlock}">
+            <Style x:Key="ProductGridPriceStyle" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource CommonNumberCell}">
                 <Setter Property="TextAlignment" Value="Right" />
                 <Setter Property="Margin" Value="4,0,8,0" />
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Border Background="White"
+    <Border Background="{StaticResource SurfaceBrush}"
             BorderBrush="{StaticResource LineBrush}"
             BorderThickness="1"
             CornerRadius="8">
@@ -61,7 +61,7 @@
                       ItemsSource="{Binding Rows, Mode=OneWay}"
                       IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
                       AutoGenerateColumns="False" SelectionMode="Single" SelectionUnit="FullRow"
-                      HeadersVisibility="Column" Height="230" EnableRowVirtualization="True" EnableColumnVirtualization="True" Background="White" RowHeight="32"
+                      HeadersVisibility="Column" Height="230" EnableRowVirtualization="True" EnableColumnVirtualization="True" Background="{StaticResource SurfaceBrush}" RowHeight="32"
                       GridLinesVisibility="Horizontal"
                       AlternatingRowBackground="{StaticResource CanvasBrush}"
                       HorizontalGridLinesBrush="{StaticResource GridLineBrush}"

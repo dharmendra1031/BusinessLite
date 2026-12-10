@@ -24,8 +24,27 @@ internal sealed partial class ProductUnitsWindow : Window
         InitializeComponent();
         heading.Text = product.Name + " • Base: " + product.BaseUnitCode;
         editActions.IsEnabled = false;
+        unitChoice.SelectionChanged += (_, _) => UpdateConversionPreview();
+        numerator.TextChanged += (_, _) => UpdateConversionPreview();
+        denominator.TextChanged += (_, _) => UpdateConversionPreview();
+        UpdateConversionPreview();
         Loaded += LoadUnits;
         Closing += (_, args) => { if (busy) args.Cancel = true; };
+    }
+
+    private void UpdateConversionPreview()
+    {
+        if (unitChoice.SelectedItem is not StandardUnit unit ||
+            !long.TryParse(numerator.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out long n) ||
+            !long.TryParse(denominator.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out long d) ||
+            n < 1 || d < 1 || n > QuantityConversion.MaximumFactor || d > QuantityConversion.MaximumFactor)
+        {
+            conversionPreview.Text = "Choose a packaging unit and enter its base quantity.";
+            return;
+        }
+        string quantity = d == 1 ? n.ToString(CultureInfo.InvariantCulture) :
+            n.ToString(CultureInfo.InvariantCulture) + " / " + d.ToString(CultureInfo.InvariantCulture);
+        conversionPreview.Text = "1 " + unit.Code + " = " + quantity + " " + product.BaseUnitCode;
     }
 
     private async void LoadUnits(object sender, RoutedEventArgs args)
@@ -82,7 +101,7 @@ internal sealed partial class ProductUnitsWindow : Window
                 !long.TryParse(denominator.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out long d) ||
                 n < 1 || d < 1 || n > QuantityConversion.MaximumFactor || d > QuantityConversion.MaximumFactor)
             {
-                message.Text = "Select a unit and enter positive whole-number conversion factors.";
+                message.Text = "Select a unit and enter positive whole numbers for base quantity and divide by.";
                 return;
             }
             additions = [new AlternateUnitDraft(unit.Code, n, d)];

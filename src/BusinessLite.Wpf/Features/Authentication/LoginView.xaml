@@ -24,13 +24,13 @@
                 <Setter Property="TextWrapping" Value="Wrap" />
                 <Setter Property="Margin" Value="0,5,0,4" />
             </Style>
-            <Style x:Key="LoginField" TargetType="Control">
+            <Style x:Key="LoginField" TargetType="Control" BasedOn="{StaticResource CommonField}">
                 <Setter Property="Height" Value="36" />
                 <Setter Property="MaxWidth" Value="400" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="Margin" Value="0,0,0,4" />
             </Style>
-            <Style x:Key="LoginAction" TargetType="Button">
+            <Style x:Key="LoginAction" TargetType="Button" BasedOn="{StaticResource CommonButton}">
                 <Setter Property="HorizontalAlignment" Value="Left" />
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
                 <Setter Property="MinWidth" Value="190" />
@@ -39,7 +39,7 @@
     </UserControl.Resources>
 
     <StackPanel>
-        <Border Background="White"
+        <Border Background="{StaticResource SurfaceBrush}"
                 BorderBrush="{StaticResource LineBrush}"
                 BorderThickness="1"
                 CornerRadius="8"

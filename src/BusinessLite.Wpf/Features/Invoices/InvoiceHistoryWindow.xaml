@@ -24,7 +24,7 @@
             <WrapPanel>
                 <Button x:Name="refresh" Content="Latest" Click="RefreshClick" Padding="12,7" />
                 <Button x:Name="older" Content="Older" Click="OlderClick" Padding="12,7" Margin="6,0" />
-                <ComboBox x:Name="paper" Width="125" SelectedIndex="0" Margin="6,0" SelectionChanged="PrinterChanged">
+                <ComboBox x:Name="paper" AutomationProperties.Name="Receipt layout" Width="125" SelectedIndex="0" Margin="6,0" SelectionChanged="PrinterChanged">
                     <ComboBoxItem Content="80mm" Tag="Thermal80" />
                     <ComboBoxItem Content="A4" Tag="A4" />
                 </ComboBox>
@@ -40,13 +40,13 @@
             </WrapPanel>
             <TextBlock x:Name="status" TextWrapping="Wrap" Margin="0,8,0,0" />
         </StackPanel>
-        <DataGrid x:Name="register" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+        <DataGrid x:Name="register" AutomationProperties.Name="Invoice history register" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                   SelectionMode="Single" EnableRowVirtualization="True" AlternatingRowBackground="{StaticResource CanvasBrush}">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Invoice" Binding="{Binding Number}" Width="*" />
                 <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="*" />
                 <DataGridTextColumn Header="Customer" Binding="{Binding Customer}" Width="2*" />
-                <DataGridTextColumn Header="Total" Binding="{Binding Total}" Width="*" />
+                <DataGridTextColumn Header="Total" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Total}" Width="*" />
             </DataGrid.Columns>
         </DataGrid>
     </DockPanel>

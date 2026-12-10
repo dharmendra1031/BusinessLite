@@ -33,13 +33,13 @@
                     <Button Content="First page" Click="SearchClick" />
                     <Button x:Name="next" Content="Next page" Click="NextClick" />
                 </WrapPanel>
-                <DataGrid x:Name="stock" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                <DataGrid x:Name="stock" AutomationProperties.Name="Current stock register" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                           SelectionMode="Single" SelectionChanged="Selected" EnableRowVirtualization="True">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" />
                         <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="*" />
-                        <DataGridTextColumn Header="Current stock" Binding="{Binding Quantity}" Width="*" />
-                        <DataGridTextColumn Header="Stock value" Binding="{Binding Value}" Width="*" />
+                        <DataGridTextColumn Header="Current stock" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Quantity}" Width="*" />
+                        <DataGridTextColumn Header="Stock value" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Value}" Width="*" />
                         <DataGridTextColumn Header="Status" Binding="{Binding State}" Width="*" />
                     </DataGrid.Columns>
                 </DataGrid>
@@ -53,29 +53,29 @@
                         <StackPanel>
                         <TextBlock x:Name="selectedName" Text="Select a product" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock x:Name="quantityLabel" Text="Opening quantity" Margin="0,6,0,0" />
-                        <TextBox x:Name="quantity" Height="30" MaxLength="24" TextChanged="CountChanged" />
+                        <TextBox x:Name="quantity" AutomationProperties.Name="Actual stock quantity" Height="30" MaxLength="24" TextChanged="CountChanged" />
                         <Border Background="{StaticResource CanvasBrush}" CornerRadius="6" Padding="8" Margin="0,4">
                             <TextBlock x:Name="difference" TextWrapping="Wrap" FontWeight="SemiBold" />
                         </Border>
                         <StackPanel x:Name="reasonPanel" Visibility="Collapsed">
                             <TextBlock Text="Reason for difference" />
-                            <TextBox x:Name="reason" Height="28" MaxLength="200" />
+                            <TextBox x:Name="reason" AutomationProperties.Name="Adjustment reason" Height="28" MaxLength="200" />
                         </StackPanel>
                         <TextBlock x:Name="costLabel" Text="Purchase cost per base unit (optional)" Margin="0,6,0,0" TextWrapping="Wrap" />
-                        <TextBox x:Name="cost" Height="30" MaxLength="20" />
+                        <TextBox x:Name="cost" AutomationProperties.Name="Cost per base unit" Height="30" MaxLength="20" />
                         </StackPanel>
                         </ScrollViewer>
                     </DockPanel>
                 </Border>
                 <DockPanel Grid.Column="1">
                     <TextBlock DockPanel.Dock="Top" Text="Recent stock movements (latest 50)" FontWeight="SemiBold" Margin="0,0,0,5" />
-                    <DataGrid x:Name="movements" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
+                    <DataGrid x:Name="movements" AutomationProperties.Name="Stock movements" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="*" />
                             <DataGridTextColumn Header="Ref" Binding="{Binding Number}" Width="*" />
                             <DataGridTextColumn Header="Type" Binding="{Binding Kind}" Width="*" />
-                            <DataGridTextColumn Header="Change" Binding="{Binding Change}" Width="*" />
-                            <DataGridTextColumn Header="Balance" Binding="{Binding Balance}" Width="*" />
+                            <DataGridTextColumn Header="Change" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Change}" Width="*" />
+                            <DataGridTextColumn Header="Balance" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Balance}" Width="*" />
                             <DataGridTextColumn Header="Reason" Binding="{Binding Reason}" Width="2*" />
                         </DataGrid.Columns>
                     </DataGrid>

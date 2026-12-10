@@ -31,8 +31,8 @@
     <Grid Margin="18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
+            <RowDefinition Height="2*" />
+            <RowDefinition Height="3*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <StackPanel>
@@ -49,26 +49,34 @@
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Unit" Binding="{Binding UnitCode}" Width="*" MinWidth="60" />
                 <DataGridTextColumn Header="Conversion" Binding="{Binding Conversion}" Width="2*" MinWidth="105" />
-                <DataGridTextColumn Header="Selling price / unit" Binding="{Binding Price}" Width="1.5*" MinWidth="100" />
+                <DataGridTextColumn Header="Selling price / unit" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Price}" Width="1.5*" MinWidth="100" />
                 <DataGridTextColumn Header="Price source" Binding="{Binding PriceSource}" Width="*" MinWidth="80" />
-                <DataGridTextColumn Header="Barcodes" Binding="{Binding BarcodeCount}" Width="Auto" />
+                <DataGridTextColumn Header="Barcodes" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding BarcodeCount}" Width="Auto" />
             </DataGrid.Columns>
         </DataGrid>
-        <StackPanel Grid.Row="2" Margin="0,14,0,0">
-            <TextBlock Text="Configure packaging • 1 selected unit = numerator / denominator base units"
+        <ScrollViewer Grid.Row="2" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+            <TextBlock Text="Configure packaging • How many base units are in one pack?"
                        TextWrapping="Wrap" Margin="0,0,0,6" />
             <WrapPanel>
                 <ComboBox x:Name="unitChoice" Width="158" Height="32" Margin="0,0,8,6"
                           AutomationProperties.Name="Alternate unit" />
-                <TextBox x:Name="numerator" Text="1" Width="100" Height="32" Margin="0,0,8,6"
-                         MaxLength="10" AutomationProperties.Name="Conversion numerator" />
-                <TextBox x:Name="denominator" Text="1" Width="100" Height="32" Margin="0,0,8,6"
-                         MaxLength="10" AutomationProperties.Name="Conversion denominator" />
+                <StackPanel>
+                    <TextBlock Text="Base quantity" />
+                    <TextBox x:Name="numerator" Text="1" Width="100" MinHeight="34" Margin="0,0,8,6"
+                             MaxLength="10" AutomationProperties.Name="Base quantity" />
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="Divide by" />
+                    <TextBox x:Name="denominator" Text="1" Width="100" MinHeight="34" Margin="0,0,8,6"
+                             MaxLength="10" AutomationProperties.Name="Divide base quantity by" />
+                </StackPanel>
             </WrapPanel>
+            <TextBlock x:Name="conversionPreview" TextWrapping="Wrap" Foreground="{StaticResource PrimaryBrush}" FontWeight="SemiBold" Margin="0,0,0,6" />
             <WrapPanel x:Name="editActions">
                 <Button Content="Add unit" Style="{StaticResource PrimaryAction}" Click="AddClick" Padding="12,7" Margin="0,0,8,6" />
                 <Button Content="Replace selected" Click="ReplaceClick" Padding="12,7" Margin="0,0,8,6" />
-                <Button Content="Retire selected" Click="RetireClick" Padding="12,7" Margin="0,0,8,6" />
+                <Button Content="Retire selected" Click="RetireClick" Style="{StaticResource CommonDestructiveButton}" Padding="12,7" Margin="0,0,8,6" />
             </WrapPanel>
             <Separator Margin="0,5,0,8" />
             <StackPanel x:Name="catalogueActions" IsEnabled="False">
@@ -81,7 +89,7 @@
                 <TextBlock Text="Barcodes for selected unit" Margin="0,5,0,3" />
                 <WrapPanel>
                     <ComboBox x:Name="existingCodes" Width="205" Height="32" AutomationProperties.Name="Attached barcodes" />
-                    <Button Content="Remove barcode" Click="RemoveBarcode" Padding="12,7" Margin="8,0,0,5" />
+                    <Button Content="Remove barcode" Click="RemoveBarcode" Style="{StaticResource CommonDestructiveButton}" Padding="12,7" Margin="8,0,0,5" />
                 </WrapPanel>
                 <WrapPanel Margin="0,5,0,0">
                     <TextBox x:Name="barcodeInput" Width="205" Height="32" MaxLength="128" AutomationProperties.Name="New barcode" />
@@ -89,6 +97,7 @@
                 </WrapPanel>
             </StackPanel>
         </StackPanel>
+        </ScrollViewer>
         <DockPanel Grid.Row="3" Margin="0,10,0,0">
             <Button x:Name="closeButton" DockPanel.Dock="Right" Content="Close" Click="CloseClick"
                     Padding="16,7" Margin="8,0,0,0" />
