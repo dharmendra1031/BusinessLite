@@ -162,8 +162,7 @@ internal static class IncomingStockWriter
                 throw new ArgumentException("Credit purchase requires a positive outstanding amount.");
         }
 
-        Set("SELECT TimeZoneId FROM Businesses WHERE Id=$b;", ("$b", scope.BusinessId));
-        string zone = (string)(cmd.ExecuteScalar() ?? throw new InvalidOperationException("Business timezone unavailable."));
+        string zone = BusinessDate.ReadTimeZone(db, tx, scope.BusinessId);
         var now = DateTime.UtcNow;
         string utc = now.ToString("O", CultureInfo.InvariantCulture);
         string date = BusinessDate.FromUtc(now, zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

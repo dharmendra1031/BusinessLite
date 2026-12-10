@@ -1,4 +1,5 @@
 using BusinessLite.Core.Database;
+using BusinessLite.Core.Products;
 using Microsoft.Data.Sqlite;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -88,6 +89,16 @@ public sealed class DatabaseFoundationTests
                 INSERT INTO ProductCodes(Id,BusinessId,BusinessProductId,ProductUnitId,CodeKey)
                 VALUES(1,1,1,1,'CODE'),(2,2,2,2,'CODE');
                 """);
+            using (var transaction = connection.BeginTransaction())
+            {
+                string zone = BusinessDate.ReadTimeZone(connection, transaction, 1);
+                Check(zone == "India Standard Time", "Business timezone read from stored settings");
+                Check(BusinessDate.FromUtc(new DateTime(2026, 12, 10, 20, 0, 0, DateTimeKind.Utc), zone)
+                    == new DateOnly(2026, 12, 11), "Business date uses local midnight");
+                Reject<InvalidOperationException>("Unknown business timezone denied",
+                    () => BusinessDate.ReadTimeZone(connection, transaction, 999));
+                transaction.Commit();
+            }
             Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM BusinessProducts WHERE ProductId=1;")) == 2, "Shared identity independent listings");
             Check(Convert.ToInt64(Scalar("SELECT SellingPricePaise FROM BusinessProducts WHERE Id=1;")) == 1000 &&
                   Convert.ToInt64(Scalar("SELECT SellingPricePaise FROM BusinessProducts WHERE Id=2;")) == 1500, "Independent business price");

@@ -118,8 +118,7 @@ public sealed partial class OwnerPreviewSession
             if (delta > 0 && balance.Value.HasValue && cost.HasValue &&
                 balance.Value.Value + cost.Value > QuantityConversion.MaximumLinePaise)
                 throw new ArgumentException("Stock value exceeds supported limits.");
-            Set("SELECT TimeZoneId FROM Businesses WHERE Id=$b;", ("$b", scope.BusinessId));
-            var zone = (string)(cmd.ExecuteScalar() ?? throw new InvalidOperationException("Business timezone unavailable."));
+            string zone = BusinessDate.ReadTimeZone(db, tx, scope.BusinessId);
             var now = DateTime.UtcNow;
             string utc = now.ToString("O", CultureInfo.InvariantCulture);
             string date = BusinessDate.FromUtc(now, zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

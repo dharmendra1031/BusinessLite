@@ -100,8 +100,7 @@ internal static class SaleWriter
         }
         var stock = SaleStockPosting.Prepare(db, tx, scope, snapshot);
 
-        Set("SELECT TimeZoneId FROM Businesses WHERE Id=$b;", ("$b", scope.BusinessId));
-        string zone = (string)(cmd.ExecuteScalar() ?? throw new InvalidOperationException("Business timezone unavailable."));
+        string zone = BusinessDate.ReadTimeZone(db, tx, scope.BusinessId);
         DateTime now = DateTime.UtcNow;
         string utc = now.ToString("O", CultureInfo.InvariantCulture);
         var businessDay = BusinessDate.FromUtc(now, zone);

@@ -113,8 +113,7 @@ internal static class KhataService
         if (Convert.ToInt64(cmd.ExecuteScalar()) != 1)
             throw new ArgumentException("Select an available customer.");
         long? payment = null;
-        Set("SELECT TimeZoneId FROM Businesses WHERE Id=$b;", ("$b", scope.BusinessId));
-        string zone = (string)(cmd.ExecuteScalar() ?? throw new InvalidOperationException("Business timezone unavailable."));
+        string zone = BusinessDate.ReadTimeZone(db, tx, scope.BusinessId);
         var now = DateTime.UtcNow;
         string utc = now.ToString("O", CultureInfo.InvariantCulture);
         string date = BusinessDate.FromUtc(now, zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

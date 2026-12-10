@@ -1,9 +1,20 @@
+using Microsoft.Data.Sqlite;
+
 namespace BusinessLite.Core.Products;
 
 // Windows stores the original zone identifier; modern tzdata uses Asia/Kolkata
 // and may omit the legacy Asia/Calcutta alias. Do not silently use UTC or PC local time.
 internal static class BusinessDate
 {
+    internal static string ReadTimeZone(SqliteConnection db, SqliteTransaction tx, long businessId)
+    {
+        using var command = db.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = "SELECT TimeZoneId FROM Businesses WHERE Id=$b;";
+        command.Parameters.AddWithValue("$b", businessId);
+        return (string)(command.ExecuteScalar() ?? throw new InvalidOperationException("Business timezone unavailable."));
+    }
+
     internal static DateOnly FromUtc(DateTime utc, string zoneId)
     {
         if (utc.Kind != DateTimeKind.Utc)
