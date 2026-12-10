@@ -84,7 +84,8 @@ internal sealed partial class PosPreviewWindow : Window
             units.ItemsSource = null;
             selection.Text = "Select a product";
             products.ItemsSource = result.Value.Select(p => new PosProductDisplay(p)).ToArray();
-            status.Text = result.Value.Count + " matching products (maximum 100).";
+            status.Text = result.Value.Count == 0 ? "No matching products. Try a name, item code or barcode." :
+                result.Value.Count + " matching products (maximum 100).";
         }
         finally { binding = false; busy = false; if (AccessDenied) Close(); }
     }
@@ -165,7 +166,8 @@ internal sealed partial class PosPreviewWindow : Window
         upi.Text = "0.00";
         upiConfirmed.IsChecked = creditConfirmed.IsChecked = false;
         settlement.Text = "";
-        status.Text = (Operational ? "Billing • " : "Preview only • ") + cart.Lines.Count + " cart lines.";
+        status.Text = (Operational ? "Billing • " : "Preview only • ") +
+            (cart.Lines.Count == 0 ? "Cart is empty. Scan or select a product." : cart.Lines.Count + " cart lines.");
     }
 
     private static string Money(long amount) => (amount / 100m).ToString("0.00", CultureInfo.InvariantCulture);
@@ -236,6 +238,18 @@ internal sealed partial class PosPreviewWindow : Window
         creditConfirmed.IsChecked = false;
     }
 
+    // The highlighted preset describes the current allocation; it never authorizes posting.
+    private void ShowPaymentMode(Button? active, string label)
+    {
+        foreach (var button in new[] { cashMode, upiMode, mixedMode, fullCreditButton })
+        {
+            button.Style = (Style)FindResource(button == active ? "CommonPrimaryButton" : "CommonButton");
+            System.Windows.Automation.AutomationProperties.SetHelpText(button,
+                button == active ? "Current payment allocation" : "Choose payment preset");
+        }
+        paymentModeLabel.Text = label;
+    }
+
     private PosSettlement ReadPaymentQuote()
     {
         long max = QuantityConversion.MaximumLinePaise;
@@ -266,6 +280,10 @@ internal sealed partial class PosPreviewWindow : Window
             FontSize = 14,
             Background = ThemePalette.Get("Surface")
         };
+        dialog.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("/BusinessLite.Wpf;component/Themes/ThemeResources.xaml", UriKind.Relative)
+        });
         var layout = new DockPanel { Margin = new Thickness(18) };
         var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
         DockPanel.SetDock(actions, Dock.Bottom);
@@ -289,19 +307,51 @@ internal sealed partial class PosPreviewWindow : Window
         PosSettlement? approved = null;
         void Update()
         {
+            paymentValidation.Text = "";
+            paymentValidation.Visibility = Visibility.Collapsed;
+            confirm.IsEnabled = false;
+            bool amountsRead = false;
             try
             {
-                var quote = ReadPaymentQuote();
-                paymentSummary.Text = "Change: " + scope.Currency + " " + Money(quote.ChangePaise) +
-                    "\nOutstanding: " + scope.Currency + " " + Money(quote.OutstandingPaise);
-                paymentSummary.Foreground = ThemePalette.Get("Ink");
+                long max = QuantityConversion.MaximumLinePaise;
+                long cashAmount = ParseScaled(cash.Text, 100, max);
+                long upiAmount = ParseScaled(upi.Text, 100, max);
+                long received = ParseScaled(tender.Text, 100, max);
+                amountsRead = true;
+                long outstanding = cart.TotalPaise - cashAmount - upiAmount;
+                if (outstanding < 0)
+                {
+                    ShowPaymentMode(null, "Payment exceeds bill total");
+                    paymentSummary.Text = "Reduce the payment amounts.";
+                }
+                else
+                {
+                    if (cashAmount == cart.TotalPaise && upiAmount == 0)
+                        ShowPaymentMode(cashMode, "Cash payment");
+                    else if (upiAmount == cart.TotalPaise && cashAmount == 0)
+                        ShowPaymentMode(upiMode, "UPI payment");
+                    else if (cashAmount == 0 && upiAmount == 0 && creditConfirmed.IsChecked == true &&
+                        scope.Modules.HasFlag(ShopModules.CustomerCredit))
+                        ShowPaymentMode(fullCreditButton, "Full Udhar");
+                    else
+                        ShowPaymentMode(mixedMode, "Mixed / partial payment");
+                    paymentSummary.Text = (received < cashAmount
+                        ? "Cash short: " + scope.Currency + " " + Money(cashAmount - received)
+                        : "Change: " + scope.Currency + " " + Money(received - cashAmount)) +
+                        "\nOutstanding: " + scope.Currency + " " + Money(outstanding);
+                }
+                _ = ReadPaymentQuote();
                 confirm.IsEnabled = true;
             }
             catch (ArgumentException ex)
             {
-                paymentSummary.Text = ex.Message;
-                paymentSummary.Foreground = ThemePalette.Get("ErrorText");
-                confirm.IsEnabled = false;
+                paymentValidation.Text = ex.Message;
+                paymentValidation.Visibility = Visibility.Visible;
+                if (!amountsRead)
+                {
+                    ShowPaymentMode(null, "Review payment amounts");
+                    paymentSummary.Text = "Enter valid amounts.";
+                }
             }
         }
         void TextChanged(object sender, TextChangedEventArgs e) => Update();
@@ -510,7 +560,7 @@ internal sealed partial class PosPreviewWindow : Window
     private async void KeyboardShortcut(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.F2) { search.Focus(); search.SelectAll(); e.Handled = true; }
-        else if (e.Key == Key.F8) { e.Handled = true; await ShowPaymentAsync(); }
+        else if (e.Key == Key.F8) { e.Handled = true; if (!e.IsRepeat) await ShowPaymentAsync(); }
         else if (e.Key == Key.Escape && !busy) { Close(); e.Handled = true; }
     }
 

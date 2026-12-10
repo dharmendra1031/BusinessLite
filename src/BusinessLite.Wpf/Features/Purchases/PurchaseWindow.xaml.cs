@@ -166,7 +166,8 @@ internal sealed partial class PurchaseWindow : Window
         if (Accepted(result))
         {
             products.ItemsSource = result.Value.ToArray();
-            status.Text = result.Value.Count + " matching products";
+            status.Text = result.Value.Count == 0 ? "No matching products. Try another search." :
+                result.Value.Count + " matching products";
         }
     }
 
@@ -309,7 +310,12 @@ internal sealed partial class PurchaseWindow : Window
     {
         if (AccessDenied) return;
         var result = await workspace.ReadPurchaseHistoryAsync(scope);
-        if (Accepted(result)) history.ItemsSource = result.Value.Select(r => new HistoryRow(r)).ToArray();
+        if (Accepted(result))
+        {
+            history.ItemsSource = result.Value.Select(r => new HistoryRow(r)).ToArray();
+            historySummary.Text = result.Value.Count == 0 ? "No purchases recorded." : result.Value.Count + " recent purchases";
+        }
+        else historySummary.Text = "Purchase history unavailable.";
     }
     private async void HistoryClick(object sender, RoutedEventArgs e) => await RunAsync(HistoryAsync);
     private void KeyboardShortcut(object sender, KeyEventArgs e)

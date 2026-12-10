@@ -54,7 +54,8 @@ internal sealed partial class InvoiceHistoryWindow : Window
             cursor = rows.LastOrDefault()?.Id ?? long.MaxValue;
             register.ItemsSource = rows.Select(x => new DisplayRow(x)).ToArray();
             register.SelectedIndex = rows.Length > 0 ? 0 : -1;
-            status.Text = rows.Length + " invoices. Select an invoice to export its original receipt.";
+            status.Text = rows.Length == 0 ? "No invoices on this page." :
+                rows.Length + " invoices. Select an invoice to export its original receipt.";
         }
         finally { SetBusy(false); if (AccessDenied) Close(); }
     }
@@ -74,6 +75,7 @@ internal sealed partial class InvoiceHistoryWindow : Window
             printer.ItemsSource = await Task.Run(InvoicePrinter.Installed);
             printer.SelectedItem = result.Value;
             printerPaper.ItemsSource = null;
+            if (printer.Items.Count == 0) status.Text = "No Windows printers installed. PDF export remains available.";
         }
         catch (Exception) { status.Text = "Printer enumeration failed."; }
         finally { SetBusy(false); if (AccessDenied) Close(); }

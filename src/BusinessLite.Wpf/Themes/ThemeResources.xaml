@@ -51,6 +51,10 @@
             <Trigger Property="IsKeyboardFocusWithin" Value="True">
                 <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
             </Trigger>
+            <Trigger Property="Validation.HasError" Value="True">
+                <Setter Property="BorderBrush" Value="{StaticResource ErrorTextBrush}" />
+                <Setter Property="Background" Value="{StaticResource ErrorBackgroundBrush}" />
+            </Trigger>
         </Style.Triggers>
     </Style>
     <Style x:Key="CommonTextBox" TargetType="TextBox" BasedOn="{StaticResource CommonField}">

@@ -45,7 +45,8 @@ internal sealed partial class ProductListView : UserControl
     internal void Bind(IReadOnlyList<StagedProduct> rows)
     {
         ViewModel.ReplaceRows(rows);
-        resultCount.Text = rows.Count == 100 ? "100 matches (limit)" : rows.Count + " products";
+        resultCount.Text = rows.Count == 0 ? "No matching products" :
+            rows.Count == 100 ? "100 matches (limit)" : rows.Count + " products";
     }
 
     internal void ClearRows()

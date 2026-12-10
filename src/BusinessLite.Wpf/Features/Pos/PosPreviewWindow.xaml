@@ -29,11 +29,12 @@
             <StackPanel x:Name="paymentFields">
                 <TextBlock Text="Payment method" FontWeight="SemiBold" Margin="0,8,0,4" />
                 <WrapPanel>
-                    <Button Content="Cash" Click="FullCash" Style="{StaticResource CommonButton}" Margin="0,0,6,6" />
-                    <Button Content="UPI" Click="FullUpi" Style="{StaticResource CommonButton}" Margin="0,0,6,6" />
-                    <Button Content="Mixed" Click="MixedPayment" Style="{StaticResource CommonButton}" Margin="0,0,6,6" />
+                    <Button x:Name="cashMode" Content="Cash" Click="FullCash" Style="{StaticResource CommonButton}" Margin="0,0,6,6" />
+                    <Button x:Name="upiMode" Content="UPI" Click="FullUpi" Style="{StaticResource CommonButton}" Margin="0,0,6,6" />
+                    <Button x:Name="mixedMode" Content="Mixed" Click="MixedPayment" Style="{StaticResource CommonButton}" Margin="0,0,6,6" />
                     <Button x:Name="fullCreditButton" Content="Udhar" Click="FullCredit" Style="{StaticResource CommonButton}" Margin="0,0,6,6" Visibility="Collapsed" />
                 </WrapPanel>
+                <TextBlock x:Name="paymentModeLabel" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
                 <UniformGrid Columns="2" Margin="0,8,0,4">
                     <StackPanel Margin="0,0,8,0">
                         <TextBlock Text="Cash applied" />
@@ -53,8 +54,12 @@
                     <DatePicker x:Name="creditDue" AutomationProperties.Name="Credit due date" Margin="0,4,0,0" />
                 </StackPanel>
                 <Border Background="{StaticResource CanvasBrush}" Padding="12" CornerRadius="6" Margin="0,12,0,0">
-                    <TextBlock x:Name="paymentSummary" TextWrapping="Wrap" FontWeight="SemiBold"
-                               Foreground="{StaticResource InkBrush}" />
+                    <StackPanel>
+                        <TextBlock x:Name="paymentSummary" TextWrapping="Wrap" FontWeight="SemiBold"
+                                   Foreground="{StaticResource InkBrush}" />
+                        <TextBlock x:Name="paymentValidation" TextWrapping="Wrap"
+                                   Foreground="{StaticResource ErrorTextBrush}" Margin="0,6,0,0" Visibility="Collapsed" />
+                    </StackPanel>
                 </Border>
             </StackPanel>
         </Border>

@@ -21,23 +21,50 @@
             <TextBlock x:Name="identity" TextWrapping="Wrap" />
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-            <WrapPanel>
-                <Button x:Name="refresh" Content="Latest" Click="RefreshClick" Padding="12,7" />
-                <Button x:Name="older" Content="Older" Click="OlderClick" Padding="12,7" Margin="6,0" />
-                <ComboBox x:Name="paper" AutomationProperties.Name="Receipt layout" Width="125" SelectedIndex="0" Margin="6,0" SelectionChanged="PrinterChanged">
-                    <ComboBoxItem Content="80mm" Tag="Thermal80" />
-                    <ComboBoxItem Content="A4" Tag="A4" />
-                </ComboBox>
-                <Button x:Name="export" Content="Save receipt PDF" Click="ExportClick" Padding="12,7" Background="{StaticResource PrimaryBrush}" Foreground="White" />
-                <Button Content="Close" Click="CloseClick" Padding="12,7" Margin="6,0" />
-            </WrapPanel>
-            <WrapPanel Margin="0,8,0,0">
-                <ComboBox x:Name="printer" Width="220" SelectionChanged="PrinterChanged" AutomationProperties.Name="Windows printer" />
-                <ComboBox x:Name="printerPaper" Width="180" Margin="6,0" DisplayMemberPath="Label" AutomationProperties.Name="Printer paper" />
-                <Button x:Name="refreshPrinters" Content="Refresh printers" Click="RefreshPrintersClick" Padding="8,5" />
-                <Button x:Name="print" Content="Print" Click="PrintClick" Padding="12,7" Margin="6,0" Background="{StaticResource PrimaryBrush}" Foreground="White" />
-                <Button x:Name="useAutoPrint" Content="Use for auto-print" Click="UseAutoPrintClick" Padding="8,5" Margin="6,0" />
-            </WrapPanel>
+            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
+                    BorderThickness="1" CornerRadius="8" Padding="10">
+                <StackPanel>
+                    <TextBlock Text="Receipt actions" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <WrapPanel>
+                        <Button x:Name="refresh" Content="Latest" Click="RefreshClick" Margin="0,0,6,4" />
+                        <Button x:Name="older" Content="Older" Click="OlderClick" Margin="0,0,6,4" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,6,4">
+                            <TextBlock Text="Layout" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox x:Name="paper" AutomationProperties.Name="Receipt layout" Width="100"
+                                      SelectedIndex="0" SelectionChanged="PrinterChanged">
+                                <ComboBoxItem Content="80mm" Tag="Thermal80" />
+                                <ComboBoxItem Content="A4" Tag="A4" />
+                            </ComboBox>
+                        </StackPanel>
+                        <Button x:Name="export" Content="Save receipt PDF" Click="ExportClick" Margin="0,0,6,4"
+                                Style="{StaticResource CommonPrimaryButton}" />
+                        <Button Content="Close" Click="CloseClick" Margin="0,0,0,4" />
+                    </WrapPanel>
+                    <Expander Header="Printer and auto-print settings" Margin="0,6,0,0" IsExpanded="False">
+                        <ScrollViewer MaxHeight="130" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="0,8,0,0">
+                                <WrapPanel>
+                                    <StackPanel Margin="0,0,8,6">
+                                        <TextBlock Text="Windows printer" />
+                                        <ComboBox x:Name="printer" Width="220" SelectionChanged="PrinterChanged" AutomationProperties.Name="Windows printer" />
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,8,6">
+                                        <TextBlock Text="Compatible paper" />
+                                        <ComboBox x:Name="printerPaper" Width="180" DisplayMemberPath="Label" AutomationProperties.Name="Printer paper" />
+                                    </StackPanel>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button x:Name="refreshPrinters" Content="Refresh printers" Click="RefreshPrintersClick" Margin="0,0,6,4" />
+                                    <Button x:Name="print" Content="Print selected invoice" Click="PrintClick" Margin="0,0,6,4" Style="{StaticResource CommonPrimaryButton}" />
+                                    <Button x:Name="useAutoPrint" Content="Use for auto-print" Click="UseAutoPrintClick" Margin="0,0,6,4" />
+                                </WrapPanel>
+                                <TextBlock Text="Choose compatible paper. Auto-print applies to this billing session."
+                                           TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Expander>
+                </StackPanel>
+            </Border>
             <TextBlock x:Name="status" TextWrapping="Wrap" Margin="0,8,0,0" />
         </StackPanel>
         <DataGrid x:Name="register" AutomationProperties.Name="Invoice history register" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"

@@ -100,7 +100,10 @@
             </TabItem>
             <TabItem Header="Recent purchases">
                 <DockPanel Margin="8">
-                    <Button DockPanel.Dock="Top" Content="Refresh latest 50" Click="HistoryClick" HorizontalAlignment="Left" />
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right" Content="Refresh latest 50" Click="HistoryClick" />
+                        <TextBlock x:Name="historySummary" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+                    </DockPanel>
                     <DataGrid x:Name="history" AutomationProperties.Name="Recent purchases" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
                         <DataGrid.Columns><DataGridTextColumn Header="Invoice" Binding="{Binding Number}" Width="*" />
                             <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="*" />
