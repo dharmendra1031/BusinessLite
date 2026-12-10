@@ -24,14 +24,15 @@ internal sealed partial class LoginView : UserControl
                 ? "Create a new local test database. Existing databases are never replaced."
                 : "Enter your developer credentials to manage this installation.";
 
-        usernameLabel.Text = ownerMode ? "Owner username" : fresh ? "Username *" : "Username";
+        usernameLabel.Text = ownerMode ? "Owner username" : fresh ? "Username *" : "Developer username";
         passwordLabel.Text = fresh && !ownerMode ? "Password *" : "Password";
         System.Windows.Automation.AutomationProperties.SetName(Username, usernameLabel.Text);
         commissionFields.Visibility = confirmationFields.Visibility = fresh && !ownerMode ? Visibility.Visible : Visibility.Collapsed;
         ConfirmPassword.Clear();
         Commission.Visibility = fresh && !ownerMode ? Visibility.Visible : Visibility.Collapsed;
         Login.Visibility = !fresh && !ownerMode ? Visibility.Visible : Visibility.Collapsed;
-        OwnerEntry.Visibility = Login.Visibility;
+        OwnerEntry.Visibility = ownerEntryPanel.Visibility = Login.Visibility;
+        OwnerEntry.IsDefault = false;
         OwnerLogin.Visibility = ownerMode ? Visibility.Visible : Visibility.Collapsed;
         environmentNote.Visibility = ownerMode ? Visibility.Collapsed : Visibility.Visible;
 

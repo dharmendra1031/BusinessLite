@@ -29,7 +29,7 @@ internal sealed class AuthenticationFeature
     internal FrameworkElement[] StyledControls =>
     [
         .. ControlsToDetach, View.Username, View.Password, View.ConfirmPassword, View.DeveloperName,
-        View.Commission, View.Login, View.OwnerEntry, View.OwnerLogin, OwnerBusinesses
+        View.Commission, View.Login, View.OwnerLogin, OwnerBusinesses
     ];
 
     internal void ResetPageState()
@@ -218,11 +218,13 @@ internal sealed class AuthenticationFeature
     private void SignInDeveloper()
     {
         if (!Validate(false)) return;
+        var previousCursor = System.Windows.Input.Mouse.OverrideCursor;
+        System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
         try
         {
             if (!workspace.SignInDeveloper(loginView.UsernameValue, password.Password))
             {
-                status.Text = "Login denied. Check credentials or temporary lockout.";
+                host.ShowValidation(password, "Sign in unsuccessful. Check your username and password. If temporarily locked, wait before retrying.");
                 return;
             }
             showBusinessPage();
@@ -230,11 +232,13 @@ internal sealed class AuthenticationFeature
         catch (Exception ex)
         {
             LocalDiagnostics.Record(DiagnosticOperation.DeveloperLogin, ex);
-            status.Text = "Login unavailable. Check database and input.";
+            status.Foreground = ThemePalette.Get("ErrorText");
+            status.Text = "Sign in unavailable. Check the local database or contact your administrator.";
         }
         finally
         {
             password.Clear();
+            System.Windows.Input.Mouse.OverrideCursor = previousCursor;
         }
     }
 }

@@ -189,11 +189,24 @@ internal sealed partial class SetupWindow
                 throw new InvalidOperationException("Developer login did not restore its native password field.");
             Capture("02-login");
             AssertTab(username, password, true); AssertTab(password, username, false);
-            if (!login.IsDefault || commission.IsDefault) throw new Exception("Login default action missing");
+            if (!login.IsDefault || commission.IsDefault || ownerEntry.IsDefault ||
+                !ownerEntry.IsVisible || authentication.View.ConfirmPassword.IsVisible ||
+                Equals(login.Background, ownerEntry.Background))
+                throw new Exception("Login action hierarchy or mode visibility incorrect");
+            AssertTab(password, login, true);
+            AssertTab(login, ownerEntry, true);
             username.SetCurrentValue(TextBox.TextProperty, ""); password.Password = "wrong"; Click(login);
             if (signedIn || invalidField != username || !status.Text.Contains("username")) throw new Exception("Required login field not highlighted");
-            username.SetCurrentValue(TextBox.TextProperty, "developer"); password.Password = "wrong"; Click(login);
-            if (signedIn) throw new Exception("Wrong login accepted");
+            username.SetCurrentValue(TextBox.TextProperty, "developer");
+            password.Clear();
+            Click(login);
+            if (signedIn || invalidField != password || !status.Text.Contains("password"))
+                throw new Exception("Empty password not highlighted");
+            password.Password = "wrong";
+            Click(login);
+            if (signedIn || invalidField != password || password.Password.Length != 0 ||
+                username.Text != "developer" || !status.Text.Contains("Sign in unsuccessful"))
+                throw new Exception("Wrong login accepted or retry state lost");
             password.Password = secret; Click(login);
             if (!signedIn) throw new Exception("Correct login denied");
             AssertCredentialsCleared();

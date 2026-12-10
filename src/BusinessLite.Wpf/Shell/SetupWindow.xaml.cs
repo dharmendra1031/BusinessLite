@@ -173,13 +173,15 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
             if (item is TextBox text)
             {
                 text.Padding = new Thickness(9, 6, 9, 6);
-                text.BorderBrush = Line;
+                if (text != authentication.View.Username && text != authentication.View.DeveloperName)
+                    text.BorderBrush = Line;
                 text.BorderThickness = new Thickness(1);
             }
             if (item is PasswordBox pass)
             {
                 pass.Padding = new Thickness(9, 6, 9, 6);
-                pass.BorderBrush = Line;
+                if (pass != authentication.View.Password && pass != authentication.View.ConfirmPassword)
+                    pass.BorderBrush = Line;
                 pass.BorderThickness = new Thickness(1);
             }
             if (item is Button button)
@@ -314,7 +316,10 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         if (invalidField is not null)
         {
             invalidField.ClearValue(Control.BackgroundProperty);
-            invalidField.BorderBrush = Line;
+            if (invalidField == authentication.View.Username || invalidField == authentication.View.DeveloperName ||
+                invalidField == authentication.View.Password || invalidField == authentication.View.ConfirmPassword)
+                invalidField.ClearValue(Control.BorderBrushProperty);
+            else invalidField.BorderBrush = Line;
             invalidField = null;
         }
         status.Foreground = Ink;
