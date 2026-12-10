@@ -1,6 +1,7 @@
 using static BusinessLite.Wpf.PageElements;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using BusinessLite.Core.Setup;
@@ -128,6 +129,11 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
             workspaceState.Dispose();
         };
 
+        PreviewKeyDown += (_, e) =>
+        {
+            if (HandleDeveloperShortcut(e.Key, Keyboard.Modifiers, e.IsRepeat))
+                e.Handled = true;
+        };
         sessionTimer.Start();
         authentication.LoginPage();
         Loaded += (_, _) =>
@@ -140,6 +146,26 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         if (test)
             Loaded += (_, _) => Dispatcher.BeginInvoke(new Action(TestFlow));
 #endif
+    }
+
+    // Local window shortcut only. Opening the form never grants developer authorization.
+    private bool HandleDeveloperShortcut(Key key, ModifierKeys modifiers, bool repeat)
+    {
+        if (repeat || feedback.IsBusy || signedIn || ownerSession is not null)
+            return false;
+        if (currentPage == SetupPage.OwnerLogin && key == Key.F12 &&
+            modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            authentication.DeveloperLoginPage();
+            return true;
+        }
+        if (currentPage is SetupPage.Commission or SetupPage.DeveloperLogin && key == Key.Escape &&
+            modifiers == ModifierKeys.None)
+        {
+            authentication.LoginPage();
+            return true;
+        }
+        return false;
     }
 
     private static readonly Brush Ink = ThemePalette.Get("Ink");
@@ -223,6 +249,8 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private void Page(SetupPage page)
     {
         string title = SetupNavigation.Title(page);
+        bool developerPage = signedIn || page is SetupPage.Commission or SetupPage.DeveloperLogin;
+        Title = developerPage ? "BusinessLite | WPF | Developer setup (development only)" : "BusinessLite";
         ClearFieldError();
         // Clear every screen-owned credential when leaving or reopening a page.
         authentication.ResetPageState();
@@ -244,9 +272,9 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         heading.Margin = new Thickness(0, 7, 0, 6);
         body.Children.Add(heading);
         AnimateHeading(heading);
-        string description = ownerMode && preview is { } active
-            ? active.BusinessName + "  /  " + active.LocationName
-            : SetupNavigation.Description(signedIn, ownerMode, preview);
+        string description = page == SetupPage.OwnerLogin ? "Sign in to your business." :
+            ownerMode && preview is { } active ? active.BusinessName + "  /  " + active.LocationName :
+            SetupNavigation.Description(signedIn, ownerMode, preview);
         var desc = Copy(description, 13, Muted);
         desc.Margin = new Thickness(0, 0, 0, 12);
         body.Children.Add(desc);

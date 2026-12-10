@@ -15,30 +15,31 @@ internal sealed partial class LoginView : UserControl
         DataContext = viewModel;
     }
 
-    internal void Render(StackPanel body, TextBlock status, bool fresh, bool ownerMode)
+    internal void Render(StackPanel body, TextBlock status, bool fresh, bool ownerMode, bool setupRequired = false)
     {
-        heading.Text = ownerMode ? "Welcome to your shop" : fresh ? "Create developer account" : "Developer sign in";
+        heading.Text = ownerMode ? "Welcome back" : fresh ? "Create developer account" : "Developer sign in";
         description.Text = ownerMode
-            ? "Sign in with your business owner account."
+            ? setupRequired ? "Installation setup required. Contact your software provider." : "Sign in to your business."
             : fresh
                 ? "Create a new local test database. Existing databases are never replaced."
                 : "Enter your developer credentials to manage this installation.";
 
-        usernameLabel.Text = ownerMode ? "Owner username" : fresh ? "Username *" : "Developer username";
+        usernameLabel.Text = ownerMode ? "Username" : fresh ? "Username *" : "Developer username";
         passwordLabel.Text = fresh && !ownerMode ? "Password *" : "Password";
         System.Windows.Automation.AutomationProperties.SetName(Username, usernameLabel.Text);
         commissionFields.Visibility = confirmationFields.Visibility = fresh && !ownerMode ? Visibility.Visible : Visibility.Collapsed;
         ConfirmPassword.Clear();
         Commission.Visibility = fresh && !ownerMode ? Visibility.Visible : Visibility.Collapsed;
         Login.Visibility = !fresh && !ownerMode ? Visibility.Visible : Visibility.Collapsed;
-        OwnerEntry.Visibility = ownerEntryPanel.Visibility = Login.Visibility;
+        OwnerEntry.Visibility = ownerEntryPanel.Visibility = ownerMode ? Visibility.Collapsed : Visibility.Visible;
         OwnerEntry.IsDefault = false;
         OwnerLogin.Visibility = ownerMode ? Visibility.Visible : Visibility.Collapsed;
+        Username.IsEnabled = Password.IsEnabled = OwnerLogin.IsEnabled = !setupRequired;
         environmentNote.Visibility = ownerMode ? Visibility.Collapsed : Visibility.Visible;
 
         Commission.IsDefault = fresh && !ownerMode;
         Login.IsDefault = !fresh && !ownerMode;
-        OwnerLogin.IsDefault = ownerMode;
+        OwnerLogin.IsDefault = ownerMode && !setupRequired;
 
         // The status label is still supplied by the common page host.
         statusHost.Children.Add(status);

@@ -13,11 +13,16 @@ internal static class SidebarView
         Button newShop, Button listShops, Button licencePage, Button logout,
         Button productsNav, Button ownerSwitch, Button ownerBack, Button databaseStudio, Button dashboardNav, Button posPreview, Button partiesNav, Button purchaseNav, Button inventoryNav)
     {
-        var kind = SetupNavigation.WorkspaceKind(developerSignedIn, isOwnerMode, preview is not null);
+        bool signedOutPage = page is SetupPage.Commission or SetupPage.DeveloperLogin or SetupPage.OwnerLogin;
+        var kind = signedOutPage ? SetupWorkspaceKind.SignedOut :
+            SetupNavigation.WorkspaceKind(developerSignedIn, isOwnerMode, preview is not null);
         navigation.Children.Add(Copy("BusinessLite", 29, Brushes.White, true));
-        var edition = Copy("WPF edition", 14, ThemePalette.Get("Edition"), true);
-        edition.Name = "FrameworkLabel"; edition.Margin = new Thickness(0, 2, 0, 8); navigation.Children.Add(edition);
-        var subtitle = Copy(SetupNavigation.WorkspaceLabel(developerSignedIn, isOwnerMode), 12, ThemePalette.Get("Line"), true);
+        if (developerSignedIn || page is SetupPage.Commission or SetupPage.DeveloperLogin)
+        {
+            var edition = Copy("WPF edition", 14, ThemePalette.Get("Edition"), true);
+            edition.Name = "FrameworkLabel"; edition.Margin = new Thickness(0, 2, 0, 8); navigation.Children.Add(edition);
+        }
+        var subtitle = Copy(SetupNavigation.WorkspaceLabel(developerSignedIn, isOwnerMode && !signedOutPage), 12, ThemePalette.Get("Line"), true);
         subtitle.Margin = new Thickness(0, 5, 0, 16); navigation.Children.Add(subtitle);
         if (kind == SetupWorkspaceKind.Developer)
         {

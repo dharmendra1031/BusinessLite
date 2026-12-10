@@ -46,13 +46,13 @@
                 Margin="0,0,0,12">
             <StackPanel Margin="14">
                 <TextBlock x:Name="heading"
-                           Text="Developer sign in"
+                           Text="Welcome back"
                            FontSize="18"
                            FontWeight="SemiBold"
                            Foreground="{StaticResource InkBrush}"
                            TextWrapping="Wrap" />
                 <TextBlock x:Name="description"
-                           Text="Enter your developer credentials to manage this installation."
+                           Text="Sign in to your business."
                            FontSize="13"
                            Foreground="{StaticResource MutedBrush}"
                            TextWrapping="Wrap"
@@ -93,16 +93,14 @@
 
                 <Button x:Name="Commission" Content="Create test installation"
                         Style="{StaticResource LoginAction}" Visibility="Collapsed" />
-                <Button x:Name="Login" Content="Sign in as developer" Style="{StaticResource LoginAction}" />
-                <Button x:Name="OwnerLogin" Content="Sign in as owner"
+                <Button x:Name="Login" Content="Sign in as developer" Style="{StaticResource LoginAction}" Visibility="Collapsed" />
+                <Button x:Name="OwnerLogin" Content="Sign in"
                         Style="{StaticResource LoginAction}" Visibility="Collapsed" />
 
                 <StackPanel x:Name="statusHost" />
-                <StackPanel x:Name="ownerEntryPanel" Margin="0,12,0,0">
+                <StackPanel x:Name="ownerEntryPanel" Margin="0,12,0,0" Visibility="Collapsed">
                     <Separator Background="{StaticResource LineBrush}" Margin="0,0,0,8" />
-                    <TextBlock Text="Using the software as a shop owner?"
-                               Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
-                    <Button x:Name="OwnerEntry" Content="Owner sign in" Style="{StaticResource CommonButton}"
+                    <Button x:Name="OwnerEntry" Content="Back to sign in" Style="{StaticResource CommonButton}"
                             HorizontalAlignment="Stretch" MinHeight="36" />
                 </StackPanel>
             </StackPanel>

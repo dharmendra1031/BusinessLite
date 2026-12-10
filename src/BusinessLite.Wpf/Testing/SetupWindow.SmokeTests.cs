@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using BusinessLite.Core.Setup;
 using BusinessLite.Licensing;
@@ -92,9 +93,11 @@ internal sealed partial class SetupWindow
         Directory.CreateDirectory(output); UpdateLayout();
         var dpi = VisualTreeHelper.GetDpi(shell);
         File.AppendAllText(Path.Combine(output, "display-metrics.txt"), $"{name}; dpi={dpi.PixelsPerInchX:0}x{dpi.PixelsPerInchY:0}; windowDIP={ActualWidth:0}x{ActualHeight:0}; clientDIP={shell.ActualWidth:0}x{shell.ActualHeight:0}; workAreaDIP={SystemParameters.WorkArea.Width:0}x{SystemParameters.WorkArea.Height:0}\n");
-        if (!Title.Contains("WPF") || !navigation.Children.OfType<TextBlock>().Any(label =>
-            label.Name == "FrameworkLabel" && label.Text == "WPF edition" && label.IsVisible))
-            throw new Exception("WPF identity label missing: " + name);
+        bool developerPage = signedIn || currentPage is SetupPage.Commission or SetupPage.DeveloperLogin;
+        bool frameworkLabelVisible = navigation.Children.OfType<TextBlock>().Any(label =>
+            label.Name == "FrameworkLabel" && label.IsVisible);
+        if (developerPage != Title.Contains("WPF") || developerPage != frameworkLabelVisible)
+            throw new Exception("Technical identity visibility incorrect: " + name);
         if (signedIn || name.StartsWith("09-") || name.StartsWith("10-") || name.StartsWith("11-"))
         {
             Button[] required = name.StartsWith("09-") ? [productFeature.List.productAdd, productFeature.List.productEdit] :
@@ -124,6 +127,17 @@ internal sealed partial class SetupWindow
         try
         {
             VerifyXamlShell();
+            AssertNormalLogin(setupRequired: true);
+            if (HandleDeveloperShortcut(Key.F12, ModifierKeys.Control, false) ||
+                HandleDeveloperShortcut(Key.F12, ModifierKeys.Control | ModifierKeys.Shift, true))
+                throw new InvalidOperationException("Incorrect or repeated shortcut opened developer access.");
+            if (!HandleDeveloperShortcut(Key.F12, ModifierKeys.Control | ModifierKeys.Shift, false) || currentPage != SetupPage.Commission)
+                throw new InvalidOperationException("First-time developer shortcut failed.");
+            if (!HandleDeveloperShortcut(Key.Escape, ModifierKeys.None, false))
+                throw new InvalidOperationException("Commissioning cancel shortcut failed.");
+            AssertNormalLogin(setupRequired: true);
+            if (!HandleDeveloperShortcut(Key.F12, ModifierKeys.Control | ModifierKeys.Shift, false))
+                throw new InvalidOperationException("Developer setup could not reopen.");
             string secret = Guid.NewGuid().ToString("N")[..8];
             if (!System.Windows.Data.BindingOperations.IsDataBound(productFeature.List.productAdd, Button.CommandProperty) ||
                 !System.Windows.Data.BindingOperations.IsDataBound(productFeature.List.productEdit, Button.CommandProperty) ||
@@ -209,6 +223,8 @@ internal sealed partial class SetupWindow
                 throw new Exception("Wrong login accepted or retry state lost");
             password.Password = secret; Click(login);
             if (!signedIn) throw new Exception("Correct login denied");
+            if (HandleDeveloperShortcut(Key.F12, ModifierKeys.Control | ModifierKeys.Shift, false))
+                throw new InvalidOperationException("Developer shortcut changed an authenticated workspace.");
             AssertCredentialsCleared();
             if (ReferenceEquals(password, authentication.View.Password) ||
                 !ReferenceEquals(password, businessSetupView.SetupDeveloperPassword) ||
@@ -295,9 +311,16 @@ internal sealed partial class SetupWindow
             Click(logout);
             if (signedIn || password.Password.Length != 0) throw new Exception("Logout failed");
             AssertCredentialsCleared();
+            AssertNormalLogin(setupRequired: false);
+            if (!HandleDeveloperShortcut(Key.F12, ModifierKeys.Control | ModifierKeys.Shift, false) || currentPage != SetupPage.DeveloperLogin || signedIn)
+                throw new InvalidOperationException("Existing installation developer shortcut failed.");
+            username.SetCurrentValue(TextBox.TextProperty, "developer");
+            password.Password = secret;
+            Click(ownerEntry);
+            AssertNormalLogin(setupRequired: false);
+            AssertCredentialsCleared();
             DeveloperSetup.StageBusiness(path, "developer", secret, "Other shop", "Retail", ShopProfile.FullRetail, "other", "Other", secret);
             DeveloperSetup.StageBusiness(path, "developer", secret, "Tea Shop", "Counter", ShopProfile.BillingOnly, "owner", "", secret, true);
-            Click(ownerEntry);
             if (authentication.View.Parent != body ||
                 ownerLogin.Visibility != Visibility.Visible ||
                 login.Visibility != Visibility.Collapsed || developerName.IsVisible ||
@@ -327,6 +350,8 @@ internal sealed partial class SetupWindow
                 !dashboard.quickActions.Children.OfType<Button>().Any(b => Equals(b.Content, "Products")) ||
                 !dashboardModel.SetupStatus.Contains("Setup incomplete"))
                 throw new InvalidOperationException("Dashboard navigation, quick actions or setup state missing.");
+            if (HandleDeveloperShortcut(Key.F12, ModifierKeys.Control | ModifierKeys.Shift, false))
+                throw new InvalidOperationException("Owner session allowed developer shortcut.");
             Capture("08-owner-dashboard");
             Click(productFeature.NavigationButton); await CommandCompletion(productFeature.NavigationButton);
             if (!System.Windows.Data.BindingOperations.IsDataBound(productFeature.List.productGrid, ItemsControl.ItemsSourceProperty) ||
@@ -420,7 +445,8 @@ internal sealed partial class SetupWindow
             if (productFeature.List.productGrid.Items.Count != 0) throw new Exception("Other business catalogue leaked");
             var former = ownerSession;
             Click(ownerBack);
-            if (ownerMode || preview is not null || ownerSession is not null || ownerBusinesses.Items.Count != 0) throw new Exception("Owner logout failed");
+            if (preview is not null || ownerSession is not null || ownerBusinesses.Items.Count != 0) throw new Exception("Owner logout failed");
+            AssertNormalLogin(setupRequired: false);
             if (former is null || !former.IsExpired) throw new Exception("Owner session not invalidated");
             ExitCode = 0;
         }
@@ -436,6 +462,16 @@ internal sealed partial class SetupWindow
             ExitCode = 1;
         }
         Close();
+    }
+
+    private void AssertNormalLogin(bool setupRequired)
+    {
+        if (currentPage != SetupPage.OwnerLogin || signedIn || ownerSession is not null ||
+            ownerMode == setupRequired || login.IsVisible || commission.IsVisible || ownerEntry.IsVisible ||
+            developerName.IsVisible || authentication.View.ConfirmPassword.IsVisible ||
+            !ownerLogin.IsVisible || ownerLogin.IsEnabled == setupRequired || Title != "BusinessLite" ||
+            navigation.Children.OfType<TextBlock>().Any(label => label.Name == "FrameworkLabel"))
+            throw new InvalidOperationException("Normal login exposes developer access or has incorrect setup state.");
     }
 
     private static Task CommandCompletion(Button button) =>

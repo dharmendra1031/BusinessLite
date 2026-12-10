@@ -65,7 +65,7 @@ internal sealed class AuthenticationFeature
 
         View.Commission.Click += (_, _) => CommissionInstallation();
         View.Login.Click += (_, _) => SignInDeveloper();
-        View.OwnerEntry.Click += (_, _) => OwnerLoginPage();
+        View.OwnerEntry.Click += (_, _) => LoginPage();
         View.OwnerLogin.Click += (_, _) => OwnerSignIn();
         Logout.Click += (_, _) => LoginPage();
         OwnerBack.Click += (_, _) => LoginPage();
@@ -86,7 +86,17 @@ internal sealed class AuthenticationFeature
     internal void LoginPage()
     {
         workspace.Reset();
+        OwnerLoginPage();
+    }
+
+    internal void DeveloperLoginPage()
+    {
+        if (workspace.DeveloperSignedIn || workspace.OwnerSession is not null)
+            return;
+        workspace.Reset();
         ownerBusinesses.ItemsSource = null;
+        loginView.ClearUsername();
+        developerName.Clear();
         password.Clear();
 
         bool fresh = !File.Exists(workspace.DatabasePath);
@@ -97,16 +107,22 @@ internal sealed class AuthenticationFeature
 
     internal void OwnerLoginPage()
     {
-        if (!workspace.BeginOwnerLogin())
+        if (workspace.DeveloperSignedIn)
+            return;
+        bool setupRequired = !File.Exists(workspace.DatabasePath);
+        if (setupRequired)
+            workspace.Reset();
+        else if (!workspace.BeginOwnerLogin())
             return;
 
         ownerBusinesses.ItemsSource = null;
         loginView.ClearUsername();
+        developerName.Clear();
         password.Clear();
 
         var body = host.OpenPage(SetupPage.OwnerLogin);
-        View.Render(body, status, fresh: false, ownerMode: true);
-        host.CompleteInlinePage(ownerLogin, username);
+        View.Render(body, status, fresh: false, ownerMode: true, setupRequired: setupRequired);
+        host.CompleteInlinePage(setupRequired ? null : ownerLogin, username);
     }
 
     private void OwnerSignIn()
@@ -191,13 +207,13 @@ internal sealed class AuthenticationFeature
 
     private void CommissionInstallation()
     {
-        if (!Validate(true)) return;
+        if (!commission.IsVisible || !Validate(true)) return;
         var previousCursor = System.Windows.Input.Mouse.OverrideCursor;
         System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
         try
         {
             workspace.Commission(loginView.UsernameValue, loginView.DeveloperNameValue, password.Password);
-            LoginPage();
+            DeveloperLoginPage();
             status.Foreground = ThemePalette.Get("SuccessText");
             status.Text = "Test installation created successfully. Sign in with your developer account.";
         }
@@ -217,7 +233,7 @@ internal sealed class AuthenticationFeature
 
     private void SignInDeveloper()
     {
-        if (!Validate(false)) return;
+        if (!login.IsVisible || !Validate(false)) return;
         var previousCursor = System.Windows.Input.Mouse.OverrideCursor;
         System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
         try
