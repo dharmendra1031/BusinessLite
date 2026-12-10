@@ -161,23 +161,25 @@ internal sealed partial class PosPreviewWindow : Window
     {
         basket.ItemsSource = cart.Lines.Select(l => new PosLineDisplay(l)).ToArray();
         total.Text = scope.Currency + " " + Money(cart.TotalPaise);
-        cash.Text = Money(cart.TotalPaise);
-        tender.Text = cash.Text;
-        upi.Text = "0.00";
-        upiConfirmed.IsChecked = creditConfirmed.IsChecked = false;
+        SetCashPayment();
         settlement.Text = "";
         status.Text = (Operational ? "Billing • " : "Preview only • ") +
             (cart.Lines.Count == 0 ? "Cart is empty. Scan or select a product." : cart.Lines.Count + " cart lines.");
     }
 
     private static string Money(long amount) => (amount / 100m).ToString("0.00", CultureInfo.InvariantCulture);
-    private void FullCash(object sender, RoutedEventArgs e)
+    private void SetCashPayment()
     {
-        if (!paymentOpen) return;
         cash.Text = Money(cart.TotalPaise);
         tender.Text = cash.Text;
         upi.Text = "0.00";
         upiConfirmed.IsChecked = creditConfirmed.IsChecked = false;
+    }
+
+    private void FullCash(object sender, RoutedEventArgs e)
+    {
+        if (!paymentOpen) return;
+        SetCashPayment();
         tender.Focus();
         tender.SelectAll();
     }
@@ -250,12 +252,16 @@ internal sealed partial class PosPreviewWindow : Window
         paymentModeLabel.Text = label;
     }
 
-    private PosSettlement ReadPaymentQuote()
+    private (long Cash, long Upi, long Tender) ReadPaymentAmounts()
     {
         long max = QuantityConversion.MaximumLinePaise;
-        long cashAmount = ParseScaled(cash.Text, 100, max);
-        long upiAmount = ParseScaled(upi.Text, 100, max);
-        long received = ParseScaled(tender.Text, 100, max);
+        return (ParseScaled(cash.Text, 100, max),
+            ParseScaled(upi.Text, 100, max),
+            ParseScaled(tender.Text, 100, max));
+    }
+
+    private PosSettlement ReadPaymentQuote(long cashAmount, long upiAmount, long received)
+    {
         bool credit = cashAmount + upiAmount < cart.TotalPaise;
         if (credit && (!scope.Modules.HasFlag(ShopModules.CustomerCredit) ||
             creditConfirmed.IsChecked != true || customerChoice.SelectedItem is not CustomerDisplay ||
@@ -313,10 +319,7 @@ internal sealed partial class PosPreviewWindow : Window
             bool amountsRead = false;
             try
             {
-                long max = QuantityConversion.MaximumLinePaise;
-                long cashAmount = ParseScaled(cash.Text, 100, max);
-                long upiAmount = ParseScaled(upi.Text, 100, max);
-                long received = ParseScaled(tender.Text, 100, max);
+                var (cashAmount, upiAmount, received) = ReadPaymentAmounts();
                 amountsRead = true;
                 long outstanding = cart.TotalPaise - cashAmount - upiAmount;
                 if (outstanding < 0)
@@ -340,7 +343,7 @@ internal sealed partial class PosPreviewWindow : Window
                         : "Change: " + scope.Currency + " " + Money(received - cashAmount)) +
                         "\nOutstanding: " + scope.Currency + " " + Money(outstanding);
                 }
-                _ = ReadPaymentQuote();
+                _ = ReadPaymentQuote(cashAmount, upiAmount, received);
                 confirm.IsEnabled = true;
             }
             catch (ArgumentException ex)
@@ -367,7 +370,12 @@ internal sealed partial class PosPreviewWindow : Window
         creditDue.SelectedDateChanged += DateChanged;
         confirm.Click += (_, _) =>
         {
-            try { approved = ReadPaymentQuote(); dialog.DialogResult = true; }
+            try
+            {
+                var (cashAmount, upiAmount, received) = ReadPaymentAmounts();
+                approved = ReadPaymentQuote(cashAmount, upiAmount, received);
+                dialog.DialogResult = true;
+            }
             catch (ArgumentException) { Update(); }
         };
         dialog.PreviewKeyDown += (_, e) =>
