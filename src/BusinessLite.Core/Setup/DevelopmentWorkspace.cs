@@ -167,18 +167,18 @@ public sealed class DevelopmentWorkspace : IDisposable
     }
 
     internal Task<ProductOperationResult<PosPreviewProduct?>> ReadPurchaseProductAsync(OwnerBusinessPreview expected, long id)
-        => RunScopedOperation<PosPreviewProduct?>(expected, (session, scope) => session.ReadPurchaseProduct(scope, id), null, PurchaseFailure);
+        => RunScopedOperation<PosPreviewProduct?>(expected, (session, scope) => session.ReadPurchaseProduct(scope, id), null, "Purchase product unavailable. Try again.");
 
     internal Task<ProductOperationResult<PurchaseItemInfo?>> ReadPurchaseItemInfoAsync(OwnerBusinessPreview expected, long id, long unitId)
-        => RunScopedOperation<PurchaseItemInfo?>(expected, (session, scope) => session.ReadPurchaseItemInfo(scope, id, unitId), null, PurchaseFailure);
+        => RunScopedOperation<PurchaseItemInfo?>(expected, (session, scope) => session.ReadPurchaseItemInfo(scope, id, unitId), null, "Purchase item details unavailable. Try again.");
 
     internal Task<ProductOperationResult<IReadOnlyList<PartyContact>>> SearchPurchaseSuppliersAsync(OwnerBusinessPreview expected, string term)
         => RunScopedOperation(expected, (session, scope) => session.SearchPurchaseSuppliers(scope, term),
-            (IReadOnlyList<PartyContact>)Array.Empty<PartyContact>(), PurchaseFailure);
+            (IReadOnlyList<PartyContact>)Array.Empty<PartyContact>(), "Supplier search unavailable. Try again.");
 
     internal Task<ProductOperationResult<IReadOnlyList<InvoiceListRow>>> ReadPurchaseHistoryAsync(OwnerBusinessPreview expected)
         => RunScopedOperation(expected, (session, scope) => session.ReadPurchaseHistory(scope),
-            (IReadOnlyList<InvoiceListRow>)Array.Empty<InvoiceListRow>(), PurchaseFailure);
+            (IReadOnlyList<InvoiceListRow>)Array.Empty<InvoiceListRow>(), "Purchase history unavailable. Try again.");
 
     internal Task<ProductOperationResult<PendingPurchase?>> ResolvePurchaseAsync(OwnerBusinessPreview expected)
         => RunScopedOperation<PendingPurchase?>(expected, (session, scope) => session.ResolvePendingPurchase(scope), null, PurchaseFailure);
@@ -196,11 +196,11 @@ public sealed class DevelopmentWorkspace : IDisposable
 
     internal Task<ProductOperationResult<IReadOnlyList<InventoryRow>>> ReadInventoryAsync(OwnerBusinessPreview expected, string query, long after)
         => RunScopedOperation(expected, (session, scope) => session.ReadInventory(scope, query, after),
-            (IReadOnlyList<InventoryRow>)Array.Empty<InventoryRow>(), InventoryFailure);
+            (IReadOnlyList<InventoryRow>)Array.Empty<InventoryRow>(), "Stock list unavailable. Try again.");
 
     internal Task<ProductOperationResult<IReadOnlyList<InventoryMovement>>> ReadInventoryMovementsAsync(OwnerBusinessPreview expected, long id)
         => RunScopedOperation(expected, (session, scope) => session.ReadInventoryMovements(scope, id),
-            (IReadOnlyList<InventoryMovement>)Array.Empty<InventoryMovement>(), InventoryFailure);
+            (IReadOnlyList<InventoryMovement>)Array.Empty<InventoryMovement>(), "Stock movement history unavailable. Try again.");
 
     internal Task<ProductOperationResult<PendingOpening?>> ResolveOpeningAsync(OwnerBusinessPreview expected)
         => RunScopedOperation<PendingOpening?>(expected, (session, scope) => session.ResolveOpening(scope), null, InventoryFailure);
