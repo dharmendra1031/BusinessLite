@@ -125,7 +125,7 @@ internal sealed partial class InventoryWindow : Window
         }
         try
         {
-            long counted = Parse(quantity.Text, row.Source.Scale, QuantityConversion.MaximumQuantityTicks);
+            long counted = QuantityConversion.ParseScaled(quantity.Text, row.Source.Scale, QuantityConversion.MaximumQuantityTicks);
             long delta = counted - before;
             difference.Text += "\nDifference: " +
                 ((decimal)delta / row.Source.Scale).ToString("+0.######;-0.######;0", CultureInfo.InvariantCulture) +
@@ -161,14 +161,6 @@ internal sealed partial class InventoryWindow : Window
         }
     }
 
-    private static long Parse(string text, int scale, long max)
-    {
-        if (!decimal.TryParse(text.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount)
-            || amount < 0 || amount > (decimal)max / scale || amount * scale != decimal.Truncate(amount * scale))
-            throw new ArgumentException("Enter a valid quantity or amount.");
-        return (long)(amount * scale);
-    }
-
     private async Task<bool> ResolveAsync()
     {
         var result = await workspace.ResolveOpeningAsync(scope);
@@ -196,13 +188,13 @@ internal sealed partial class InventoryWindow : Window
         if (!await ResolveAsync() || !await ResolveAdjustmentAsync()) return;
         if (stock.SelectedItem is not StockDisplay row || row.Source.EpochCount > 1)
             throw new ArgumentException("Select a product with a valid stock record.");
-        long ticks = Parse(quantity.Text, row.Source.Scale, QuantityConversion.MaximumQuantityTicks);
+        long ticks = QuantityConversion.ParseScaled(quantity.Text, row.Source.Scale, QuantityConversion.MaximumQuantityTicks);
         if (row.Source.EpochCount == 1)
         {
             if (row.Source.Ticks == ticks) { status.Text = "Physical count matches system stock. No adjustment needed."; return; }
             if (reason.Text.Trim().Length < 3) throw new ArgumentException("Enter the reason for the difference.");
             long? addedCost = ticks > row.Source.Ticks && !string.IsNullOrWhiteSpace(cost.Text)
-                ? Parse(cost.Text, 100, 100_000_000_000) : null;
+                ? QuantityConversion.ParseScaled(cost.Text, 100, 100_000_000_000) : null;
             if (!ActionFeedback.Confirm(this, difference.Text + "\nReason: " + reason.Text.Trim() +
                 "\nSave this stock adjustment? No payment will be created.", "Confirm stock count")) return;
             var adjusted = await workspace.PostAdjustmentAsync(scope, row.Source, ticks, reason.Text, addedCost);
@@ -211,7 +203,7 @@ internal sealed partial class InventoryWindow : Window
             return;
         }
         if (ticks <= 0) throw new ArgumentException("Enter a positive opening quantity.");
-        long? price = string.IsNullOrWhiteSpace(cost.Text) ? null : Parse(cost.Text, 100, 100_000_000_000);
+        long? price = string.IsNullOrWhiteSpace(cost.Text) ? null : QuantityConversion.ParseScaled(cost.Text, 100, 100_000_000_000);
         if (!ActionFeedback.Confirm(this, "Record " + quantity.Text + " " + row.Unit + " opening stock for " + row.Name +
             "? This is recorded only once and does not create a purchase or payment.", "Confirm opening stock")) return;
         var result = await workspace.PostOpeningAsync(scope,

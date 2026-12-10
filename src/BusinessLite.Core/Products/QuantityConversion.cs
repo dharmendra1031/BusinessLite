@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace BusinessLite.Core.Products;
 
 // All quantities are integer ticks. Factors describe whole units, not ticks.
@@ -7,6 +9,16 @@ public static class QuantityConversion
     public const long MaximumFactor = 1_000_000_000;
     public const int MaximumTicksPerUnit = 1_000_000;
     public const long MaximumLinePaise = 1_000_000_000_000;
+
+    // Shared input parsing for purchase and inventory quantities and amounts.
+    internal static long ParseScaled(string text, int scale, long max)
+    {
+        if (!decimal.TryParse(text.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal value)
+            || value < 0 || value > (decimal)max / scale || value * scale != decimal.Truncate(value * scale))
+            throw new ArgumentException("Enter a valid quantity or amount with supported precision.");
+
+        return (long)(value * scale);
+    }
 
     public static long ToBaseTicks(long quantityTicks, int selectedTicksPerUnit,
         int baseTicksPerUnit, long numerator, long denominator)

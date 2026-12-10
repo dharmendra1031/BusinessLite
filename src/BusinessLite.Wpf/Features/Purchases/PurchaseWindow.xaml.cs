@@ -63,14 +63,6 @@ internal sealed partial class PurchaseWindow : Window
         finally { busy = false; tabs.IsEnabled = true; if (AccessDenied) Close(); }
     }
 
-    private static long Parse(string value, int scale, long max)
-    {
-        if (!decimal.TryParse(value.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal number)
-            || number < 0 || number > (decimal)max / scale || number * scale != decimal.Truncate(number * scale))
-            throw new ArgumentException("Enter a valid amount or quantity with supported precision.");
-        return (long)(number * scale);
-    }
-
     private static string Money(long amount) => (amount / 100m).ToString("0.00", CultureInfo.InvariantCulture);
     private long Total => rows.Sum(r => r.AmountPaise);
     private void Refresh()
@@ -93,12 +85,23 @@ internal sealed partial class PurchaseWindow : Window
     {
         try
         {
-            long paid = Parse(cash.Text, 100, QuantityConversion.MaximumLinePaise) +
-                Parse(upi.Text, 100, QuantityConversion.MaximumLinePaise);
+            long paid = QuantityConversion.ParseScaled(cash.Text, 100, QuantityConversion.MaximumLinePaise) +
+                QuantityConversion.ParseScaled(upi.Text, 100, QuantityConversion.MaximumLinePaise);
             balance.Text = paid > Total ? "Payment exceeds total by " + Money(paid - Total) :
                 "Remaining to pay: " + scope.Currency + " " + Money(Total - paid);
         }
         catch (ArgumentException) { balance.Text = "Enter valid payment amounts."; }
+    }
+
+    private (long Ticks, long Cost, long BaseTicks, long Amount) ReadLineAmounts(
+        StagedProductUnit unit, StagedProductUnit baseUnit)
+    {
+        long ticks = QuantityConversion.ParseScaled(quantity.Text, unit.TicksPerUnit, QuantityConversion.MaximumQuantityTicks);
+        long cost = QuantityConversion.ParseScaled(rate.Text, 100, 100_000_000_000);
+        long baseTicks = QuantityConversion.ToBaseTicks(ticks, unit.TicksPerUnit, baseUnit.TicksPerUnit,
+            unit.Numerator, unit.Denominator);
+        long amount = cost == 0 ? 0 : QuantityConversion.CalculateGross(ticks, unit.TicksPerUnit, cost);
+        return (ticks, cost, baseTicks, amount);
     }
 
     private void UpdateLinePreview()
@@ -110,11 +113,7 @@ internal sealed partial class PurchaseWindow : Window
         {
             var unit = choice.Source;
             var baseUnit = selected.Units.Single(u => u.IsBase);
-            long ticks = Parse(quantity.Text, unit.TicksPerUnit, QuantityConversion.MaximumQuantityTicks);
-            long cost = Parse(rate.Text, 100, 100_000_000_000);
-            long baseTicks = QuantityConversion.ToBaseTicks(ticks, unit.TicksPerUnit, baseUnit.TicksPerUnit,
-                unit.Numerator, unit.Denominator);
-            long amount = cost == 0 ? 0 : QuantityConversion.CalculateGross(ticks, unit.TicksPerUnit, cost);
+            var (_, _, baseTicks, amount) = ReadLineAmounts(unit, baseUnit);
             linePreview.Text = "Line total: " + scope.Currency + " " + Money(amount) +
                 " • " + ((decimal)baseTicks / baseUnit.TicksPerUnit).ToString("0.######", CultureInfo.InvariantCulture) +
                 " " + baseUnit.UnitCode;
@@ -198,11 +197,7 @@ internal sealed partial class PurchaseWindow : Window
         try
         {
             var unit = choice.Source;
-            long ticks = Parse(quantity.Text, unit.TicksPerUnit, QuantityConversion.MaximumQuantityTicks);
-            long cost = Parse(rate.Text, 100, 100_000_000_000);
-            QuantityConversion.ToBaseTicks(ticks, unit.TicksPerUnit, selected.Units.Single(u => u.IsBase).TicksPerUnit,
-                unit.Numerator, unit.Denominator);
-            long amount = cost == 0 ? 0 : QuantityConversion.CalculateGross(ticks, unit.TicksPerUnit, cost);
+            var (ticks, cost, _, amount) = ReadLineAmounts(unit, selected.Units.Single(u => u.IsBase));
             int index = rows.FindIndex(r => r.Input.ProductId == selected.Id && r.Input.UnitId == unit.Id);
             if (rows.Any(r => r.Input.ProductId == selected.Id && r.Input.ProductRevision != selected.Revision))
                 throw new ArgumentException("Product changed. Remove its old lines before adding again.");
@@ -288,8 +283,8 @@ internal sealed partial class PurchaseWindow : Window
     {
         if (!await ResolveAsync()) return;
         if (rows.Count == 0) throw new ArgumentException("Add purchase items first.");
-        long cashAmount = Parse(cash.Text, 100, QuantityConversion.MaximumLinePaise);
-        long upiAmount = Parse(upi.Text, 100, QuantityConversion.MaximumLinePaise);
+        long cashAmount = QuantityConversion.ParseScaled(cash.Text, 100, QuantityConversion.MaximumLinePaise);
+        long upiAmount = QuantityConversion.ParseScaled(upi.Text, 100, QuantityConversion.MaximumLinePaise);
         bool isCredit = cashAmount + upiAmount < Total;
         long? supplier = (suppliers.SelectedItem as SupplierChoice)?.Source.Id;
         if (isCredit && (!scope.Modules.HasFlag(ShopModules.SupplierPayables) || credit.IsChecked != true || supplier is null))
