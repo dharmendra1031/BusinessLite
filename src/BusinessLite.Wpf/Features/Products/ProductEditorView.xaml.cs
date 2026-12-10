@@ -45,7 +45,7 @@ internal sealed partial class ProductEditorView : UserControl
         priceHint.Visibility = creating ? Visibility.Visible : Visibility.Collapsed;
         pricingTitle.Text = creating ? "Pricing & inventory" : "Selling price";
         pricingDescription.Text = row is null
-            ? "Set a price per base unit, not per pack."
+            ? "Selling price is for one base unit."
             : row.Name + " • " + row.BaseUnitCode;
         priceLabel.Text = row is null
             ? $"Selling price ({currency}, optional)"
@@ -59,8 +59,10 @@ internal sealed partial class ProductEditorView : UserControl
 
     internal void ResizeFor(StackPanel body)
     {
-        identityCard.Width = NativeLayout.FitWidth(body, 330);
-        pricingCard.Width = NativeLayout.FitWidth(body, EditingProduct is null ? 330 : 550);
+        double available = NativeLayout.FitWidth(body, 1000);
+        double cardWidth = available >= 620 ? (available - 24) / 2 : Math.Min(available, 460);
+        identityCard.Width = cardWidth;
+        pricingCard.Width = EditingProduct is null ? cardWidth : Math.Min(available, 550);
     }
 
     internal void Reset()

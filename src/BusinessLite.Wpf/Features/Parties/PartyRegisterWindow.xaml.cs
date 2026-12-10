@@ -24,7 +24,8 @@ internal sealed partial class PartyRegisterWindow : Window
         this.workspace = workspace;
         this.scope = scope;
         InitializeComponent();
-        businessLabel.Text = scope.BusinessName + " • Local contacts • Setup staging only";
+        businessLabel.Text = scope.BusinessName + " • " + scope.LocationName +
+            (scope.InstallationSetupComplete && scope.BusinessSetupComplete ? " • Existing contacts" : " • Setup staging");
         Loaded += async (_, _) => { await LoadAsync(0); search.Focus(); };
         Closing += (_, args) => { if (busy) args.Cancel = true; };
         NewDraft();
@@ -81,8 +82,10 @@ internal sealed partial class PartyRegisterWindow : Window
         phone.Text = contact?.Phone ?? "";
         email.Text = contact?.Email ?? "";
         address.Text = contact?.Address ?? "";
-        customer.IsChecked = contact?.TradingRole is PartyTradingRole.Customer or PartyTradingRole.Both;
-        supplier.IsChecked = contact?.TradingRole is PartyTradingRole.Supplier or PartyTradingRole.Both;
+        customer.IsChecked = contact is null ? CanCustomer && !CanSupplier :
+            contact.TradingRole is PartyTradingRole.Customer or PartyTradingRole.Both;
+        supplier.IsChecked = contact is null ? CanSupplier && !CanCustomer :
+            contact.TradingRole is PartyTradingRole.Supplier or PartyTradingRole.Both;
         customer.IsEnabled = CanCustomer;
         supplier.IsEnabled = CanSupplier;
         active.IsChecked = contact?.LinkedOwner == true || contact?.Active != false;
@@ -132,6 +135,12 @@ internal sealed partial class PartyRegisterWindow : Window
     private async void SaveClick(object sender, RoutedEventArgs e)
     {
         if (busy || !save.IsEnabled) return;
+        if (string.IsNullOrWhiteSpace(contactName.Text))
+        {
+            message.Text = "Enter the contact name.";
+            contactName.Focus();
+            return;
+        }
         if (selected is not null && active.IsChecked == false && selected.Active &&
             !ActionFeedback.Confirm(this, "Deactivate this contact? Its identity and history will remain.",
                 "Confirm contact status")) return;
@@ -158,6 +167,7 @@ internal sealed partial class PartyRegisterWindow : Window
             includeInactive.IsChecked = appliedInactive = true;
             NewDraft();
             await LoadAsync(0);
+            if (!AccessDenied) message.Text = "Contact saved successfully.";
         }
     }
 

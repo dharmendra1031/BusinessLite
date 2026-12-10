@@ -36,13 +36,27 @@ internal sealed partial class ProductListView : UserControl
     {
         Width = NativeLayout.FitWidth(body, 1200);
         // The existing application applies common button styling during initialization.
-        productFind.Margin = new Thickness(0, 0, 0, 10);
+        productFind.Margin = new Thickness(6, 0, 0, 0);
         body.Children.Add(this);
     }
 
     internal StagedProduct? SelectedProduct => (productGrid.SelectedItem as ProductDisplay)?.Source;
 
-    internal void Bind(IReadOnlyList<StagedProduct> rows) => ViewModel.ReplaceRows(rows);
-    internal void ClearRows() => ViewModel.ClearRows();
-    internal void Reset() => ViewModel.Reset();
+    internal void Bind(IReadOnlyList<StagedProduct> rows)
+    {
+        ViewModel.ReplaceRows(rows);
+        resultCount.Text = rows.Count == 100 ? "100 matches (limit)" : rows.Count + " products";
+    }
+
+    internal void ClearRows()
+    {
+        ViewModel.ClearRows();
+        resultCount.Text = "0 products";
+    }
+
+    internal void Reset()
+    {
+        ViewModel.Reset();
+        resultCount.Text = "0 products";
+    }
 }

@@ -19,7 +19,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/BusinessLite.Wpf;component/Themes/ThemeResources.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <Style x:Key="ProductGridHeaderStyle" TargetType="{x:Type DataGridColumnHeader}">
+            <Style x:Key="ProductGridHeaderStyle" TargetType="{x:Type DataGridColumnHeader}" BasedOn="{StaticResource CommonColumnHeader}">
                 <Setter Property="Background" Value="{StaticResource GridHeaderBrush}" />
                 <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
                 <Setter Property="FontWeight" Value="SemiBold" />
@@ -37,41 +37,27 @@
             BorderThickness="1"
             CornerRadius="8">
         <StackPanel Margin="14">
-            <TextBlock Text="My products"
-                       FontSize="18"
-                       FontWeight="SemiBold"
-                       Foreground="{StaticResource InkBrush}"
-                       TextWrapping="Wrap" />
-            <TextBlock Text="Catalogue staging • Up to 100 matches • Billing not enabled"
-                       FontSize="13"
-                       Foreground="{StaticResource MutedBrush}"
-                       TextWrapping="Wrap"
-                       Margin="0,4,0,7" />
-            <TextBlock Text="Search name, SKU or barcode"
-                       FontSize="13"
-                       FontWeight="SemiBold"
-                       Foreground="{StaticResource InkBrush}"
-                       TextWrapping="Wrap"
-                       Margin="0,5,0,4" />
-            <TextBox x:Name="productSearch"
-                     AutomationProperties.Name="Search name, SKU or barcode"
-                     MaxLength="300"
-                     MaxWidth="1200"
-                     Height="36"
-                     HorizontalAlignment="Stretch"
-                     Margin="0,0,0,4"
-                     Text="{Binding SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <Button x:Name="productFind"
-                    Content="Search"
-                    Command="{Binding SearchCommand}"
-                    HorizontalAlignment="Left"
-                    HorizontalContentAlignment="Center"
-                    MinWidth="112"
-                    Margin="0,0,0,10" />
-            <Button x:Name="manageUnits" Content="Manage units"
-                    AutomationProperties.Name="Manage product units"
-                    HorizontalAlignment="Left" MinWidth="140" Margin="0,0,0,8" />
-            <DataGrid x:Name="productGrid" AutomationProperties.Name="Products"
+            <DockPanel Margin="0,0,0,8">
+                <TextBlock x:Name="resultCount" DockPanel.Dock="Right" VerticalAlignment="Center"
+                           Foreground="{StaticResource MutedBrush}" Text="0 products" />
+                <TextBlock Text="Product register" FontSize="18" FontWeight="SemiBold"
+                           Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" />
+            </DockPanel>
+            <TextBlock Text="Search name, item code or barcode (up to 100 matches)"
+                       FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                       Margin="0,0,0,5" />
+            <DockPanel Margin="0,0,0,10" LastChildFill="True">
+                <Button x:Name="productFind" DockPanel.Dock="Right" Content="Search"
+                        Command="{Binding SearchCommand}" Style="{StaticResource CommonPrimaryButton}"
+                        MinWidth="80" Margin="6,0,0,0" />
+                <TextBox x:Name="productSearch" AutomationProperties.Name="Search name, SKU or barcode"
+                         MaxLength="300" Style="{StaticResource CommonTextBox}"
+                         Text="{Binding SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            </DockPanel>
+            <Button x:Name="manageUnits" Content="Units and barcodes"
+                    AutomationProperties.Name="Manage product units" Style="{StaticResource CommonButton}"
+                    HorizontalAlignment="Left" Margin="0,0,0,8" />
+            <DataGrid x:Name="productGrid" AutomationProperties.Name="Products" Style="{StaticResource CommonDataGrid}"
                       ItemsSource="{Binding Rows, Mode=OneWay}"
                       IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
                       AutoGenerateColumns="False" SelectionMode="Single" SelectionUnit="FullRow"

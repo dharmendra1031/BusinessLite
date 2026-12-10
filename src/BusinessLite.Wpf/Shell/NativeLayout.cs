@@ -25,7 +25,7 @@ internal static class NativeLayout
         if (products.Parent is not null)
         {
             products.Width = FitWidth(body, 1200);
-            products.productGrid.Height = Math.Max(180, contentHost.ActualHeight - 260);
+            products.productGrid.Height = Math.Max(160, contentHost.ActualHeight - 240);
         }
         if (editor.Parent is not null)
             editor.ResizeFor(body);
