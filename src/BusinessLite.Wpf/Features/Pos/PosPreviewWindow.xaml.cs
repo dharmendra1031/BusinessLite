@@ -16,6 +16,7 @@ internal sealed partial class PosPreviewWindow : Window
     private PosPreviewProduct? selected;
     private bool busy;
     private bool binding;
+    private bool paymentOpen;
     private InvoiceHistoryWindow.PrintChoice? printChoice;
     private bool Operational => scope.InstallationSetupComplete && scope.BusinessSetupComplete;
     internal bool AccessDenied { get; private set; }
@@ -27,12 +28,12 @@ internal sealed partial class PosPreviewWindow : Window
         InitializeComponent();
         identity.Text = scope.BusinessName + "  /  " + scope.LocationName + "  •  " + scope.Currency;
         customerPanel.Visibility = scope.Modules.HasFlag(ShopModules.Customer) ? Visibility.Visible : Visibility.Collapsed;
-        creditPanel.Visibility = scope.Modules.HasFlag(ShopModules.CustomerCredit) ? Visibility.Visible : Visibility.Collapsed;
+        creditPanel.Visibility = fullCreditButton.Visibility = scope.Modules.HasFlag(ShopModules.CustomerCredit) ? Visibility.Visible : Visibility.Collapsed;
         if (Operational)
         {
             Title = "BusinessLite — POS billing";
-            billingMode.Text = "Licensed checkout • Invoice saved atomically";
-            paymentButton.Content = "Save invoice (F8)";
+            billingMode.Text = "Sales counter";
+            paymentButton.Content = "Payment (F8)";
             invoiceHistory.Visibility = autoPrint.Visibility = Visibility.Visible;
         }
         Loaded += async (_, _) =>
@@ -101,7 +102,8 @@ internal sealed partial class PosPreviewWindow : Window
             selected = data;
             selection.Text = data.Name;
             units.ItemsSource = data.Units.Select(u => new PosUnitDisplay(u, data.Units.Single(b => b.IsBase).UnitCode)).ToArray();
-            units.SelectedIndex = 0;
+            units.SelectedItem = units.Items.Cast<PosUnitDisplay>().Single(u => u.Source.IsBase);
+            quantity.Text = "1";
         }
         finally { busy = false; if (AccessDenied) Close(); }
     }
@@ -161,14 +163,40 @@ internal sealed partial class PosPreviewWindow : Window
         cash.Text = Money(cart.TotalPaise);
         tender.Text = cash.Text;
         upi.Text = "0.00";
-        upiConfirmed.IsChecked = false;
+        upiConfirmed.IsChecked = creditConfirmed.IsChecked = false;
         settlement.Text = "";
         status.Text = (Operational ? "Billing • " : "Preview only • ") + cart.Lines.Count + " cart lines.";
     }
 
     private static string Money(long amount) => (amount / 100m).ToString("0.00", CultureInfo.InvariantCulture);
-    private void FullCash(object sender, RoutedEventArgs e) { if (Ready) { cash.Text = Money(cart.TotalPaise); tender.Text = cash.Text; upi.Text = "0.00"; settlement.Text = ""; } }
-    private void FullUpi(object sender, RoutedEventArgs e) { if (Ready) { upi.Text = Money(cart.TotalPaise); cash.Text = tender.Text = "0.00"; settlement.Text = ""; } }
+    private void FullCash(object sender, RoutedEventArgs e)
+    {
+        if (!paymentOpen) return;
+        cash.Text = Money(cart.TotalPaise);
+        tender.Text = cash.Text;
+        upi.Text = "0.00";
+        upiConfirmed.IsChecked = creditConfirmed.IsChecked = false;
+        tender.Focus();
+        tender.SelectAll();
+    }
+
+    private void FullUpi(object sender, RoutedEventArgs e)
+    {
+        if (!paymentOpen) return;
+        upi.Text = Money(cart.TotalPaise);
+        cash.Text = tender.Text = "0.00";
+        upiConfirmed.IsChecked = creditConfirmed.IsChecked = false;
+        upiConfirmed.Focus();
+    }
+
+    private void MixedPayment(object sender, RoutedEventArgs e)
+    {
+        if (!paymentOpen) return;
+        cash.Text = upi.Text = tender.Text = "0.00";
+        upiConfirmed.IsChecked = creditConfirmed.IsChecked = false;
+        cash.Focus();
+        cash.SelectAll();
+    }
 
     private async void CustomerSearchClick(object sender, RoutedEventArgs e)
     {
@@ -191,9 +219,11 @@ internal sealed partial class PosPreviewWindow : Window
 
     private void FullCredit(object sender, RoutedEventArgs e)
     {
-        if (!Ready || !scope.Modules.HasFlag(ShopModules.CustomerCredit)) return;
+        if (!paymentOpen || !scope.Modules.HasFlag(ShopModules.CustomerCredit)) return;
         cash.Text = upi.Text = tender.Text = "0.00";
         creditConfirmed.IsChecked = true;
+        upiConfirmed.IsChecked = false;
+        creditDue.Focus();
     }
 
     private void CustomerClearClick(object sender, RoutedEventArgs e) { if (Ready) ResetCustomer(); }
@@ -206,11 +236,129 @@ internal sealed partial class PosPreviewWindow : Window
         creditConfirmed.IsChecked = false;
     }
 
+    private PosSettlement ReadPaymentQuote()
+    {
+        long max = QuantityConversion.MaximumLinePaise;
+        long cashAmount = ParseScaled(cash.Text, 100, max);
+        long upiAmount = ParseScaled(upi.Text, 100, max);
+        long received = ParseScaled(tender.Text, 100, max);
+        bool credit = cashAmount + upiAmount < cart.TotalPaise;
+        if (credit && (!scope.Modules.HasFlag(ShopModules.CustomerCredit) ||
+            creditConfirmed.IsChecked != true || customerChoice.SelectedItem is not CustomerDisplay ||
+            creditDue.SelectedDate is null))
+            throw new ArgumentException("Select a customer in the bill, enter a due date and confirm remaining Udhar.");
+        return SaleSettlement.Calculate(cart.TotalPaise, cashAmount, upiAmount, received, credit, upiConfirmed.IsChecked == true);
+    }
+
+    private PosSettlement? OpenPaymentDialog()
+    {
+        var dialog = new Window
+        {
+            Title = Operational ? "Receive payment" : "Payment preview",
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Width = Math.Min(460, SystemParameters.WorkArea.Width),
+            MaxHeight = Math.Max(200, SystemParameters.WorkArea.Height - 24),
+            SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize,
+            ShowInTaskbar = false,
+            FontFamily = FontFamily,
+            FontSize = 14,
+            Background = ThemePalette.Get("Surface")
+        };
+        var layout = new DockPanel { Margin = new Thickness(18) };
+        var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        DockPanel.SetDock(actions, Dock.Bottom);
+        var cancel = new Button { Content = "Cancel", IsCancel = true, Style = (Style)FindResource("CommonButton"), Margin = new Thickness(0, 0, 8, 0) };
+        var confirm = new Button { Content = Operational ? "Confirm & save (F8)" : "Verify preview (F8)", Style = (Style)FindResource("CommonPrimaryButton") };
+        actions.Children.Add(cancel);
+        actions.Children.Add(confirm);
+        layout.Children.Add(actions);
+        var content = new StackPanel();
+        var customer = (customerChoice.SelectedItem as CustomerDisplay)?.Source;
+        content.Children.Add(new TextBlock { Text = "Bill total", Foreground = ThemePalette.Get("Muted") });
+        content.Children.Add(new TextBlock
+        {
+            Text = scope.Currency + " " + Money(cart.TotalPaise),
+            FontSize = 30,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = ThemePalette.Get("Primary")
+        });
+        content.Children.Add(new TextBlock { Text = customer?.Name ?? "Walk-in customer", TextWrapping = TextWrapping.Wrap });
+        layout.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        PosSettlement? approved = null;
+        void Update()
+        {
+            try
+            {
+                var quote = ReadPaymentQuote();
+                paymentSummary.Text = "Change: " + scope.Currency + " " + Money(quote.ChangePaise) +
+                    "\nOutstanding: " + scope.Currency + " " + Money(quote.OutstandingPaise);
+                paymentSummary.Foreground = ThemePalette.Get("Ink");
+                confirm.IsEnabled = true;
+            }
+            catch (ArgumentException ex)
+            {
+                paymentSummary.Text = ex.Message;
+                paymentSummary.Foreground = ThemePalette.Get("ErrorText");
+                confirm.IsEnabled = false;
+            }
+        }
+        void TextChanged(object sender, TextChangedEventArgs e) => Update();
+        void CheckedChanged(object sender, RoutedEventArgs e) => Update();
+        void DateChanged(object? sender, SelectionChangedEventArgs e) => Update();
+        cash.TextChanged += TextChanged;
+        upi.TextChanged += TextChanged;
+        tender.TextChanged += TextChanged;
+        upiConfirmed.Checked += CheckedChanged;
+        upiConfirmed.Unchecked += CheckedChanged;
+        creditConfirmed.Checked += CheckedChanged;
+        creditConfirmed.Unchecked += CheckedChanged;
+        creditDue.SelectedDateChanged += DateChanged;
+        confirm.Click += (_, _) =>
+        {
+            try { approved = ReadPaymentQuote(); dialog.DialogResult = true; }
+            catch (ArgumentException) { Update(); }
+        };
+        dialog.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.F8)
+            {
+                e.Handled = true;
+                if (!e.IsRepeat && confirm.IsEnabled) confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, confirm));
+            }
+        };
+        dialog.Loaded += (_, _) => { tender.Focus(); tender.SelectAll(); };
+        paymentHost.Child = null;
+        content.Children.Add(paymentFields);
+        dialog.Content = layout;
+        paymentOpen = true;
+        try
+        {
+            Update();
+            return dialog.ShowDialog() == true ? approved : null;
+        }
+        finally
+        {
+            paymentOpen = false;
+            cash.TextChanged -= TextChanged;
+            upi.TextChanged -= TextChanged;
+            tender.TextChanged -= TextChanged;
+            upiConfirmed.Checked -= CheckedChanged;
+            upiConfirmed.Unchecked -= CheckedChanged;
+            creditConfirmed.Checked -= CheckedChanged;
+            creditConfirmed.Unchecked -= CheckedChanged;
+            creditDue.SelectedDateChanged -= DateChanged;
+            content.Children.Remove(paymentFields);
+            paymentHost.Child = paymentFields;
+        }
+    }
+
     private async Task ShowPaymentAsync()
     {
         if (!Ready) return;
         busy = true;
-        cash.IsEnabled = upi.IsEnabled = tender.IsEnabled = upiConfirmed.IsEnabled = customerPanel.IsEnabled = autoPrint.IsEnabled = false;
+        customerPanel.IsEnabled = autoPrint.IsEnabled = false;
         try
         {
             if (Operational)
@@ -223,10 +371,12 @@ internal sealed partial class PosPreviewWindow : Window
                     return;
                 }
             }
-            long max = QuantityConversion.MaximumLinePaise;
-            long cashAmount = ParseScaled(cash.Text, 100, max);
-            long upiAmount = ParseScaled(upi.Text, 100, max);
-            long received = ParseScaled(tender.Text, 100, max);
+            if (cart.Lines.Count == 0) { settlement.Text = "Add an item before payment."; return; }
+            var approved = OpenPaymentDialog();
+            if (approved is null) return;
+            long cashAmount = approved.CashPaise;
+            long upiAmount = approved.UpiPaise;
+            long received = approved.TenderPaise;
             bool confirmed = upiConfirmed.IsChecked == true;
             var customer = (customerChoice.SelectedItem as CustomerDisplay)?.Source;
             DateOnly? due = null;
@@ -250,10 +400,11 @@ internal sealed partial class PosPreviewWindow : Window
                     " • Udhar " + Money(quote.OutstandingPaise) + " • Not posted";
                 return;
             }
-            if (!ActionFeedback.Confirm(this, "Save invoice for " + scope.Currency + " " + Money(cart.TotalPaise) +
-                "? Change: " + Money(quote.ChangePaise) + "\nUdhar: " + Money(quote.OutstandingPaise) +
-                (due.HasValue ? "\nCustomer: " + customer!.Name + "\nDue: " + due.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : ""),
-                "Confirm payment")) return;
+            if (quote != approved)
+            {
+                settlement.Text = "Payment details changed. Review payment again before saving.";
+                return;
+            }
             var posted = await workspace.PostSaleAsync(scope, cart.Lines, cart.TotalPaise, cashAmount,
                 upiAmount, received, confirmed, customer?.Id, due);
             if (Accepted(posted) && posted.Value is { } outcome)
@@ -263,7 +414,7 @@ internal sealed partial class PosPreviewWindow : Window
         catch (ArgumentException ex) { settlement.Text = ex.Message; }
         finally
         {
-            cash.IsEnabled = upi.IsEnabled = tender.IsEnabled = upiConfirmed.IsEnabled = customerPanel.IsEnabled = true;
+            customerPanel.IsEnabled = true;
             autoPrint.IsEnabled = printChoice is not null;
             busy = false;
             if (AccessDenied) Close();
