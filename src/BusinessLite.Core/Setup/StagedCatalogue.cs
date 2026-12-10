@@ -50,10 +50,10 @@ public sealed partial class OwnerPreviewSession
             bool completed = scope.InstallationSetupComplete && scope.BusinessSetupComplete;
             if (scope.InstallationSetupComplete || scope.BusinessSetupComplete)
             {
-                if (write && (!completed || !allowOperationalWrite))
+                if (scope.BusinessSetupComplete && write && (!completed || !allowOperationalWrite))
                     throw new InvalidOperationException("Staging changes are unavailable for completed setup.");
-                if (!completed || !licenceValid())
-                    throw new UnauthorizedAccessException("Completed business requires a valid licence.");
+                if (!scope.InstallationSetupComplete || !licenceValid())
+                    throw new UnauthorizedAccessException("This installation requires a valid licence.");
             }
             if (expectedSettingsRevision.HasValue && scope.SettingsRevision != expectedSettingsRevision.Value)
                 throw new InvalidOperationException("Business settings changed; reload the workspace.");

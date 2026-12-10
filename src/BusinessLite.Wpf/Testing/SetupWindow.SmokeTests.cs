@@ -328,6 +328,11 @@ internal sealed partial class SetupWindow
             discount.IsChecked = true; owner.SetCurrentValue(TextBox.TextProperty, "owner"); ownerPassword.Password = secret; Click(saveModules);
             if (!status.Text.Contains("Modules saved") || shops.SelectedItem is not StagedShop changed || !changed.Modules.HasFlag(ShopModules.Discount))
                 throw new Exception("Module UI persistence failed");
+            ownerPassword.Password = secret;
+            Click(businessSetupView.CompleteSetup);
+            if (!status.Text.Contains("valid software licence") || ownerPassword.Password.Length != 0 ||
+                shops.SelectedItem is not StagedShop pendingSetup || pendingSetup.SetupComplete)
+                throw new InvalidOperationException("Unlicensed business setup completion was not blocked.");
             Capture("04-modules");
             Click(licencePage);
             if (licenceFeature.View.Parent != body ||

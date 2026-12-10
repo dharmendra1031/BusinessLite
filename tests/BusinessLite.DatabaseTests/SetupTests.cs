@@ -178,6 +178,7 @@ internal static class SetupTests
         Check(Scalar("PRAGMA foreign_key_check;") is null, "Setup foreign keys");
         VerifyProfiles(folder);
         VerifyDeveloperSession(folder);
+        VerifySetupCompletion(folder);
 
         object? Scalar(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; return cmd.ExecuteScalar(); }
     }
@@ -232,6 +233,52 @@ internal static class SetupTests
         }
         try { workspace.CheckDeveloperSession(); throw new Exception("Inactive account accepted"); }
         catch (DeveloperSessionExpiredException) { Check(true, "Inactive developer cannot authorize"); }
+    }
+
+    private static void VerifySetupCompletion(string folder)
+    {
+        string path = Path.Combine(folder, "completion.db");
+        const string developer = "Dev-1234", owner = "87654321";
+        DeveloperSetup.Commission(path, "developer", "Developer", developer);
+        bool valid = false;
+        using var workspace = new DevelopmentWorkspace(path, () => valid);
+        Check(workspace.SignInDeveloper("developer", developer), "Completion developer login");
+        long first = workspace.StageBusiness("First", "Retail", ShopProfile.BillingOnly, "owner", "Owner", owner);
+        long second = workspace.StageBusiness("Second", "Retail", ShopProfile.ProductOnly, "owner", "", owner, true);
+        var shop = workspace.ListStagedBusinesses().Single(x => x.Id == first);
+        try { workspace.CompleteBusiness(shop, "owner", owner); throw new Exception("Invalid licence completed setup"); }
+        catch (InvalidOperationException) { Check(!workspace.ReadDeveloperOverview().InstallationComplete, "Invalid licence leaves setup incomplete"); }
+        valid = true;
+        try { workspace.CompleteBusiness(shop, "owner", "wrong"); throw new Exception("Wrong owner completed setup"); }
+        catch (UnauthorizedAccessException) { Check(true, "Completion requires owner approval"); }
+        using var db = LocalDatabase.Open(path);
+        using var command = db.CreateCommand();
+        command.CommandText = """
+            CREATE TRIGGER RejectCompletion BEFORE INSERT ON AuditEvents
+            WHEN NEW.Action='CompleteBusiness' BEGIN SELECT RAISE(ABORT,'Synthetic failure'); END;
+            """;
+        command.ExecuteNonQuery();
+        try { workspace.CompleteBusiness(shop, "owner", owner); throw new Exception("Audit failure completed setup"); }
+        catch (SqliteException) { Check(!workspace.ReadDeveloperOverview().InstallationComplete &&
+            !workspace.ListStagedBusinesses().Single(x => x.Id == first).SetupComplete, "Completion rolls back both flags"); }
+        command.CommandText = "DROP TRIGGER RejectCompletion;";
+        command.ExecuteNonQuery();
+        var rows = workspace.CompleteBusiness(shop, "owner", owner);
+        Check(rows.Count == 2 && rows.Single(x => x.Id == first).SetupComplete &&
+            !rows.Single(x => x.Id == second).SetupComplete, "Completed and pending businesses remain listed independently");
+        var overview = workspace.ReadDeveloperOverview();
+        Check(overview.InstallationComplete && overview.IncompleteBusinesses == 1, "Installation ready with another shop pending");
+        try { workspace.CompleteBusiness(shop, "owner", owner); throw new Exception("Repeated completion accepted"); }
+        catch (InvalidOperationException) { Check(true, "Repeated completion rejected"); }
+        using var session = OwnerAccess.SignIn(path, "owner", owner, () => valid);
+        var pending = session.ListBusinesses().Single(x => x.BusinessId == second);
+        long item = session.CreateStagedProduct(second, pending.LocationId, pending.SettingsRevision, new("New item", "PCS", 100));
+        Check(item > 0 && session.SearchStagedProducts(second, pending.LocationId).Count == 1,
+            "Second shop can prepare catalogue after first shop completes");
+        Check(workspace.CompleteBusiness(rows.Single(x => x.Id == second), "owner", owner).All(x => x.SetupComplete),
+            "Second shop completes independently");
+        command.CommandText = "SELECT COUNT(*) FROM AuditEvents WHERE Action='CompleteBusiness';";
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 2, "One completion audit per shop");
     }
 
     private static void VerifyProfiles(string folder)

@@ -17,7 +17,7 @@ internal sealed class BusinessSetupFeature
     private readonly Action returnToLogin;
 
     internal FrameworkElement[] ControlsToDetach =>
-        [View.Save, View.ListShops, View.SaveModules, View.NewShop];
+        [View.Save, View.ListShops, View.SaveModules, View.CompleteSetup, View.NewShop];
 
     internal FrameworkElement[] StyledControls =>
     [
@@ -31,6 +31,7 @@ internal sealed class BusinessSetupFeature
         View.ClearCredentials();
         View.Save.IsDefault = false;
         View.SaveModules.IsDefault = false;
+        View.CompleteSetup.IsDefault = false;
     }
 
     private static Brush Ink => ThemePalette.Get("Ink");
@@ -48,6 +49,7 @@ internal sealed class BusinessSetupFeature
         View.ListShops.Click += (_, _) => ShowBusinessModules();
         View.NewShop.Click += (_, _) => Open();
         View.SaveModules.Click += (_, _) => SaveBusinessModules();
+        View.CompleteSetup.Click += (_, _) => SaveBusinessModules(complete: true);
         View.Shops.SelectionChanged += (_, _) => LoadModules();
         View.ExistingOwner.Checked += (_, _) => { View.UpdateOwnerFields(); host.RefreshTabOrder(); };
         View.ExistingOwner.Unchecked += (_, _) => { View.UpdateOwnerFields(); host.RefreshTabOrder(); };
@@ -132,7 +134,7 @@ internal sealed class BusinessSetupFeature
             View.Shops.ItemsSource = rows;
             View.Shops.SelectedIndex = rows.Count > 0 ? 0 : -1;
             LoadModules();
-            host.ShowSingleAction(View.SaveModules, View.Shops);
+            host.ShowActions(View.SaveModules, View.CompleteSetup, View.SaveModules, View.Shops);
         }
         catch (UnauthorizedAccessException ex)
         {
@@ -153,7 +155,11 @@ internal sealed class BusinessSetupFeature
     private void LoadModules()
     {
         View.Switches.Children.Clear();
-        if (View.Shops.SelectedItem is not StagedShop shop) return;
+        var shop = View.Shops.SelectedItem as StagedShop;
+        View.SaveModules.IsEnabled = shop is { SetupComplete: false };
+        View.CompleteSetup.IsEnabled = View.SaveModules.IsEnabled;
+        View.Switches.IsEnabled = View.SaveModules.IsEnabled;
+        if (shop is null) return;
         foreach (ShopModules flag in Enum.GetValues<ShopModules>())
         {
             if (flag == ShopModules.None)
@@ -190,7 +196,7 @@ internal sealed class BusinessSetupFeature
         status.Text = DeveloperSetup.ModuleDependencyError(SelectedModules()) ?? "";
     }
 
-    private void SaveBusinessModules()
+    private void SaveBusinessModules(bool complete = false)
     {
         if (!workspace.DeveloperSignedIn) return;
         host.ClearValidation();
@@ -199,7 +205,13 @@ internal sealed class BusinessSetupFeature
             Invalid(View.Shops, "Select a staged business.");
             return;
         }
+        if (shop.SetupComplete) return;
         ShopModules flags = SelectedModules();
+        if (complete && flags != shop.Modules)
+        {
+            status.Text = "Save module changes before completing setup.";
+            return;
+        }
         if (DeveloperSetup.ModuleDependencyError(flags) is string error)
         {
             status.Text = error;
@@ -217,15 +229,25 @@ internal sealed class BusinessSetupFeature
         }
         try
         {
-            var rows = workspace.SaveModulesAndRefresh(shop, flags, View.OwnerUsernameValue, View.OwnerPassword.Password);
+            var rows = complete
+                ? workspace.CompleteBusiness(shop, View.OwnerUsernameValue, View.OwnerPassword.Password)
+                : workspace.SaveModulesAndRefresh(shop, flags, View.OwnerUsernameValue, View.OwnerPassword.Password);
             View.Shops.ItemsSource = rows;
             View.Shops.SelectedItem = rows.First(x => x.Id == shop.Id);
             LoadModules();
-            status.Text = "Modules saved.";
+            status.Text = complete ? "Business setup completed." : "Modules saved.";
         }
         catch (DeveloperSessionExpiredException ex)
         {
             returnToLogin();
+            status.Text = ex.Message;
+        }
+        catch (ExistingOwnerAuthorizationException)
+        {
+            Invalid(View.OwnerPassword, "Business owner authorization failed.");
+        }
+        catch (InvalidOperationException ex) when (complete)
+        {
             status.Text = ex.Message;
         }
         catch (Exception ex)

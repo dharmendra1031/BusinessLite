@@ -97,20 +97,54 @@ internal static class StagedBusinessRepository
     {
         using var command = db.CreateCommand();
         command.Transaction = tx;
-        command.CommandText = "SELECT Id,Name,SettingsRevision," +
+        command.CommandText = "SELECT Id,Name,SettingsRevision,SetupComplete," +
             ShopModuleColumns.SelectColumns() +
-            " FROM Businesses WHERE SetupComplete=0 AND Active=1 ORDER BY Name,Id;";
+            " FROM Businesses WHERE Active=1 ORDER BY Name,Id;";
 
         var shops = new List<StagedShop>();
         using var row = command.ExecuteReader();
         while (row.Read())
         {
-            ShopModules modules = ShopModuleColumns.Read(row, 3);
+            ShopModules modules = ShopModuleColumns.Read(row, 4);
 
-            shops.Add(new StagedShop(row.GetInt64(0), row.GetString(1), row.GetInt64(2), modules));
+            shops.Add(new StagedShop(row.GetInt64(0), row.GetString(1), row.GetInt64(2), modules)
+            { SetupComplete = row.GetInt64(3) == 1 });
         }
 
         return shops;
+    }
+
+    internal static void Complete(SqliteConnection db, SqliteTransaction tx, long developer, long owner,
+        long businessId, long expectedRevision)
+    {
+        using var command = db.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = """
+            UPDATE Businesses SET SetupComplete=1,SettingsRevision=SettingsRevision+1
+            WHERE Id=$id AND Active=1 AND SetupComplete=0 AND SettingsRevision=$revision
+                AND EXISTS(SELECT 1 FROM Locations WHERE BusinessId=$id AND IsDefault=1 AND Active=1)
+                AND EXISTS(SELECT 1 FROM ReceiptProfiles WHERE BusinessId=$id)
+                AND EXISTS(SELECT 1 FROM NumberSequences WHERE BusinessId=$id AND Type='Sale')
+                AND EXISTS(SELECT 1 FROM BusinessUsers WHERE BusinessId=$id AND UserId=$owner AND Role='Owner' AND Active=1 AND AllLocations=1);
+            """;
+        command.Parameters.AddWithValue("$id", businessId);
+        command.Parameters.AddWithValue("$revision", expectedRevision);
+        command.Parameters.AddWithValue("$owner", owner);
+        if (command.ExecuteNonQuery() != 1)
+            throw new InvalidOperationException("Business setup is incomplete, already completed or changed. Refresh and review.");
+        command.Parameters.Clear();
+        command.CommandText = "UPDATE InstallationSettings SET SetupComplete=1 WHERE Id=1;";
+        if (command.ExecuteNonQuery() != 1)
+            throw new InvalidOperationException("Installation settings missing.");
+        command.CommandText = """
+            INSERT INTO AuditEvents(BusinessId,ActorUserId,Action,Target,CreatedUtc,Summary)
+            VALUES($id,$developer,'CompleteBusiness','Business',$now,$summary);
+            """;
+        command.Parameters.AddWithValue("$id", businessId);
+        command.Parameters.AddWithValue("$developer", developer);
+        command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$summary", $"Setup completed; owner #{owner}");
+        command.ExecuteNonQuery();
     }
 
     internal static void UpdateModules(SqliteConnection db, SqliteTransaction tx,

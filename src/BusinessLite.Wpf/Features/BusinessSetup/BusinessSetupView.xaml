@@ -84,7 +84,7 @@
             <Border x:Name="moduleCard" Width="330" Style="{StaticResource SetupCard}" Visibility="Collapsed">
                 <StackPanel Margin="14">
                     <TextBlock Text="01   Select business" Style="{StaticResource CardTitle}" />
-                    <TextBlock Text="Only unused staged businesses are editable." Style="{StaticResource CardDescription}" />
+                    <TextBlock Text="Completed businesses remain visible. Modules can be edited only before setup completion." Style="{StaticResource CardDescription}" />
                     <TextBlock Text="Business" Style="{StaticResource SetupLabel}" />
                     <ComboBox x:Name="Shops" Style="{StaticResource SetupField}" AutomationProperties.Name="Business" />
                     <TextBlock Text="Products and units are always available. POS requires Billing."

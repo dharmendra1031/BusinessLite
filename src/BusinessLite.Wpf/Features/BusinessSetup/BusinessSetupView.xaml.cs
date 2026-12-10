@@ -12,6 +12,7 @@ internal sealed partial class BusinessSetupView : UserControl
     internal Button Save { get; } = new() { Content = "Create business" };
     internal Button ListShops { get; } = new() { Content = "Businesses & modules" };
     internal Button SaveModules { get; } = new() { Content = "Save modules" };
+    internal Button CompleteSetup { get; } = new() { Content = "Complete setup" };
     internal Button NewShop { get; } = new() { Content = "New business" };
 
     public BusinessSetupView()

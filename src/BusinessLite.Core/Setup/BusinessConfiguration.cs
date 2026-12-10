@@ -23,7 +23,8 @@ public enum ShopModules
 
 public sealed record StagedShop(long Id, string Name, long Revision, ShopModules Modules)
 {
-    public override string ToString() => $"{Name} (#{Id})";
+    public bool SetupComplete { get; init; }
+    public override string ToString() => $"{Name} (#{Id}) — {(SetupComplete ? "Complete" : "Pending setup")}";
 }
 
 internal sealed record DeveloperOverview(bool InstallationComplete, long ActiveBusinesses, long IncompleteBusinesses);
@@ -97,6 +98,26 @@ public static partial class DeveloperSetup
         Func<SqliteConnection, SqliteTransaction, long?> authorize, long businessId, long expectedRevision,
         ShopModules flags, string ownerUsername, string ownerPassword)
         => SaveStagedModulesCore(path, authorize, businessId, expectedRevision, flags, ownerUsername, ownerPassword, refresh: true);
+
+    internal static List<StagedShop> CompleteBusiness(string path, Session session, StagedShop shop,
+        string ownerUsername, string ownerPassword, Func<bool> licenceValid)
+    {
+        using var db = LocalDatabase.Open(path);
+        using var tx = db.BeginTransaction(deferred: false);
+        long developer = session.Authorize(db, tx) ?? throw new UnauthorizedAccessException("Developer access denied.");
+        if (!licenceValid())
+            throw new InvalidOperationException("Activate a valid software licence before completing setup.");
+        long? owner = Authenticate(db, tx, UsernameKey(ownerUsername), ownerPassword, "Normal");
+        if (!owner.HasValue || !StagedBusinessRepository.IsOwner(db, tx, owner.Value, shop.Id))
+        {
+            tx.Commit();
+            throw new ExistingOwnerAuthorizationException();
+        }
+        StagedBusinessRepository.Complete(db, tx, developer, owner.Value, shop.Id, shop.Revision);
+        var shops = StagedBusinessRepository.List(db, tx);
+        tx.Commit();
+        return shops;
+    }
 
     internal static string? ModuleDependencyError(ShopModules flags)
     {

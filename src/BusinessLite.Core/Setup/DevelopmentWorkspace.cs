@@ -459,6 +459,10 @@ public sealed class DevelopmentWorkspace : IDisposable
         => DeveloperSetup.SaveStagedModulesAndRead(DatabasePath, RequireDeveloperSession().Authorize,
             shop.Id, shop.Revision, modules, ownerUsername, ownerPassword);
 
+    internal List<StagedShop> CompleteBusiness(StagedShop shop, string ownerUsername, string ownerPassword)
+        => DeveloperSetup.CompleteBusiness(DatabasePath, RequireDeveloperSession(), shop,
+            ownerUsername, ownerPassword, licenceValid);
+
     internal string CreateDatabaseStudioCopy(string destinationFolder)
         => DeveloperSetup.CreateDatabaseStudioCopy(DatabasePath, RequireDeveloperSession().Authorize, destinationFolder);
 
