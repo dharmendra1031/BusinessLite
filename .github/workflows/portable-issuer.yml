@@ -1,0 +1,23 @@
+name: Portable issuer foundation (test only)
+on:
+  push:
+    branches: [development]
+    paths: ['tests/BusinessLite.PortableIssuerTests/**', 'scripts/Initialize-Development.ps1', 'global.json', '.github/workflows/portable-issuer.yml']
+permissions:
+  contents: read
+jobs:
+  portable-issuer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore pinned SDK sources
+        shell: pwsh
+        run: ./scripts/Initialize-Development.ps1
+      - name: Test existing issuer on Linux with disposable keys
+        run: dotnet test tests/BusinessLite.PortableIssuerTests -c Release --logger "console;verbosity=normal"
