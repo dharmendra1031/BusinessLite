@@ -19,21 +19,41 @@ internal sealed class DeveloperSessionExpiredException : UnauthorizedAccessExcep
 
 public static partial class DeveloperSetup
 {
-    public static string ProfileDescription(ShopProfile profile) => profile switch
+    internal static ShopModules ProfileModules(ShopProfile profile)
     {
-        ShopProfile.BillingOnly => "Products, Units, POS Billing, Sales Reports",
-        ShopProfile.BillingCredit => "Products, Units, POS Billing, Customer, Customer Credit, Sales Reports",
-        ShopProfile.BillingPurchase => "Products, Units, POS Billing, Purchase, Supplier, Sales Reports",
-        ShopProfile.BillingInventory => "Products, Units, POS Billing, Inventory, Sales Reports",
-        ShopProfile.FullRetail => "Products, Units, POS Billing, Purchase, Inventory, Supplier, Supplier Payables, Customer, Customer Credit, Sales Return, Purchase Return, Cash Register, Discount, Sales Reports",
-        ShopProfile.PurchaseOnly => "Products, Units, Purchase, Supplier; billing off",
-        ShopProfile.InventoryOnly => "Products, Units, Inventory; billing off",
-        ShopProfile.ProductOnly => "Products and Units only; billing off",
-        ShopProfile.CustomerOnly => "Customer master; billing off",
-        ShopProfile.SupplierOnly => "Supplier master; billing off",
-        ShopProfile.CashOnly => "Cash register configuration; billing off",
-        _ => throw new ArgumentException("Unknown shop profile.")
-    };
+        const ShopModules billing = ShopModules.Billing | ShopModules.SalesReports;
+        const ShopModules purchase = ShopModules.Purchase | ShopModules.Supplier;
+        const ShopModules credit = ShopModules.Customer | ShopModules.CustomerCredit;
+        return profile switch
+        {
+            ShopProfile.BillingOnly => billing,
+            ShopProfile.BillingCredit => billing | credit,
+            ShopProfile.BillingPurchase => billing | purchase,
+            ShopProfile.BillingInventory => billing | ShopModules.Inventory,
+            ShopProfile.FullRetail => billing | purchase | credit | ShopModules.Inventory |
+                ShopModules.SupplierPayables | ShopModules.SalesReturn | ShopModules.PurchaseReturn |
+                ShopModules.CashRegister | ShopModules.Discount,
+            ShopProfile.PurchaseOnly => purchase,
+            ShopProfile.InventoryOnly => ShopModules.Inventory,
+            ShopProfile.ProductOnly => ShopModules.None,
+            ShopProfile.CustomerOnly => ShopModules.Customer,
+            ShopProfile.SupplierOnly => ShopModules.Supplier,
+            ShopProfile.CashOnly => ShopModules.CashRegister,
+            _ => throw new ArgumentException("Unknown shop profile.")
+        };
+    }
+
+    public static string ProfileDescription(ShopProfile profile)
+    {
+        ShopModules modules = ProfileModules(profile);
+        string description = "Products, Units";
+        foreach (ShopModules module in Enum.GetValues<ShopModules>())
+        {
+            if (module != ShopModules.None && modules.HasFlag(module))
+                description += ", " + BusinessLite.Core.Presentation.SetupNavigation.ModuleLabel(module);
+        }
+        return modules.HasFlag(ShopModules.Billing) ? description : description + "; billing off";
+    }
 
     // Only for authorized local commissioning on a NEW file.
     // Installer/OS authorization integration is still required before production use.

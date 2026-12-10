@@ -32,28 +32,25 @@ internal static class StagedBusinessRepository
                 CustomerEnabled,CustomerCreditEnabled,SalesReturnEnabled,PurchaseReturnEnabled,
                 CashRegisterEnabled,DiscountEnabled,SalesReportsEnabled,BillingEnabled)
             VALUES($name,$type,'INR','India Standard Time',
-                $purchase,$inventory,$supplier,$full,$customer,$credit,$full,$full,$cash,$full,$billing,$billing)
+                $purchase,$inventory,$supplier,$payables,$customer,$credit,$salesReturn,$purchaseReturn,
+                $cash,$discount,$reports,$billing)
             RETURNING Id;
             """;
-        bool full = profile == ShopProfile.FullRetail;
-        bool billing = full || profile is ShopProfile.BillingOnly or ShopProfile.BillingCredit
-            or ShopProfile.BillingPurchase or ShopProfile.BillingInventory;
-        bool purchase = full || profile is ShopProfile.BillingPurchase or ShopProfile.PurchaseOnly;
-        bool inventory = full || profile is ShopProfile.BillingInventory or ShopProfile.InventoryOnly;
-        bool credit = full || profile == ShopProfile.BillingCredit;
-        bool customer = credit || profile == ShopProfile.CustomerOnly;
-        bool supplier = purchase || profile == ShopProfile.SupplierOnly;
-        bool cash = full || profile == ShopProfile.CashOnly;
+        ShopModules modules = DeveloperSetup.ProfileModules(profile);
         command.Parameters.AddWithValue("$name", name);
         command.Parameters.AddWithValue("$type", type);
-        command.Parameters.AddWithValue("$purchase", purchase ? 1 : 0);
-        command.Parameters.AddWithValue("$inventory", inventory ? 1 : 0);
-        command.Parameters.AddWithValue("$customer", customer ? 1 : 0);
-        command.Parameters.AddWithValue("$full", full ? 1 : 0);
-        command.Parameters.AddWithValue("$billing", billing ? 1 : 0);
-        command.Parameters.AddWithValue("$credit", credit ? 1 : 0);
-        command.Parameters.AddWithValue("$supplier", supplier ? 1 : 0);
-        command.Parameters.AddWithValue("$cash", cash ? 1 : 0);
+        command.Parameters.AddWithValue("$purchase", modules.HasFlag(ShopModules.Purchase) ? 1 : 0);
+        command.Parameters.AddWithValue("$inventory", modules.HasFlag(ShopModules.Inventory) ? 1 : 0);
+        command.Parameters.AddWithValue("$supplier", modules.HasFlag(ShopModules.Supplier) ? 1 : 0);
+        command.Parameters.AddWithValue("$payables", modules.HasFlag(ShopModules.SupplierPayables) ? 1 : 0);
+        command.Parameters.AddWithValue("$customer", modules.HasFlag(ShopModules.Customer) ? 1 : 0);
+        command.Parameters.AddWithValue("$credit", modules.HasFlag(ShopModules.CustomerCredit) ? 1 : 0);
+        command.Parameters.AddWithValue("$salesReturn", modules.HasFlag(ShopModules.SalesReturn) ? 1 : 0);
+        command.Parameters.AddWithValue("$purchaseReturn", modules.HasFlag(ShopModules.PurchaseReturn) ? 1 : 0);
+        command.Parameters.AddWithValue("$cash", modules.HasFlag(ShopModules.CashRegister) ? 1 : 0);
+        command.Parameters.AddWithValue("$discount", modules.HasFlag(ShopModules.Discount) ? 1 : 0);
+        command.Parameters.AddWithValue("$reports", modules.HasFlag(ShopModules.SalesReports) ? 1 : 0);
+        command.Parameters.AddWithValue("$billing", modules.HasFlag(ShopModules.Billing) ? 1 : 0);
         long business = Convert.ToInt64(command.ExecuteScalar());
         command.Parameters.Clear();
         command.CommandText = """

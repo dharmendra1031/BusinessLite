@@ -87,7 +87,7 @@
                     <TextBlock Text="Only unused staged businesses are editable." Style="{StaticResource CardDescription}" />
                     <TextBlock Text="Business" Style="{StaticResource SetupLabel}" />
                     <ComboBox x:Name="Shops" Style="{StaticResource SetupField}" AutomationProperties.Name="Business" />
-                    <TextBlock Text="Products, Units and POS are always enabled."
+                    <TextBlock Text="Products and units are always available. POS requires Billing."
                                FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                     <StackPanel x:Name="Switches" />
                 </StackPanel>

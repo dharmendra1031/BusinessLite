@@ -265,8 +265,12 @@ internal static class SetupTests
             long id = DeveloperSetup.StageBusiness(path, "developer", developerPassword, profile.ToString(), "Retail",
                 profile, "owner" + profile, "Owner", ownerPassword);
             var persisted = DeveloperSetup.ListStagedBusinesses(path, "developer", developerPassword).Single(x => x.Id == id);
-            Check(persisted.Modules == modules && DeveloperSetup.ModuleDependencyError(modules) is null,
-                "Persisted profile defaults: " + profile);
+            Check(persisted.Modules == modules && DeveloperSetup.ProfileModules(profile) == modules &&
+                DeveloperSetup.ModuleDependencyError(modules) is null, "Persisted profile defaults: " + profile);
+            string description = DeveloperSetup.ProfileDescription(profile);
+            Check(description.StartsWith("Products, Units", StringComparison.Ordinal) &&
+                description.EndsWith("; billing off", StringComparison.Ordinal) != modules.HasFlag(ShopModules.Billing),
+                "Profile description matches billing setting: " + profile);
         }
     }
 
