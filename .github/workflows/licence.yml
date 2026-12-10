@@ -2,7 +2,7 @@ name: Offline licence integration
 on:
   push:
     branches: [development]
-    paths: ['src/BusinessLite.Licensing/**', 'tests/BusinessLite.LicensingTests/**', 'scripts/Initialize-Development.ps1', 'global.json', '.github/workflows/licence.yml']
+    paths: ['src/BusinessLite.Core/**', 'src/BusinessLite.Licensing/**', 'tests/BusinessLite.LicensingTests/**', 'scripts/Initialize-Development.ps1', 'global.json', '.github/workflows/licence.yml']
 permissions:
   contents: read
 jobs:

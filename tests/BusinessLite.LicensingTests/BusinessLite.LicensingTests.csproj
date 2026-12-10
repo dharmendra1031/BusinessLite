@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/BusinessLite.Licensing/BusinessLite.Licensing.csproj" />
+    <ProjectReference Include="../../src/BusinessLite.Core/BusinessLite.Core.csproj" />
   </ItemGroup>
 </Project>

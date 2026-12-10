@@ -1,6 +1,9 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using BusinessLite.Licensing;
+using BusinessLite.Core.Database;
+using BusinessLite.Core.Products;
+using BusinessLite.Core.Setup;
 using Dharmu.Security.Core.Licensing;
 using Dharmu.Security.Windows.Machine;
 using Dharmu.Security.Windows.Secrets;
@@ -76,6 +79,78 @@ try
     Check(restarted.Evaluate(renewal, start.AddHours(2)).Status == "StateMissing", "State deletion cannot reactivate");
     try { restarted.InitializeNewState(start); throw new Exception("Reinitialization accepted"); }
     catch (InvalidOperationException) { Check(true, "Initialized marker prevents reset"); }
+    // Exercise the actual desktop Core boundary with signed test licences, not a Boolean licence stub.
+    start = DateTime.UtcNow;
+    string livePath = Path.Combine(folder, "business.licence.state");
+    string databasePath = Path.Combine(folder, "BusinessLite.db");
+    var liveLicence = new OfflineLicense(livePath, device, protector, keys);
+    const string developerPassword = "Synthetic-Dev-123";
+    const string ownerPassword = "Synthetic-Owner-123";
+    using (var workspace = new DevelopmentWorkspace(databasePath, () => liveLicence.Check().IsValid))
+    {
+        workspace.Commission("developer", "Developer", developerPassword);
+        Check(workspace.SignInDeveloper("developer", developerPassword), "Fresh developer login");
+        long first = workspace.StageBusiness("Snack shop", "Retail", ShopProfile.BillingOnly,
+            "owner", "Owner", ownerPassword);
+        var shop = workspace.ListStagedBusinesses().Single();
+        try
+        {
+            workspace.CompleteBusiness(shop, "owner", ownerPassword);
+            throw new Exception("Unlicensed setup completed");
+        }
+        catch (InvalidOperationException)
+        {
+            Check(!workspace.ReadDeveloperOverview().InstallationComplete, "Missing licence blocks completion");
+        }
+        liveLicence.InitializeNewState(start);
+        Check(liveLicence.Activate(Sign(2, 1, machine, start.AddHours(4))).IsValid,
+            "Actual signed licence activates fresh installation");
+        Check(workspace.CompleteBusiness(shop, "owner", ownerPassword).Single().SetupComplete,
+            "Valid signed licence permits first business completion");
+        long second = workspace.StageBusiness("Second shop", "Retail", ShopProfile.BillingOnly,
+            "owner", "", ownerPassword, true);
+        Check(workspace.ListStagedBusinesses().Count == 2 && first != second,
+            "Second business can be created after installation completion");
+        Check(workspace.CompleteBusiness(workspace.ListStagedBusinesses().Single(x => x.Id == second),
+            "owner", ownerPassword).All(x => x.SetupComplete), "One signed licence covers both businesses");
+    }
+    using (var workspace = new DevelopmentWorkspace(databasePath, () => liveLicence.Check().IsValid))
+    {
+        Check(workspace.BeginOwnerLogin(), "Owner login available after completion");
+        workspace.SignInOwner("owner", ownerPassword);
+        var businesses = workspace.ListOwnerBusinesses();
+        Check(businesses.Count == 2 && businesses.All(x => x.BusinessSetupComplete),
+            "Owner can select both completed shops");
+        var scope = workspace.SelectOwnerBusiness(businesses[0].BusinessId, businesses[0].LocationId);
+        var session = workspace.OwnerSession!;
+        long product = session.CreateStagedProduct(scope.BusinessId, scope.LocationId, scope.SettingsRevision,
+            new("Tea", "CUP", 1000));
+        var item = session.ReadPosPreviewProduct(scope.BusinessId, scope.LocationId, product);
+        var cart = new PosPreviewCart();
+        cart.Add(item.Select(item.Units.Single().Id), 2);
+        var outcome = session.PostOperationalSale(scope, cart.Lines, 2000, 2000, 0, 2000, false);
+        Check(outcome.Receipt is { Number: 1, TotalPaise: 2000 }, "Signed licence permits actual invoice posting");
+        session.AcknowledgePendingSale(scope, outcome);
+        Check(liveLicence.Activate(Sign(2, 2, machine, start.AddHours(4), revoked: true)).Status == "Revoked",
+            "Signed revocation imported while owner session remains open");
+        try
+        {
+            session.PostOperationalSale(scope, cart.Lines, 2000, 2000, 0, 2000, false);
+            throw new Exception("Revoked licence permitted sale");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Check(true, "Open owner session cannot post after signed revocation");
+        }
+        using var db = LocalDatabase.Open(databasePath);
+        using var command = db.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM Documents WHERE State='Posted';";
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 1, "Denied sale preserves original posted invoice");
+        command.CommandText = "SELECT COUNT(*) FROM Payments;";
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 1, "Denied sale creates no extra payment");
+    }
+    Check(new OfflineLicense(livePath, device, protector, keys).Check().Status == "Revoked",
+        "Revoked business installation remains blocked after restart");
     Console.WriteLine("ALL OFFLINE LICENCE TESTS PASS");
 
     string Sign(long id, long revision, string code, DateTime? expiry, string product = "BusinessLite", bool revoked = false)

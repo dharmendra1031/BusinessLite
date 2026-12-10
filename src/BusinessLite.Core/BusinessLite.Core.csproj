@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="BusinessLite.DatabaseTests" />
+    <InternalsVisibleTo Include="BusinessLite.LicensingTests" />
     <InternalsVisibleTo Include="BusinessLite.Wpf" />
     <InternalsVisibleTo Include="BusinessLite.Wpf.Tests" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
