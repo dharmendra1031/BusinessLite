@@ -70,10 +70,10 @@ public sealed class DevelopmentWorkspace : IDisposable
         if (!TryGetBusinessContext(out var session, out var scope))
             return Task.FromResult(new ProductOperationResult<StagedUnitEditorData?>(null,
                 ProductOperationError.AccessDenied, "Owner access denied or expired."));
-        return Task.Run(() => UnitEditorOperation<StagedUnitEditorData?>(() =>
+        return Task.Run(() => RunCatalogueOperation<StagedUnitEditorData?>(() =>
             new StagedUnitEditorData(session.ReadStagedAvailableUnits(scope.BusinessId, scope.LocationId),
                 session.ReadStagedProductUnits(scope.BusinessId, scope.LocationId, listingId),
-                session.ReadStagedUnitBarcodes(scope.BusinessId, scope.LocationId, listingId)), null));
+                session.ReadStagedUnitBarcodes(scope.BusinessId, scope.LocationId, listingId)), null, UnitConflict, UnitFailure));
     }
 
     public Task<ProductOperationResult<long>> ChangeProductUnitsAsync(StagedProduct product,
@@ -82,9 +82,9 @@ public sealed class DevelopmentWorkspace : IDisposable
         if (!TryGetBusinessContext(out var session, out var scope))
             return Task.FromResult(new ProductOperationResult<long>(0,
                 ProductOperationError.AccessDenied, "Owner access denied or expired."));
-        return Task.Run(() => UnitEditorOperation(() => session.ChangeStagedProductUnits(
+        return Task.Run(() => RunCatalogueOperation(() => session.ChangeStagedProductUnits(
             scope.BusinessId, scope.LocationId, scope.SettingsRevision, product.Id, product.Revision,
-            additions, retireUnitId), 0L));
+            additions, retireUnitId), 0L, UnitConflict, UnitFailure));
     }
 
     public Task<ProductOperationResult<long>> ChangeUnitBarcodeAsync(StagedProduct product,
@@ -93,11 +93,11 @@ public sealed class DevelopmentWorkspace : IDisposable
         if (!TryGetBusinessContext(out var session, out var scope))
             return Task.FromResult(new ProductOperationResult<long>(0, ProductOperationError.AccessDenied,
                 "Owner access denied or expired."));
-        return Task.Run(() => UnitEditorOperation(() => remove
+        return Task.Run(() => RunCatalogueOperation(() => remove
             ? session.RemoveStagedUnitBarcode(scope.BusinessId, scope.LocationId, scope.SettingsRevision,
                 product.Id, product.Revision, unitId, barcode)
             : session.AddStagedUnitBarcode(scope.BusinessId, scope.LocationId, scope.SettingsRevision,
-                product.Id, product.Revision, unitId, barcode), 0L));
+                product.Id, product.Revision, unitId, barcode), 0L, UnitConflict, UnitFailure));
     }
 
     public Task<ProductOperationResult<long>> ChangeUnitPriceAsync(StagedProduct product, long unitId, long? price)
@@ -105,9 +105,9 @@ public sealed class DevelopmentWorkspace : IDisposable
         if (!TryGetBusinessContext(out var session, out var scope))
             return Task.FromResult(new ProductOperationResult<long>(0, ProductOperationError.AccessDenied,
                 "Owner access denied or expired."));
-        return Task.Run(() => UnitEditorOperation(() => session.UpdateStagedUnitPrice(
+        return Task.Run(() => RunCatalogueOperation(() => session.UpdateStagedUnitPrice(
             scope.BusinessId, scope.LocationId, scope.SettingsRevision, product.Id, product.Revision,
-            unitId, price), 0L));
+            unitId, price), 0L, UnitConflict, UnitFailure));
     }
 
     public Task<ProductOperationResult<IReadOnlyList<PartyContact>>> SearchPartiesAsync(
@@ -116,8 +116,8 @@ public sealed class DevelopmentWorkspace : IDisposable
         if (!TryGetBusinessContext(out var session, out var scope) || scope != expectedScope)
             return Task.FromResult(new ProductOperationResult<IReadOnlyList<PartyContact>>(
                 Array.Empty<PartyContact>(), ProductOperationError.AccessDenied, "Business selection changed."));
-        return Task.Run(() => PartyOperation(() => session.SearchStagedParties(scope.BusinessId, scope.LocationId,
-            query, includeInactive, 51, offset), (IReadOnlyList<PartyContact>)Array.Empty<PartyContact>()));
+        return Task.Run(() => RunCatalogueOperation(() => session.SearchStagedParties(scope.BusinessId, scope.LocationId,
+            query, includeInactive, 51, offset), (IReadOnlyList<PartyContact>)Array.Empty<PartyContact>(), ContactConflict, ContactFailure));
     }
 
     public Task<ProductOperationResult<long>> SavePartyAsync(OwnerBusinessPreview expectedScope,
@@ -126,36 +126,10 @@ public sealed class DevelopmentWorkspace : IDisposable
         if (!TryGetBusinessContext(out var session, out var scope) || scope != expectedScope)
             return Task.FromResult(new ProductOperationResult<long>(0, ProductOperationError.AccessDenied,
                 "Business selection changed."));
-        return Task.Run(() => PartyOperation(() => existing is null
+        return Task.Run(() => RunCatalogueOperation(() => existing is null
             ? session.CreateStagedParty(scope.BusinessId, scope.LocationId, scope.SettingsRevision, draft)
             : session.UpdateStagedParty(scope.BusinessId, scope.LocationId, scope.SettingsRevision,
-                existing.Id, existing.Revision, draft), 0L));
-    }
-
-    private static ProductOperationResult<T> PartyOperation<T>(Func<T> operation, T fallback)
-    {
-        try { return new(operation(), ProductOperationError.None, null); }
-        catch (UnauthorizedAccessException)
-        {
-            return new(fallback, ProductOperationError.AccessDenied, "Owner access denied or expired.");
-        }
-        catch (ArgumentException ex)
-        {
-            return new(fallback, ProductOperationError.InvalidInput, ex.Message);
-        }
-        catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.SqliteErrorCode == 19)
-        {
-            BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(
-                BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave, ex);
-            return new(fallback, ProductOperationError.Constraint, "Contact conflicts with existing data.");
-        }
-        catch (Exception ex)
-        {
-            BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(
-                BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave, ex);
-            return new(fallback, ProductOperationError.Unavailable,
-                "Contact operation could not be confirmed. Refresh the register before retrying.");
-        }
+                existing.Id, existing.Revision, draft), 0L, ContactConflict, ContactFailure));
     }
 
     internal Task<ProductOperationResult<IReadOnlyList<PartyContact>>> SearchCheckoutCustomersAsync(
@@ -308,8 +282,8 @@ public sealed class DevelopmentWorkspace : IDisposable
         if (!TryGetBusinessContext(out var session, out var scope))
             return Task.FromResult(new ProductOperationResult<PosPreviewProduct?>(null,
                 ProductOperationError.AccessDenied, "Owner access denied or expired."));
-        return Task.Run(() => UnitEditorOperation<PosPreviewProduct?>(() =>
-            session.ReadPosPreviewProduct(scope.BusinessId, scope.LocationId, listingId), null));
+        return Task.Run(() => RunCatalogueOperation<PosPreviewProduct?>(() =>
+            session.ReadPosPreviewProduct(scope.BusinessId, scope.LocationId, listingId), null, UnitConflict, UnitFailure));
     }
 
     public Task<ProductOperationResult<StagedBarcodeMatch?>> ScanPosPreviewAsync(string barcode)
@@ -317,11 +291,17 @@ public sealed class DevelopmentWorkspace : IDisposable
         if (!TryGetBusinessContext(out var session, out var scope))
             return Task.FromResult(new ProductOperationResult<StagedBarcodeMatch?>(null,
                 ProductOperationError.AccessDenied, "Owner access denied or expired."));
-        return Task.Run(() => UnitEditorOperation(() =>
-            session.ScanPosPreview(scope.BusinessId, scope.LocationId, barcode), (StagedBarcodeMatch?)null));
+        return Task.Run(() => RunCatalogueOperation(() =>
+            session.ScanPosPreview(scope.BusinessId, scope.LocationId, barcode), (StagedBarcodeMatch?)null, UnitConflict, UnitFailure));
     }
 
-    private static ProductOperationResult<T> UnitEditorOperation<T>(Func<T> action, T fallback)
+    private const string UnitConflict = "Unit conflicts with existing data.";
+    private const string UnitFailure = "Unit operation could not be confirmed. Reload the product before retrying.";
+    private const string ContactConflict = "Contact conflicts with existing data.";
+    private const string ContactFailure = "Contact operation could not be confirmed. Refresh the register before retrying.";
+
+    private static ProductOperationResult<T> RunCatalogueOperation<T>(Func<T> action, T fallback,
+        string conflictMessage, string failureMessage)
     {
         try { return new(action(), ProductOperationError.None, null); }
         catch (UnauthorizedAccessException)
@@ -336,14 +316,13 @@ public sealed class DevelopmentWorkspace : IDisposable
         {
             BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(
                 BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave, ex);
-            return new(fallback, ProductOperationError.Constraint, "Unit conflicts with existing data.");
+            return new(fallback, ProductOperationError.Constraint, conflictMessage);
         }
         catch (Exception ex)
         {
             BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(
                 BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave, ex);
-            return new(fallback, ProductOperationError.Unavailable,
-                "Unit operation could not be confirmed. Reload the product before retrying.");
+            return new(fallback, ProductOperationError.Unavailable, failureMessage);
         }
     }
 
