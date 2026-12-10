@@ -19,8 +19,6 @@
         <TextBlock Text="SQLite Management Studio" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource NavyBrush}" />
         <TextBlock Margin="0,8,0,14" TextWrapping="Wrap"
                    Text="Create a separate editable database snapshot and open it in DB Browser for SQLite. Changes do not apply to the original database. The copy contains private business and authentication data; keep it in a restricted local folder and delete it when no longer needed." />
-        <TextBlock Text="Developer password" FontWeight="SemiBold" />
-        <PasswordBox x:Name="password" Height="36" Margin="0,4,0,12" AutomationProperties.Name="Developer password" />
         <TextBlock Text="DB Browser for SQLite executable (installed separately)" FontWeight="SemiBold" TextWrapping="Wrap" />
         <DockPanel Margin="0,4,0,12">
             <Button DockPanel.Dock="Right" Content="Browse" Click="ChooseBrowser" Padding="12,6" />

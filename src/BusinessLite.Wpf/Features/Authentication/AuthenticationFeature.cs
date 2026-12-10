@@ -13,7 +13,7 @@ internal sealed class AuthenticationFeature
     private readonly ISetupPageHost host;
     private readonly DevelopmentWorkspace workspace;
     private readonly TextBlock status;
-    private readonly Action<string> showDeveloperDashboard;
+    private readonly Action showDeveloperDashboard;
     private readonly Action<OwnerBusinessPreview> showDashboard;
 
     internal LoginView View { get; } = new();
@@ -43,7 +43,7 @@ internal sealed class AuthenticationFeature
     }
 
     internal AuthenticationFeature(ISetupPageHost host, DevelopmentWorkspace workspace,
-        TextBlock status, Action<string> showDeveloperDashboard,
+        TextBlock status, Action showDeveloperDashboard,
         Action<OwnerBusinessPreview> showDashboard)
     {
         this.host = host;
@@ -233,7 +233,7 @@ internal sealed class AuthenticationFeature
                 host.ShowValidation(View.Password, "Sign in unsuccessful. Check your username and password. If temporarily locked, wait before retrying.");
                 return;
             }
-            showDeveloperDashboard(View.Password.Password);
+            showDeveloperDashboard();
         }
         catch (Exception ex)
         {

@@ -44,13 +44,11 @@ internal sealed partial class BusinessSetupView : UserControl
     {
         businessCard.Visibility = configureModules ? Visibility.Collapsed : Visibility.Visible;
         moduleCard.Visibility = configureModules ? Visibility.Visible : Visibility.Collapsed;
-        confirmationCard.Visibility = businessCard.Visibility;
         ExistingOwner.Visibility = businessCard.Visibility;
         ownerNameFields.Visibility = businessCard.Visibility;
-        modulePasswordHost.Visibility = moduleCard.Visibility;
         ownerTitle.Text = configureModules ? "02   Confirm changes" : "02   Owner account";
         ownerDescription.Text = configureModules
-            ? "Both developer and business owner approval are required."
+            ? "Confirm the business owner before changing modules."
             : "Create an account or authorize an existing owner.";
         ownerPasswordLabel.Text = configureModules ? "Owner password" : "Owner password (8+ characters)";
         System.Windows.Automation.AutomationProperties.SetName(OwnerPassword, ownerPasswordLabel.Text);
@@ -61,8 +59,6 @@ internal sealed partial class BusinessSetupView : UserControl
 
     internal void ClearCredentials()
     {
-        SetupDeveloperPassword.Clear();
-        ModuleDeveloperPassword.Clear();
         OwnerPassword.Clear();
     }
 
@@ -72,7 +68,6 @@ internal sealed partial class BusinessSetupView : UserControl
         businessCard.Width = width;
         moduleCard.Width = width;
         ownerCard.Width = width;
-        confirmationCard.Width = NativeLayout.FitWidth(body, 672);
     }
 
     internal string BusinessNameValue => viewModel.BusinessName;
@@ -88,7 +83,7 @@ internal sealed partial class BusinessSetupView : UserControl
         var result = SetupValidation.ValidateBusiness(
             viewModel.BusinessName, viewModel.BusinessType, viewModel.SelectedProfile,
             viewModel.OwnerUsername, viewModel.OwnerName, viewModel.ExistingOwner,
-            OwnerPassword.Password.Length, SetupDeveloperPassword.Password.Length);
+            OwnerPassword.Password.Length);
 
         if (result.IsValid)
             return true;
@@ -101,7 +96,6 @@ internal sealed partial class BusinessSetupView : UserControl
             SetupField.OwnerUsername => OwnerUsername,
             SetupField.OwnerName => OwnerName,
             SetupField.OwnerPassword => OwnerPassword,
-            SetupField.DeveloperPassword => SetupDeveloperPassword,
             _ => throw new InvalidOperationException("Unexpected business validation field.")
         };
 

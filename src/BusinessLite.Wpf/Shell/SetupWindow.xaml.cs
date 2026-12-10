@@ -21,7 +21,6 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private readonly OfflineLicense licence;
     private readonly Button developerDashboardNav = new() { Content = "Dashboard" };
     private readonly Button developerRefresh = new() { Content = "Refresh overview" };
-    private readonly PasswordBox developerDashboardPassword = new() { MaxLength = 256, DataContext = null };
     private readonly Button databaseStudio = new() { Content = "SQLite Management Studio" };
     private readonly Button dashboardNav = new() { Content = "Dashboard" };
     private readonly Button posPreview = new() { Content = "Start billing" };
@@ -30,14 +29,6 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private readonly Button inventoryNav = new() { Content = "Inventory" };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private SetupPage currentPage;
-    private PasswordBox? ActiveDeveloperInput() => currentPage switch
-    {
-        SetupPage.DeveloperDashboard => developerDashboardPassword,
-        SetupPage.BusinessSetup => businessFeature.View.SetupDeveloperPassword,
-        SetupPage.BusinessModules => businessFeature.View.ModuleDeveloperPassword,
-        SetupPage.Licence => licenceFeature.View.DeveloperPassword,
-        _ => null
-    };
     private bool ownerMode => workspaceState.OwnerMode;
     private OwnerPreviewSession? ownerSession => workspaceState.OwnerSession;
     private OwnerBusinessPreview? preview => workspaceState.SelectedBusiness;
@@ -56,22 +47,17 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         productFeature = new ProductFeature(this, workspaceState, feedback, status, test);
         authentication = new AuthenticationFeature(this, workspaceState, status,
             ShowDeveloperDashboard, ShowDashboard);
-        licenceFeature = new LicenceFeature(this, workspaceState, licence, ActiveDeveloperInput, status);
-        businessFeature = new BusinessSetupFeature(this, workspaceState, ActiveDeveloperInput, status,
+        licenceFeature = new LicenceFeature(this, workspaceState, licence, status, authentication.LoginPage);
+        businessFeature = new BusinessSetupFeature(this, workspaceState, status,
             authentication.LoginPage);
         developerDashboardNav.Click += (_, _) =>
         {
-            if (signedIn && !feedback.IsBusy) ShowDeveloperDashboard(null);
+            if (signedIn && !feedback.IsBusy) ShowDeveloperDashboard();
         };
         developerRefresh.Click += (_, _) =>
         {
             if (!signedIn || currentPage != SetupPage.DeveloperDashboard || feedback.IsBusy) return;
-            if (developerDashboardPassword.Password.Length == 0)
-            {
-                Invalid(developerDashboardPassword, "Enter the developer password to refresh the overview.");
-                return;
-            }
-            ShowDeveloperDashboard(developerDashboardPassword.Password);
+            ShowDeveloperDashboard();
         };
         dashboardNav.Click += (_, _) =>
         {
@@ -81,7 +67,11 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         databaseStudio.Click += (_, _) =>
         {
             if (!signedIn || ownerMode || feedback.IsBusy) return;
+            try { workspaceState.CheckDeveloperSession(); }
+            catch (UnauthorizedAccessException ex) { authentication.LoginPage(); status.Text = ex.Message; return; }
+            catch (Exception ex) { BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(BusinessLite.Core.Diagnostics.DiagnosticOperation.BusinessList, ex); status.Text = "Database studio unavailable."; return; }
             new DatabaseStudioWindow(workspaceState) { Owner = this }.ShowDialog();
+            if (workspaceState.DeveloperSessionExpired) { authentication.LoginPage(); status.Text = "Developer session expired. Sign in again."; }
         };
         partiesNav.Click += (_, _) =>
         {
@@ -132,7 +122,12 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         };
         sessionTimer.Tick += (_, _) =>
         {
-            if (!feedback.IsBusy && ownerSession?.IsExpired == true)
+            if (!feedback.IsBusy && signedIn && workspaceState.DeveloperSessionExpired)
+            {
+                authentication.LoginPage();
+                status.Text = "Developer session expired. Sign in again.";
+            }
+            else if (!feedback.IsBusy && ownerSession?.IsExpired == true)
             {
                 authentication.LoginPage();
                 status.Text = "Owner access timed out. Sign in again.";
@@ -195,7 +190,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
 
     private FrameworkElement[] SharedPageControls() =>
     [
-        status, developerDashboardNav, developerRefresh, developerDashboardPassword,
+        status, developerDashboardNav, developerRefresh,
         .. authentication.ControlsToDetach,
         .. businessFeature.ControlsToDetach,
         .. licenceFeature.ControlsToDetach
@@ -205,7 +200,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     {
         FrameworkElement[] controls =
         [
-            developerRefresh, developerDashboardPassword,
+            developerRefresh,
             .. authentication.StyledControls,
             .. businessFeature.StyledControls,
             .. licenceFeature.StyledControls,
@@ -274,7 +269,6 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         Title = developerPage ? "BusinessLite | WPF | Developer setup (development only)" : "BusinessLite";
         ClearFieldError();
         // Clear every screen-owned credential when leaving or reopening a page.
-        developerDashboardPassword.Clear();
         developerRefresh.IsDefault = false;
         authentication.ResetPageState();
         businessFeature.ResetPageState();
@@ -437,25 +431,22 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         }
     }
 
-    private void ShowDeveloperDashboard(string? developerPassword)
+    private void ShowDeveloperDashboard()
     {
         if (!signedIn || ownerMode) return;
         DeveloperOverview? overview = null;
         LicenceStatus? licenceStatus = null;
         string message = "";
-        if (!string.IsNullOrEmpty(developerPassword))
+        try
         {
-            try
-            {
-                overview = workspaceState.ReadDeveloperOverview(developerPassword);
-                licenceStatus = licence.Check();
-            }
-            catch (UnauthorizedAccessException) { message = "Developer authentication failed. Enter your password to retry."; }
-            catch (Exception ex)
-            {
-                BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(BusinessLite.Core.Diagnostics.DiagnosticOperation.BusinessList, ex);
-                message = "Overview unavailable. Refresh to retry.";
-            }
+            overview = workspaceState.ReadDeveloperOverview();
+            licenceStatus = licence.Check();
+        }
+        catch (UnauthorizedAccessException ex) { authentication.LoginPage(); status.Text = ex.Message; return; }
+        catch (Exception ex)
+        {
+            BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(BusinessLite.Core.Diagnostics.DiagnosticOperation.BusinessList, ex);
+            message = "Overview unavailable. Refresh to retry.";
         }
 
         Page(SetupPage.DeveloperDashboard);
@@ -488,12 +479,11 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
             overview is null ? "Refresh to verify the installation." :
             overview.InstallationComplete ? "Installation is marked complete. Individual business readiness still applies." :
             "Installation setup is incomplete. Live operations remain protected.", 620);
-        setup.Children.Add(Copy("Use New business to create a shop. Businesses & modules and Software licence require password confirmation.", 13, Muted));
-        Field(setup, "Developer password", developerDashboardPassword);
+        setup.Children.Add(Copy("Use New business to create a shop, or Businesses & modules to configure it.", 13, Muted));
         Actions(developerRefresh);
         developerRefresh.IsDefault = true;
         status.Text = message;
-        PrepareKeyboard(developerDashboardPassword);
+        PrepareKeyboard(developerRefresh);
     }
 
     private void ShowDashboard(OwnerBusinessPreview selected)

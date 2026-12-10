@@ -177,8 +177,61 @@ internal static class SetupTests
         Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM AuditEvents WHERE Action='StageBusiness'")) == 3, "Setup audit");
         Check(Scalar("PRAGMA foreign_key_check;") is null, "Setup foreign keys");
         VerifyProfiles(folder);
+        VerifyDeveloperSession(folder);
 
         object? Scalar(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; return cmd.ExecuteScalar(); }
+    }
+
+    private static void VerifyDeveloperSession(string folder)
+    {
+        string path = Path.Combine(folder, "developer-session.db");
+        const string secret = "Dev-1234";
+        const string ownerSecret = "87654321";
+        DeveloperSetup.Commission(path, "developer", "Session Developer", secret);
+        using var workspace = new DevelopmentWorkspace(path);
+        try { workspace.ReadDeveloperOverview(); throw new Exception("Signed-out session accepted"); }
+        catch (UnauthorizedAccessException) { Check(true, "Signed-out developer session denied"); }
+
+        Check(!workspace.SignInDeveloper("developer", "wrong"), "Invalid developer login denied");
+        Check(workspace.SignInDeveloper("developer", secret), "Developer signs in once");
+        Check(workspace.ReadDeveloperOverview().ActiveBusinesses == 0, "Password-free overview");
+        long id = workspace.StageBusiness("Session shop", "Retail", ShopProfile.BillingOnly,
+            "sessionowner", "Owner", ownerSecret);
+        Check(workspace.ReadDeveloperOverview().ActiveBusinesses == 1, "Password-free business creation and refresh");
+        var shop = workspace.ListStagedBusinesses().Single(x => x.Id == id);
+        try
+        {
+            workspace.SaveModulesAndRefresh(shop, shop.Modules | ShopModules.Discount, "sessionowner", "wrong");
+            throw new Exception("Missing owner authorization accepted");
+        }
+        catch (UnauthorizedAccessException) { Check(true, "Owner approval still required"); }
+        var updated = workspace.SaveModulesAndRefresh(shop, shop.Modules | ShopModules.Discount,
+            "sessionowner", ownerSecret).Single(x => x.Id == id);
+        Check(updated.Modules.HasFlag(ShopModules.Discount), "Password-free developer module update");
+        string destination = Path.Combine(folder, "session-studio");
+        Directory.CreateDirectory(destination);
+        Check(File.Exists(workspace.CreateDatabaseStudioCopy(destination)), "Password-free developer snapshot");
+        workspace.CheckDeveloperSession();
+        using (var db = LocalDatabase.Open(path))
+        using (var command = db.CreateCommand())
+        {
+            command.CommandText = "UPDATE Users SET SecurityRevision=SecurityRevision+1 WHERE AccountType='Developer';";
+            command.ExecuteNonQuery();
+        }
+        try { workspace.ReadDeveloperOverview(); throw new Exception("Revoked session accepted"); }
+        catch (DeveloperSessionExpiredException) { Check(workspace.DeveloperSessionExpired, "Security revision revokes developer session"); }
+        workspace.Reset();
+        try { workspace.ListStagedBusinesses(); throw new Exception("Logged-out session accepted"); }
+        catch (UnauthorizedAccessException) { Check(true, "Logout invalidates developer session"); }
+        Check(workspace.SignInDeveloper("developer", secret), "Fresh login after revocation");
+        using (var db = LocalDatabase.Open(path))
+        using (var command = db.CreateCommand())
+        {
+            command.CommandText = "UPDATE Users SET Active=0 WHERE AccountType='Developer';";
+            command.ExecuteNonQuery();
+        }
+        try { workspace.CheckDeveloperSession(); throw new Exception("Inactive account accepted"); }
+        catch (DeveloperSessionExpiredException) { Check(true, "Inactive developer cannot authorize"); }
     }
 
     private static void VerifyProfiles(string folder)

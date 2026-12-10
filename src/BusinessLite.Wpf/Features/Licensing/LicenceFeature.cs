@@ -7,13 +7,13 @@ using BusinessLite.Licensing;
 
 namespace BusinessLite.Wpf;
 
-// Coordinates licence operations and reauthentication without accessing the shell.
+// Coordinates licence operations using the authenticated developer session.
 internal sealed class LicenceFeature
 {
     private readonly ISetupPageHost host;
     private readonly DevelopmentWorkspace workspace;
     private readonly OfflineLicense licence;
-    private readonly Func<PasswordBox?> activeDeveloperInput;
+    private readonly Action returnToLogin;
     private readonly TextBlock status;
 
     internal LicenceView View { get; } = new();
@@ -22,7 +22,7 @@ internal sealed class LicenceFeature
         [View.LicencePage, View.ActivateLicence, View.RefreshLicence];
 
     internal FrameworkElement[] StyledControls =>
-        [.. ControlsToDetach, View.ComputerId, View.LicenceKey, View.LicenceStatus, View.DeveloperPassword];
+        [.. ControlsToDetach, View.ComputerId, View.LicenceKey, View.LicenceStatus];
 
     internal void ResetPageState()
     {
@@ -32,12 +32,12 @@ internal sealed class LicenceFeature
     }
 
     internal LicenceFeature(ISetupPageHost host, DevelopmentWorkspace workspace,
-        OfflineLicense licence, Func<PasswordBox?> activeDeveloperInput, TextBlock status)
+        OfflineLicense licence, TextBlock status, Action returnToLogin)
     {
         this.host = host;
         this.workspace = workspace;
         this.licence = licence;
-        this.activeDeveloperInput = activeDeveloperInput;
+        this.returnToLogin = returnToLogin;
         this.status = status;
 
         View.LicencePage.Click += (_, _) => Open();
@@ -48,16 +48,7 @@ internal sealed class LicenceFeature
     private void Open()
     {
         if (!workspace.DeveloperSignedIn) return;
-        var developerPassword = activeDeveloperInput();
-        if (developerPassword is null)
-            return;
-        if (developerPassword.Password.Length == 0)
-        {
-            host.ShowValidation(developerPassword, "Enter the developer password on this page to continue.");
-            return;
-        }
-
-        if (!ConfirmAccess(developerPassword)) return;
+        if (!ConfirmAccess()) return;
 
         var panel = host.OpenPage(SetupPage.Licence);
         View.ClearCredentials();
@@ -68,23 +59,19 @@ internal sealed class LicenceFeature
         host.FocusField(View.LicenceKey);
     }
 
-    private bool ConfirmAccess(PasswordBox developerPassword)
+    private bool ConfirmAccess()
     {
-        try
+        try { workspace.CheckDeveloperSession(); return true; }
+        catch (UnauthorizedAccessException exception)
         {
-            if (workspace.ConfirmDeveloper(developerPassword.Password)) return true;
-            status.Text = "Developer authentication failed.";
+            returnToLogin();
+            status.Text = exception.Message;
         }
         catch (Exception exception)
         {
             LocalDiagnostics.Record(DiagnosticOperation.LicenceVerification, exception);
-            status.Text = "Developer authentication unavailable.";
+            status.Text = "Developer authorization unavailable.";
         }
-        finally
-        {
-            developerPassword.Clear();
-        }
-
         return false;
     }
 
@@ -92,13 +79,7 @@ internal sealed class LicenceFeature
     {
         if (!workspace.DeveloperSignedIn || View.Parent is null)
             return;
-        var developerPassword = View.DeveloperPassword;
         host.ClearValidation();
-        if (developerPassword.Password.Length == 0)
-        {
-            host.ShowValidation(developerPassword, "Enter the developer password.");
-            return;
-        }
 
         if (activate && string.IsNullOrWhiteSpace(View.LicenceKey.Text))
         {
@@ -106,7 +87,7 @@ internal sealed class LicenceFeature
             return;
         }
 
-        if (!ConfirmAccess(developerPassword))
+        if (!ConfirmAccess())
         {
             View.LicenceKey.Clear();
             return;

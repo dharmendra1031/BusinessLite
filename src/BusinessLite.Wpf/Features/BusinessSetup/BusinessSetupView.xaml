@@ -116,28 +116,9 @@
                     <PasswordBox x:Name="OwnerPassword" DataContext="{x:Null}"
                                  Style="{StaticResource SetupField}" MaxLength="256"
                                  AutomationProperties.Name="Owner password" />
-                    <StackPanel x:Name="modulePasswordHost" Visibility="Collapsed">
-                        <TextBlock Text="Developer password" Style="{StaticResource SetupLabel}" />
-                    <PasswordBox x:Name="ModuleDeveloperPassword" DataContext="{x:Null}"
-                                 Style="{StaticResource SetupField}" MaxLength="256"
-                                 AutomationProperties.Name="Developer password" />
-                    </StackPanel>
                 </StackPanel>
             </Border>
         </WrapPanel>
 
-        <Border x:Name="confirmationCard" Width="672" Style="{StaticResource SetupCard}">
-            <StackPanel Margin="14">
-                <TextBlock Text="03   Confirm and save" Style="{StaticResource CardTitle}" />
-                <TextBlock Text="Enter the developer password to save or open another protected page."
-                           Style="{StaticResource CardDescription}" />
-                <StackPanel x:Name="setupPasswordHost">
-                    <TextBlock Text="Developer password" Style="{StaticResource SetupLabel}" />
-                    <PasswordBox x:Name="SetupDeveloperPassword" DataContext="{x:Null}"
-                                 Style="{StaticResource SetupField}" MaxLength="256"
-                                 AutomationProperties.Name="Developer password" />
-                </StackPanel>
-            </StackPanel>
-        </Border>
     </StackPanel>
 </UserControl>

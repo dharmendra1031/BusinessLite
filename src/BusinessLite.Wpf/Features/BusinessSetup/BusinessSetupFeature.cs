@@ -13,7 +13,6 @@ internal sealed class BusinessSetupFeature
     private readonly ISetupPageHost host;
     private readonly DevelopmentWorkspace workspace;
     internal BusinessSetupView View { get; } = new();
-    private readonly Func<PasswordBox?> activeDeveloperInput;
     private readonly TextBlock status;
     private readonly Action returnToLogin;
 
@@ -24,7 +23,7 @@ internal sealed class BusinessSetupFeature
     [
         .. ControlsToDetach, View.BusinessName, View.BusinessType, View.OwnerUsername,
         View.OwnerName, View.OwnerPassword, View.Profile, View.Modules, View.ExistingOwner,
-        View.Shops, View.Switches, View.SetupDeveloperPassword, View.ModuleDeveloperPassword
+        View.Shops, View.Switches
     ];
 
     internal void ResetPageState()
@@ -37,12 +36,11 @@ internal sealed class BusinessSetupFeature
     private static Brush Ink => ThemePalette.Get("Ink");
 
     internal BusinessSetupFeature(ISetupPageHost host, DevelopmentWorkspace workspace,
-        Func<PasswordBox?> activeDeveloperInput, TextBlock status,
+        TextBlock status,
         Action returnToLogin)
     {
         this.host = host;
         this.workspace = workspace;
-        this.activeDeveloperInput = activeDeveloperInput;
         this.status = status;
         this.returnToLogin = returnToLogin;
 
@@ -69,6 +67,10 @@ internal sealed class BusinessSetupFeature
 
     internal void Open()
     {
+        if (!workspace.DeveloperSignedIn) return;
+        try { workspace.CheckDeveloperSession(); }
+        catch (UnauthorizedAccessException ex) { returnToLogin(); status.Text = ex.Message; return; }
+        catch (Exception ex) { LocalDiagnostics.Record(DiagnosticOperation.BusinessSetup, ex); status.Text = "Business setup unavailable."; return; }
         var body = host.OpenPage(SetupPage.BusinessSetup);
         View.ResetDraft();
         View.ClearCredentials();
@@ -79,11 +81,10 @@ internal sealed class BusinessSetupFeature
     private void CreateStagedBusiness()
     {
         if (!workspace.DeveloperSignedIn || !ValidateBusiness()) return;
-        var password = View.SetupDeveloperPassword;
         long id;
         try
         {
-            id = workspace.StageBusiness(password.Password, View.BusinessNameValue, View.BusinessTypeValue,
+            id = workspace.StageBusiness(View.BusinessNameValue, View.BusinessTypeValue,
                 View.SelectedProfile, View.OwnerUsernameValue, View.OwnerNameValue, View.OwnerPassword.Password, View.UseExistingOwner);
         }
         catch (ExistingOwnerAuthorizationException ex)
@@ -96,7 +97,7 @@ internal sealed class BusinessSetupFeature
         {
             LocalDiagnostics.Record(DiagnosticOperation.BusinessSetup, ex);
             returnToLogin();
-            status.Text = "Developer authentication failed.";
+            status.Text = ex.Message;
             return;
         }
         catch (Exception ex)
@@ -107,7 +108,6 @@ internal sealed class BusinessSetupFeature
         }
         finally
         {
-            password.Clear();
             View.OwnerPassword.Clear();
         }
 
@@ -119,17 +119,9 @@ internal sealed class BusinessSetupFeature
     private void ShowBusinessModules()
     {
         if (!workspace.DeveloperSignedIn) return;
-        var password = activeDeveloperInput();
-        if (password is null)
-            return;
-        if (password.Password.Length == 0)
-        {
-            Invalid(password, "Enter the developer password on this page to continue.");
-            return;
-        }
         try
         {
-            var rows = workspace.ListStagedBusinesses(password.Password);
+            var rows = workspace.ListStagedBusinesses();
             var body = host.OpenPage(SetupPage.BusinessModules);
             View.Render(body, configureModules: true);
             View.Shops.ItemsSource = rows;
@@ -137,14 +129,18 @@ internal sealed class BusinessSetupFeature
             LoadModules();
             host.ShowSingleAction(View.SaveModules, View.Shops);
         }
+        catch (UnauthorizedAccessException ex)
+        {
+            returnToLogin();
+            status.Text = ex.Message;
+        }
         catch (Exception ex)
         {
             LocalDiagnostics.Record(DiagnosticOperation.BusinessList, ex);
-            status.Text = "Business list unavailable. Confirm developer password.";
+            status.Text = "Business list unavailable.";
         }
         finally
         {
-            password.Clear();
             View.OwnerPassword.Clear();
         }
     }
@@ -192,7 +188,6 @@ internal sealed class BusinessSetupFeature
     private void SaveBusinessModules()
     {
         if (!workspace.DeveloperSignedIn) return;
-        var password = View.ModuleDeveloperPassword;
         host.ClearValidation();
         if (View.Shops.SelectedItem is not StagedShop shop)
         {
@@ -215,18 +210,18 @@ internal sealed class BusinessSetupFeature
             Invalid(View.OwnerPassword, "Enter the owner password.");
             return;
         }
-        if (password.Password.Length == 0)
-        {
-            Invalid(password, "Enter the developer password.");
-            return;
-        }
         try
         {
-            var rows = workspace.SaveModulesAndRefresh(password.Password, shop, flags, View.OwnerUsernameValue, View.OwnerPassword.Password);
+            var rows = workspace.SaveModulesAndRefresh(shop, flags, View.OwnerUsernameValue, View.OwnerPassword.Password);
             View.Shops.ItemsSource = rows;
             View.Shops.SelectedItem = rows.First(x => x.Id == shop.Id);
             LoadModules();
             status.Text = "Modules saved.";
+        }
+        catch (DeveloperSessionExpiredException ex)
+        {
+            returnToLogin();
+            status.Text = ex.Message;
         }
         catch (Exception ex)
         {
@@ -235,7 +230,6 @@ internal sealed class BusinessSetupFeature
         }
         finally
         {
-            password.Clear();
             View.OwnerPassword.Clear();
         }
     }

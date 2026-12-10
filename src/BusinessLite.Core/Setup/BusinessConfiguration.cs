@@ -1,4 +1,5 @@
 using BusinessLite.Core.Database;
+using Microsoft.Data.Sqlite;
 
 namespace BusinessLite.Core.Setup;
 
@@ -30,10 +31,13 @@ internal sealed record DeveloperOverview(bool InstallationComplete, long ActiveB
 public static partial class DeveloperSetup
 {
     internal static DeveloperOverview ReadOverview(string path, string developerUsername, string developerPassword)
+        => ReadOverview(path, (db, tx) => Authenticate(db, tx, UsernameKey(developerUsername), developerPassword));
+
+    internal static DeveloperOverview ReadOverview(string path, Func<SqliteConnection, SqliteTransaction, long?> authorize)
     {
         using var db = LocalDatabase.Open(path);
         using var tx = db.BeginTransaction(deferred: false);
-        long? developer = Authenticate(db, tx, UsernameKey(developerUsername), developerPassword);
+        long? developer = authorize(db, tx);
         if (!developer.HasValue)
         {
             tx.Commit();
@@ -58,10 +62,13 @@ public static partial class DeveloperSetup
     }
 
     public static List<StagedShop> ListStagedBusinesses(string path, string developerUsername, string developerPassword)
+        => ListStagedBusinesses(path, (db, tx) => Authenticate(db, tx, UsernameKey(developerUsername), developerPassword));
+
+    internal static List<StagedShop> ListStagedBusinesses(string path, Func<SqliteConnection, SqliteTransaction, long?> authorize)
     {
         using var db = LocalDatabase.Open(path);
         using var tx = db.BeginTransaction(deferred: false);
-        long? developer = Authenticate(db, tx, UsernameKey(developerUsername), developerPassword);
+        long? developer = authorize(db, tx);
         if (!developer.HasValue)
         {
             tx.Commit();
@@ -76,15 +83,20 @@ public static partial class DeveloperSetup
     public static void SaveStagedModules(string path, string developerUsername, string developerPassword,
         long businessId, long expectedRevision, ShopModules flags, string ownerUsername, string ownerPassword)
     {
-        SaveStagedModulesCore(path, developerUsername, developerPassword, businessId, expectedRevision,
+        SaveStagedModulesCore(path, (db, tx) => Authenticate(db, tx, UsernameKey(developerUsername), developerPassword), businessId, expectedRevision,
             flags, ownerUsername, ownerPassword, refresh: false);
     }
 
     internal static List<StagedShop> SaveStagedModulesAndRead(string path, string developerUsername,
         string developerPassword, long businessId, long expectedRevision, ShopModules flags,
         string ownerUsername, string ownerPassword)
-        => SaveStagedModulesCore(path, developerUsername, developerPassword, businessId, expectedRevision,
+        => SaveStagedModulesCore(path, (db, tx) => Authenticate(db, tx, UsernameKey(developerUsername), developerPassword), businessId, expectedRevision,
             flags, ownerUsername, ownerPassword, refresh: true);
+
+    internal static List<StagedShop> SaveStagedModulesAndRead(string path,
+        Func<SqliteConnection, SqliteTransaction, long?> authorize, long businessId, long expectedRevision,
+        ShopModules flags, string ownerUsername, string ownerPassword)
+        => SaveStagedModulesCore(path, authorize, businessId, expectedRevision, flags, ownerUsername, ownerPassword, refresh: true);
 
     internal static string? ModuleDependencyError(ShopModules flags)
     {
@@ -107,15 +119,15 @@ public static partial class DeveloperSetup
         return null;
     }
 
-    private static List<StagedShop> SaveStagedModulesCore(string path, string developerUsername,
-        string developerPassword, long businessId, long expectedRevision, ShopModules flags,
+    private static List<StagedShop> SaveStagedModulesCore(string path,
+        Func<SqliteConnection, SqliteTransaction, long?> authorize, long businessId, long expectedRevision, ShopModules flags,
         string ownerUsername, string ownerPassword, bool refresh)
     {
         if (ModuleDependencyError(flags) is string error)
             throw new ArgumentException(error);
         using var db = LocalDatabase.Open(path);
         using var tx = db.BeginTransaction(deferred: false);
-        long? developer = Authenticate(db, tx, UsernameKey(developerUsername), developerPassword);
+        long? developer = authorize(db, tx);
         if (!developer.HasValue)
         {
             tx.Commit();

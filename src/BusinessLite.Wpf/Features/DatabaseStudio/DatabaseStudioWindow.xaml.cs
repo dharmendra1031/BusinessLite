@@ -16,7 +16,6 @@ internal sealed partial class DatabaseStudioWindow : Window
         this.workspace = workspace;
         InitializeComponent();
         Closing += (_, args) => { if (busy) args.Cancel = true; };
-        Closed += (_, _) => password.Clear();
     }
 
     private void ChooseBrowser(object sender, RoutedEventArgs args)
@@ -53,14 +52,12 @@ internal sealed partial class DatabaseStudioWindow : Window
             message.Text = "Select the installed DB Browser for SQLite executable from a trusted location.";
             return;
         }
-        if (!Directory.Exists(folder) || password.Password.Length == 0)
+        if (!Directory.Exists(folder))
         {
-            message.Text = "Select a snapshot folder and enter your developer password.";
+            message.Text = "Select a snapshot folder.";
             return;
         }
 
-        string secret = password.Password;
-        password.Clear();
         busy = true;
         openButton.IsEnabled = false;
         closeButton.IsEnabled = false;
@@ -68,7 +65,7 @@ internal sealed partial class DatabaseStudioWindow : Window
         string? copy = null;
         try
         {
-            copy = await Task.Run(() => workspace.CreateDatabaseStudioCopy(secret, folder));
+            copy = await Task.Run(() => workspace.CreateDatabaseStudioCopy(folder));
             var start = new ProcessStartInfo(executable) { UseShellExecute = false };
             start.ArgumentList.Add(copy);
             using var process = Process.Start(start);

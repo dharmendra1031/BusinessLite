@@ -23,7 +23,6 @@ internal sealed partial class LicenceView : UserControl
 
     internal void ClearCredentials()
     {
-        DeveloperPassword.Clear();
         LicenceKey.Clear();
     }
 

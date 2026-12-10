@@ -8,13 +8,17 @@ public static partial class DeveloperSetup
     // A disposable, separately named snapshot; no import or live schema editing.
     public static string CreateDatabaseStudioCopy(string path, string developerUsername,
         string developerPassword, string destinationFolder)
+        => CreateDatabaseStudioCopy(path, (db, tx) => Authenticate(db, tx, UsernameKey(developerUsername), developerPassword), destinationFolder);
+
+    internal static string CreateDatabaseStudioCopy(string path,
+        Func<SqliteConnection, SqliteTransaction, long?> authorize, string destinationFolder)
     {
         string folder = Path.GetFullPath(destinationFolder);
         if (!Directory.Exists(folder)) throw new DirectoryNotFoundException("Select an existing local folder.");
         using var source = LocalDatabase.Open(path);
         using (var tx = source.BeginTransaction(deferred: false))
         {
-            long? developer = Authenticate(source, tx, UsernameKey(developerUsername), developerPassword);
+            long? developer = authorize(source, tx);
             if (!developer.HasValue)
             {
                 tx.Commit();

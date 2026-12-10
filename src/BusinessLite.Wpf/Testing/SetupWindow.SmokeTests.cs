@@ -46,14 +46,12 @@ internal sealed partial class SetupWindow
     private ComboBox ownerBusinesses => authentication.OwnerBusinesses;
     private Button ownerSwitch => authentication.OwnerSwitch;
 
-    // Test convenience only: each view owns its own native password inputs.
-    private PasswordBox password => ActiveDeveloperInput() ?? authentication.View.Password;
+    // Login password only; developer workspace pages must not request it again.
+    private PasswordBox password => authentication.View.Password;
 
     private void AssertCredentialsCleared()
     {
-        if (new[] { authentication.View.Password, authentication.View.ConfirmPassword, developerDashboardPassword, businessSetupView.SetupDeveloperPassword,
-                businessSetupView.ModuleDeveloperPassword, businessSetupView.OwnerPassword,
-                licenceFeature.View.DeveloperPassword }
+        if (new[] { authentication.View.Password, authentication.View.ConfirmPassword, businessSetupView.OwnerPassword }
             .Any(input => input.Password.Length != 0 || input.DataContext is not null))
             throw new InvalidOperationException("A screen retained credential state after navigation.");
     }
@@ -232,13 +230,13 @@ internal sealed partial class SetupWindow
                 throw new InvalidOperationException("Developer overview did not show actual fresh installation values.");
             Capture("16-developer-dashboard");
             Click(developerRefresh);
-            if (invalidField != developerDashboardPassword) throw new InvalidOperationException("Overview refresh did not require password.");
+            if (invalidField is not null || DashboardValue("DeveloperDatabase") != "Connected")
+                throw new InvalidOperationException("Overview refresh requires an active session, not another password.");
             Click(newShop);
             AssertCredentialsCleared();
-            if (ReferenceEquals(password, authentication.View.Password) ||
-                !ReferenceEquals(password, businessSetupView.SetupDeveloperPassword) ||
+            if (password.IsVisible || businessSetupView.FindName("SetupDeveloperPassword") is not null ||
                 !ReferenceEquals(authentication.View.Password.Parent, authentication.View.passwordHost))
-                throw new InvalidOperationException("Setup reused or detached the login password control.");
+                throw new InvalidOperationException("Business setup exposed a developer password control.");
             if (businessSetupView.Parent != body ||
                 !ReferenceEquals(businessSetupView.FindName("BusinessName"), business) ||
                 !ReferenceEquals(businessSetupView.FindName("OwnerPassword"), ownerPassword) ||
@@ -259,7 +257,7 @@ internal sealed partial class SetupWindow
             business.SetCurrentValue(TextBox.TextProperty, "Snack Shop"); Capture("03-business-setup");
             if (business.Text != "Snack Shop") throw new Exception("Resize lost business input");
             business.SetCurrentValue(TextBox.TextProperty, "Snack Shop"); type.SetCurrentValue(TextBox.TextProperty, "Counter"); owner.SetCurrentValue(TextBox.TextProperty, "owner"); ownerName.SetCurrentValue(TextBox.TextProperty, "Owner");
-            ownerPassword.Password = secret; profile.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, ShopProfile.BillingOnly); password.Password = secret;
+            ownerPassword.Password = secret; profile.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, ShopProfile.BillingOnly);
             double normalWidth = Width, normalHeight = Height;
             Width = 800; Height = 600; UpdateLayout(); FitPage();
             Click(save);
@@ -274,7 +272,6 @@ internal sealed partial class SetupWindow
             existingOwner.IsChecked = true;
             owner.SetCurrentValue(TextBox.TextProperty, "owner");
             ownerPassword.Password = "wrong-owner";
-            password.Password = secret;
             Click(save);
             if (!signedIn || currentPage != SetupPage.BusinessSetup ||
                 !status.Text.Contains("Existing owner authorization failed") || business.Text != "Retry shop")
@@ -285,31 +282,24 @@ internal sealed partial class SetupWindow
             cmd.CommandText = "SELECT COUNT(*) FROM Businesses WHERE SetupComplete=0 AND InventoryEnabled=0;";
             if (Convert.ToInt64(cmd.ExecuteScalar()) != 1) throw new Exception("Staged business missing");
             Click(developerDashboardNav);
-            if (DashboardValue("DeveloperBusinessCount") != "Not checked")
-                throw new InvalidOperationException("Dashboard showed stale counts without verification.");
-            password.Password = secret;
+            if (DashboardValue("DeveloperBusinessCount") != "1")
+                throw new InvalidOperationException("Dashboard did not refresh the verified business count using the session.");
             Click(developerRefresh);
             if (DashboardValue("DeveloperBusinessCount") != "1" || DashboardValue("DeveloperPendingCount") != "1")
                 throw new InvalidOperationException("Dashboard count did not reflect the saved business.");
             AssertCredentialsCleared();
             Click(listShops);
-            if (!status.Text.Contains("Enter the developer password")) throw new Exception("Navigation prompt missing");
-            password.Password = secret; Click(listShops);
             if (shops.SelectedItem is not StagedShop) throw new Exception("Business navigation failed");
             if (businessSetupView.Parent != body ||
                 !ReferenceEquals(businessSetupView.FindName("Shops"), shops) ||
                 businessSetupView.moduleCard.Visibility != Visibility.Visible ||
                 businessSetupView.businessCard.Visibility != Visibility.Collapsed ||
-                businessSetupView.confirmationCard.Visibility != Visibility.Collapsed ||
                 ownerName.IsVisible || existingOwner.IsVisible ||
-                !ReferenceEquals(password.Parent, businessSetupView.modulePasswordHost) ||
+                password.IsVisible || businessSetupView.FindName("ModuleDeveloperPassword") is not null ||
                 password.Password.Length != 0 || ownerPassword.Password.Length != 0)
                 throw new InvalidOperationException("Module configuration XAML layout or credential cleanup is missing.");
             if (!saveModules.IsDefault || save.IsDefault) throw new Exception("Module default action missing");
             AssertCredentialsCleared();
-            if (!ReferenceEquals(password, businessSetupView.ModuleDeveloperPassword) ||
-                !ReferenceEquals(businessSetupView.SetupDeveloperPassword.Parent, businessSetupView.setupPasswordHost))
-                throw new InvalidOperationException("Module configuration moved the setup password control.");
             var discount = switches.Children.OfType<CheckBox>().Single(box => box.Tag is ShopModules flag && flag == ShopModules.Discount);
             var billing = switches.Children.OfType<CheckBox>().Single(box => box.Tag is ShopModules flag && flag == ShopModules.Billing);
             billing.IsChecked = false;
@@ -320,31 +310,26 @@ internal sealed partial class SetupWindow
                 !unchanged.Modules.HasFlag(ShopModules.Billing))
                 throw new InvalidOperationException("Invalid module configuration was not rejected.");
             billing.IsChecked = true;
-            discount.IsChecked = true; owner.SetCurrentValue(TextBox.TextProperty, "owner"); ownerPassword.Password = secret; password.Password = secret; Click(saveModules);
+            discount.IsChecked = true; owner.SetCurrentValue(TextBox.TextProperty, "owner"); ownerPassword.Password = secret; Click(saveModules);
             if (!status.Text.Contains("Modules saved") || shops.SelectedItem is not StagedShop changed || !changed.Modules.HasFlag(ShopModules.Discount))
                 throw new Exception("Module UI persistence failed");
             Capture("04-modules");
-            password.Password = secret;
             Click(licencePage);
             if (licenceFeature.View.Parent != body ||
                 !ReferenceEquals(licenceFeature.View.FindName("ComputerId"), computerId) ||
                 !ReferenceEquals(licenceFeature.View.FindName("LicenceKey"), licenceKey) ||
-                !ReferenceEquals(password.Parent, licenceFeature.View.passwordHost) ||
+                password.IsVisible || licenceFeature.View.FindName("DeveloperPassword") is not null ||
                 !computerId.IsReadOnly || password.DataContext is not null ||
                 password.Password.Length != 0)
                 throw new InvalidOperationException("Licence XAML layout or credential isolation is missing.");
             AssertCredentialsCleared();
-            if (!ReferenceEquals(password, licenceFeature.View.DeveloperPassword) ||
-                !ReferenceEquals(businessSetupView.ModuleDeveloperPassword.Parent, businessSetupView.modulePasswordHost))
-                throw new InvalidOperationException("Licence view reused the module password control.");
             Capture("05-licence");
             if (!licenceStatus.Text.Contains("StateMissing")) throw new Exception("Missing licence state not shown");
             if (!activateLicence.IsDefault || saveModules.IsDefault) throw new Exception("Licence default action missing");
-            AssertTab(licenceKey, password, true); AssertTab(password, licenceKey, false);
-            licenceKey.Text = "invalid"; password.Password = "wrong"; Click(activateLicence);
-            if (!status.Text.Contains("authentication failed") || licenceKey.Text.Length != 0)
-                throw new Exception("Licence reauthentication failed");
-            licenceKey.Text = "invalid"; password.Password = secret; Click(activateLicence);
+            Click(refreshLicence);
+            if (!licenceStatus.Text.Contains("StateMissing") || password.Password.Length != 0)
+                throw new Exception("Licence status refresh failed without a password");
+            licenceKey.Text = "invalid"; Click(activateLicence);
             if (!licenceStatus.Text.Contains("StateMissing") || !status.Text.Contains("billing remains disabled") ||
                 licenceKey.Text.Length != 0 || password.Password.Length != 0 ||
                 File.Exists(Path.Combine(Path.GetDirectoryName(path)!, "licence.state")))

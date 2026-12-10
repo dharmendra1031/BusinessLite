@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using BusinessLite.Core.Database;
 using Microsoft.Data.Sqlite;
 using BusinessLite.Core.Security;
@@ -9,6 +10,11 @@ public enum ShopProfile { BillingOnly, BillingCredit, BillingPurchase, BillingIn
 internal sealed class ExistingOwnerAuthorizationException : UnauthorizedAccessException
 {
     internal ExistingOwnerAuthorizationException() : base("Existing owner authorization failed.") { }
+}
+
+internal sealed class DeveloperSessionExpiredException : UnauthorizedAccessException
+{
+    internal DeveloperSessionExpiredException() : base("Developer session expired or access revoked. Sign in again.") { }
 }
 
 public static partial class DeveloperSetup
@@ -47,9 +53,84 @@ public static partial class DeveloperSetup
         return user.HasValue;
     }
 
+    // In-process identity, never a retained password. Validate in the operation transaction.
+    internal sealed class Session : IDisposable
+    {
+        private static readonly TimeSpan IdleLimit = TimeSpan.FromMinutes(30);
+        private readonly long userId, revision;
+        private readonly string installation;
+        private readonly object gate = new();
+        private long lastAccess = Stopwatch.GetTimestamp();
+        private bool closed;
+
+        private Session(long userId, long revision, string installation)
+        {
+            this.userId = userId;
+            this.revision = revision;
+            this.installation = installation;
+        }
+
+        internal bool IsExpired
+        {
+            get { lock (gate) return closed || Stopwatch.GetElapsedTime(lastAccess) >= IdleLimit; }
+        }
+
+        internal static Session? SignIn(string path, string username, string password)
+        {
+            using var db = LocalDatabase.Open(path);
+            using var tx = db.BeginTransaction(deferred: false);
+            long? id = Authenticate(db, tx, UsernameKey(username), password);
+            if (!id.HasValue) { tx.Commit(); return null; }
+            using var command = db.CreateCommand();
+            command.Transaction = tx;
+            command.CommandText = """
+                SELECT u.SecurityRevision,i.InstallationId FROM Users u
+                CROSS JOIN InstallationSettings i WHERE u.Id=$id AND i.Id=1;
+                """;
+            command.Parameters.AddWithValue("$id", id.Value);
+            Session session;
+            using (var row = command.ExecuteReader())
+            {
+                if (!row.Read()) throw new UnauthorizedAccessException("Developer identity unavailable.");
+                session = new Session(id.Value, row.GetInt64(0), row.GetString(1));
+            }
+            tx.Commit();
+            return session;
+        }
+
+        internal long? Authorize(SqliteConnection db, SqliteTransaction tx)
+        {
+            lock (gate)
+            {
+                if (IsExpired) { closed = true; throw new DeveloperSessionExpiredException(); }
+                using var command = db.CreateCommand();
+                command.Transaction = tx;
+                command.CommandText = """
+                    SELECT u.Id FROM Users u CROSS JOIN InstallationSettings i
+                    WHERE u.Id=$id AND u.AccountType='Developer' AND u.Active=1
+                        AND u.SecurityRevision=$revision AND i.Id=1 AND i.InstallationId=$installation
+                        AND u.LockedUntilUtc IS NULL;
+                    """;
+                command.Parameters.AddWithValue("$id", userId);
+                command.Parameters.AddWithValue("$revision", revision);
+                command.Parameters.AddWithValue("$installation", installation);
+                if (command.ExecuteScalar() is null) { closed = true; throw new DeveloperSessionExpiredException(); }
+                lastAccess = Stopwatch.GetTimestamp();
+                return userId;
+            }
+        }
+
+        public void Dispose() { lock (gate) closed = true; }
+    }
+
     // Pre-licence staging only. Neither the installation nor the business is marked ready.
-    // Each sensitive operation requires the developer's password again.
     public static long StageBusiness(string path, string developerUsername, string developerPassword,
+        string businessName, string businessType, ShopProfile profile,
+        string ownerUsername, string ownerName, string ownerPassword, bool useExistingOwner = false)
+        => StageBusiness(path, (db, tx) => Authenticate(db, tx, UsernameKey(developerUsername), developerPassword),
+            businessName, businessType, profile, ownerUsername, ownerName, ownerPassword, useExistingOwner);
+
+    internal static long StageBusiness(string path, Func<SqliteConnection, SqliteTransaction, long?> authorize,
         string businessName, string businessType, ShopProfile profile,
         string ownerUsername, string ownerName, string ownerPassword, bool useExistingOwner = false)
     {
@@ -60,7 +141,7 @@ public static partial class DeveloperSetup
         if (!Enum.IsDefined(profile)) throw new ArgumentException("Unknown shop profile.");
         using var db = LocalDatabase.Open(path);
         using var tx = db.BeginTransaction(deferred: false);
-        long? developer = Authenticate(db, tx, UsernameKey(developerUsername), developerPassword);
+        long? developer = authorize(db, tx);
         if (!developer.HasValue)
         {
             tx.Commit(); // Persist failed-attempt throttling even when denied.

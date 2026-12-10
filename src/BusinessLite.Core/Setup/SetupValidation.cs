@@ -47,6 +47,15 @@ public static class SetupValidation
         string ownerName, bool useExistingOwner, int ownerPasswordLength,
         int developerPasswordLength)
     {
+        var result = ValidateBusiness(name, type, profile, ownerUsername, ownerName, useExistingOwner, ownerPasswordLength);
+        return !result.IsValid || developerPasswordLength != 0
+            ? result : new(SetupField.DeveloperPassword, "Enter the developer password.");
+    }
+
+    internal static SetupValidationResult ValidateBusiness(
+        string name, string type, ShopProfile? profile, string ownerUsername,
+        string ownerName, bool useExistingOwner, int ownerPasswordLength)
+    {
         if (string.IsNullOrWhiteSpace(name))
             return new(SetupField.BusinessName, "Enter the business name.");
 
@@ -67,9 +76,6 @@ public static class SetupValidation
 
         if (!useExistingOwner && ownerPasswordLength < Passwords.MinimumLength)
             return new(SetupField.OwnerPassword, $"Choose an owner password with at least {Passwords.MinimumLength} characters.");
-
-        if (developerPasswordLength == 0)
-            return new(SetupField.DeveloperPassword, "Enter the developer password.");
 
         return SetupValidationResult.Valid;
     }

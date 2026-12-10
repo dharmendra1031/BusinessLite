@@ -9,6 +9,8 @@ namespace BusinessLite.Core.Setup;
 public sealed class DevelopmentWorkspace : IDisposable
 {
     private bool disposed;
+    private DeveloperSetup.Session? developerSession;
+    internal bool DeveloperSessionExpired => developerSession?.IsExpired == true;
 
     private readonly Func<bool> licenceValid;
     private const string PurchaseFailure = "Purchase outcome not confirmed. Check pending purchases before retrying.";
@@ -354,7 +356,8 @@ public sealed class DevelopmentWorkspace : IDisposable
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         if (OwnerMode || DeveloperSignedIn) return false;
-        if (!DeveloperSetup.VerifyDeveloper(DatabasePath, username, password)) return false;
+        developerSession = DeveloperSetup.Session.SignIn(DatabasePath, username, password);
+        if (developerSession is null) return false;
         DeveloperUsername = username;
         DeveloperSignedIn = true;
         return true;
@@ -431,6 +434,42 @@ public sealed class DevelopmentWorkspace : IDisposable
             shop.Id, shop.Revision, modules, ownerUsername, ownerPassword);
     }
 
+    internal void CheckDeveloperSession()
+    {
+        var session = RequireDeveloperSession();
+        using var db = BusinessLite.Core.Database.LocalDatabase.Open(DatabasePath);
+        using var tx = db.BeginTransaction(deferred: true);
+        session.Authorize(db, tx);
+        tx.Commit();
+    }
+
+    internal DeveloperOverview ReadDeveloperOverview()
+        => DeveloperSetup.ReadOverview(DatabasePath, RequireDeveloperSession().Authorize);
+
+    internal List<StagedShop> ListStagedBusinesses()
+        => DeveloperSetup.ListStagedBusinesses(DatabasePath, RequireDeveloperSession().Authorize);
+
+    internal long StageBusiness(string businessName, string businessType, ShopProfile profile,
+        string ownerUsername, string ownerName, string ownerPassword, bool useExistingOwner = false)
+        => DeveloperSetup.StageBusiness(DatabasePath, RequireDeveloperSession().Authorize,
+            businessName, businessType, profile, ownerUsername, ownerName, ownerPassword, useExistingOwner);
+
+    internal List<StagedShop> SaveModulesAndRefresh(StagedShop shop, ShopModules modules,
+        string ownerUsername, string ownerPassword)
+        => DeveloperSetup.SaveStagedModulesAndRead(DatabasePath, RequireDeveloperSession().Authorize,
+            shop.Id, shop.Revision, modules, ownerUsername, ownerPassword);
+
+    internal string CreateDatabaseStudioCopy(string destinationFolder)
+        => DeveloperSetup.CreateDatabaseStudioCopy(DatabasePath, RequireDeveloperSession().Authorize, destinationFolder);
+
+    private DeveloperSetup.Session RequireDeveloperSession()
+    {
+        RequireDeveloper();
+        if (developerSession is null || developerSession.IsExpired)
+            throw new DeveloperSessionExpiredException();
+        return developerSession;
+    }
+
     private void RequireDeveloper()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -451,6 +490,8 @@ public sealed class DevelopmentWorkspace : IDisposable
         OwnerSession?.Dispose();
         OwnerSession = null;
         SelectedBusiness = null;
+        developerSession?.Dispose();
+        developerSession = null;
         DeveloperUsername = "";
         DeveloperSignedIn = false;
         OwnerMode = false;
