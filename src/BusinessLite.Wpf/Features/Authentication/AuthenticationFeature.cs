@@ -42,17 +42,6 @@ internal sealed class AuthenticationFeature
         OwnerSelect.IsDefault = false;
     }
 
-    private LoginView loginView => View;
-    private TextBox username => View.Username;
-    private PasswordBox password => View.Password;
-    private TextBox developerName => View.DeveloperName;
-    private Button commission => View.Commission;
-    private Button login => View.Login;
-    private Button ownerEntry => View.OwnerEntry;
-    private Button ownerLogin => View.OwnerLogin;
-    private Button ownerSelect => OwnerSelect;
-    private ComboBox ownerBusinesses => OwnerBusinesses;
-
     internal AuthenticationFeature(ISetupPageHost host, DevelopmentWorkspace workspace,
         TextBlock status, Action<string> showDeveloperDashboard,
         Action<OwnerBusinessPreview> showDashboard)
@@ -94,15 +83,15 @@ internal sealed class AuthenticationFeature
         if (workspace.DeveloperSignedIn || workspace.OwnerSession is not null)
             return;
         workspace.Reset();
-        ownerBusinesses.ItemsSource = null;
-        loginView.ClearUsername();
-        developerName.Clear();
-        password.Clear();
+        OwnerBusinesses.ItemsSource = null;
+        View.ClearUsername();
+        View.DeveloperName.Clear();
+        View.Password.Clear();
 
         bool fresh = !File.Exists(workspace.DatabasePath);
         var body = host.OpenPage(fresh ? SetupPage.Commission : SetupPage.DeveloperLogin);
         View.Render(body, status, fresh, ownerMode: false);
-        host.CompleteInlinePage(fresh ? commission : login, fresh ? developerName : username);
+        host.CompleteInlinePage(fresh ? View.Commission : View.Login, fresh ? View.DeveloperName : View.Username);
     }
 
     internal void OwnerLoginPage()
@@ -115,44 +104,42 @@ internal sealed class AuthenticationFeature
         else if (!workspace.BeginOwnerLogin())
             return;
 
-        ownerBusinesses.ItemsSource = null;
-        loginView.ClearUsername();
-        developerName.Clear();
-        password.Clear();
+        OwnerBusinesses.ItemsSource = null;
+        View.ClearUsername();
+        View.DeveloperName.Clear();
+        View.Password.Clear();
 
         var body = host.OpenPage(SetupPage.OwnerLogin);
         View.Render(body, status, fresh: false, ownerMode: true, setupRequired: setupRequired);
-        host.CompleteInlinePage(setupRequired ? null : ownerLogin, username);
+        host.CompleteInlinePage(setupRequired ? null : View.OwnerLogin, View.Username);
     }
 
     private void OwnerSignIn()
     {
         if (!workspace.OwnerMode || workspace.DeveloperSignedIn || workspace.OwnerSession is not null) return;
         host.ClearValidation();
-        if (string.IsNullOrWhiteSpace(loginView.UsernameValue))
+        if (string.IsNullOrWhiteSpace(View.UsernameValue))
         {
-            host.ShowValidation(username, "Enter the owner username.");
+            host.ShowValidation(View.Username, "Enter the owner username.");
             return;
         }
-        if (password.Password.Length == 0)
+        if (View.Password.Password.Length == 0)
         {
-            host.ShowValidation(password, "Enter the owner password.");
+            host.ShowValidation(View.Password, "Enter the owner password.");
             return;
         }
         try
         {
-            workspace.SignInOwner(loginView.UsernameValue, password.Password);
+            workspace.SignInOwner(View.UsernameValue, View.Password.Password);
             ShowOwnerSelection();
         }
         catch (Exception ex)
         {
-            LocalDiagnostics.Record(DiagnosticOperation.OwnerLogin, ex);
-            OwnerLoginPage();
-            status.Text = "Owner access denied or unavailable.";
+            ReturnAfterOwnerFailure(DiagnosticOperation.OwnerLogin, ex);
         }
         finally
         {
-            password.Clear();
+            View.Password.Clear();
         }
     }
 
@@ -164,17 +151,15 @@ internal sealed class AuthenticationFeature
             var rows = workspace.ListOwnerBusinesses();
             var body = host.OpenPage(SetupPage.OwnerSelection);
             SelectionView.Render(body, rows);
-            host.ShowSingleAction(ownerSelect, ownerBusinesses);
+            host.ShowSingleAction(OwnerSelect, OwnerBusinesses);
         }
         catch (Exception ex)
         {
-            LocalDiagnostics.Record(DiagnosticOperation.OwnerSelection, ex);
-            OwnerLoginPage();
-            status.Text = "Owner access denied or unavailable.";
+            ReturnAfterOwnerFailure(DiagnosticOperation.OwnerSelection, ex);
         }
         finally
         {
-            password.Clear();
+            View.Password.Clear();
         }
     }
 
@@ -182,37 +167,42 @@ internal sealed class AuthenticationFeature
     {
         if (!workspace.OwnerMode || workspace.DeveloperSignedIn || workspace.OwnerSession is null) return;
         host.ClearValidation();
-        if (ownerBusinesses.SelectedItem is not OwnerBusinessPreview shop)
+        if (OwnerBusinesses.SelectedItem is not OwnerBusinessPreview shop)
         {
-            host.ShowValidation(ownerBusinesses, "Select a business.");
+            host.ShowValidation(OwnerBusinesses, "Select a business.");
             return;
         }
         try
         {
             var selected = workspace.SelectOwnerBusiness(shop.BusinessId, shop.LocationId);
-            ownerBusinesses.ItemsSource = null;
+            OwnerBusinesses.ItemsSource = null;
             showDashboard(selected);
         }
         catch (Exception ex)
         {
-            LocalDiagnostics.Record(DiagnosticOperation.OwnerSelection, ex);
-            OwnerLoginPage();
-            status.Text = "Owner access denied or unavailable.";
+            ReturnAfterOwnerFailure(DiagnosticOperation.OwnerSelection, ex);
         }
         finally
         {
-            password.Clear();
+            View.Password.Clear();
         }
+    }
+
+    private void ReturnAfterOwnerFailure(DiagnosticOperation operation, Exception exception)
+    {
+        LocalDiagnostics.Record(operation, exception);
+        OwnerLoginPage();
+        status.Text = "Owner access denied or unavailable.";
     }
 
     private void CommissionInstallation()
     {
-        if (!commission.IsVisible || !Validate(true)) return;
+        if (!View.Commission.IsVisible || !Validate(true)) return;
         var previousCursor = System.Windows.Input.Mouse.OverrideCursor;
         System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
         try
         {
-            workspace.Commission(loginView.UsernameValue, loginView.DeveloperNameValue, password.Password);
+            workspace.Commission(View.UsernameValue, View.DeveloperNameValue, View.Password.Password);
             DeveloperLoginPage();
             status.Foreground = ThemePalette.Get("SuccessText");
             status.Text = "Test installation created successfully. Sign in with your developer account.";
@@ -225,7 +215,7 @@ internal sealed class AuthenticationFeature
         }
         finally
         {
-            password.Clear();
+            View.Password.Clear();
             View.ConfirmPassword.Clear();
             System.Windows.Input.Mouse.OverrideCursor = previousCursor;
         }
@@ -233,17 +223,17 @@ internal sealed class AuthenticationFeature
 
     private void SignInDeveloper()
     {
-        if (!login.IsVisible || !Validate(false)) return;
+        if (!View.Login.IsVisible || !Validate(false)) return;
         var previousCursor = System.Windows.Input.Mouse.OverrideCursor;
         System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
         try
         {
-            if (!workspace.SignInDeveloper(loginView.UsernameValue, password.Password))
+            if (!workspace.SignInDeveloper(View.UsernameValue, View.Password.Password))
             {
-                host.ShowValidation(password, "Sign in unsuccessful. Check your username and password. If temporarily locked, wait before retrying.");
+                host.ShowValidation(View.Password, "Sign in unsuccessful. Check your username and password. If temporarily locked, wait before retrying.");
                 return;
             }
-            showDeveloperDashboard(password.Password);
+            showDeveloperDashboard(View.Password.Password);
         }
         catch (Exception ex)
         {
@@ -253,7 +243,7 @@ internal sealed class AuthenticationFeature
         }
         finally
         {
-            password.Clear();
+            View.Password.Clear();
             System.Windows.Input.Mouse.OverrideCursor = previousCursor;
         }
     }

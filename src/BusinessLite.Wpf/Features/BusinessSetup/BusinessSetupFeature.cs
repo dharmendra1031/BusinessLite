@@ -34,17 +34,6 @@ internal sealed class BusinessSetupFeature
         View.SaveModules.IsDefault = false;
     }
 
-    private TextBox business => View.BusinessName;
-    private TextBox owner => View.OwnerUsername;
-    private TextBox ownerName => View.OwnerName;
-    private PasswordBox ownerPassword => View.OwnerPassword;
-    private Button save => View.Save;
-    private CheckBox existingOwner => View.ExistingOwner;
-    private Button listShops => View.ListShops;
-    private ComboBox shops => View.Shops;
-    private StackPanel switches => View.Switches;
-    private Button saveModules => View.SaveModules;
-    private Button newShop => View.NewShop;
     private static Brush Ink => ThemePalette.Get("Ink");
 
     internal BusinessSetupFeature(ISetupPageHost host, DevelopmentWorkspace workspace,
@@ -57,13 +46,13 @@ internal sealed class BusinessSetupFeature
         this.status = status;
         this.returnToLogin = returnToLogin;
 
-        save.Click += (_, _) => CreateStagedBusiness();
-        listShops.Click += (_, _) => ShowBusinessModules();
-        newShop.Click += (_, _) => Open();
-        saveModules.Click += (_, _) => SaveBusinessModules();
-        shops.SelectionChanged += (_, _) => LoadModules();
-        existingOwner.Checked += (_, _) => ownerName.IsEnabled = false;
-        existingOwner.Unchecked += (_, _) => ownerName.IsEnabled = true;
+        View.Save.Click += (_, _) => CreateStagedBusiness();
+        View.ListShops.Click += (_, _) => ShowBusinessModules();
+        View.NewShop.Click += (_, _) => Open();
+        View.SaveModules.Click += (_, _) => SaveBusinessModules();
+        View.Shops.SelectionChanged += (_, _) => LoadModules();
+        View.ExistingOwner.Checked += (_, _) => View.OwnerName.IsEnabled = false;
+        View.ExistingOwner.Unchecked += (_, _) => View.OwnerName.IsEnabled = true;
     }
 
     private bool ValidateBusiness()
@@ -84,7 +73,7 @@ internal sealed class BusinessSetupFeature
         View.ResetDraft();
         View.ClearCredentials();
         View.Render(body, configureModules: false);
-        host.ShowSingleAction(save, business);
+        host.ShowSingleAction(View.Save, View.BusinessName);
     }
 
     private void CreateStagedBusiness()
@@ -95,12 +84,12 @@ internal sealed class BusinessSetupFeature
         try
         {
             id = workspace.StageBusiness(password.Password, View.BusinessNameValue, View.BusinessTypeValue,
-                View.SelectedProfile, View.OwnerUsernameValue, View.OwnerNameValue, ownerPassword.Password, View.UseExistingOwner);
+                View.SelectedProfile, View.OwnerUsernameValue, View.OwnerNameValue, View.OwnerPassword.Password, View.UseExistingOwner);
         }
         catch (ExistingOwnerAuthorizationException ex)
         {
             LocalDiagnostics.Record(DiagnosticOperation.BusinessSetup, ex);
-            Invalid(ownerPassword, "Existing owner authorization failed. Check the owner username and password.");
+            Invalid(View.OwnerPassword, "Existing owner authorization failed. Check the owner username and password.");
             return;
         }
         catch (UnauthorizedAccessException ex)
@@ -119,11 +108,11 @@ internal sealed class BusinessSetupFeature
         finally
         {
             password.Clear();
-            ownerPassword.Clear();
+            View.OwnerPassword.Clear();
         }
 
         View.ResetDraft();
-        host.FocusField(business);
+        host.FocusField(View.BusinessName);
         status.Text = $"Business {id} saved — setup incomplete; billing disabled.";
     }
 
@@ -143,10 +132,10 @@ internal sealed class BusinessSetupFeature
             var rows = workspace.ListStagedBusinesses(password.Password);
             var body = host.OpenPage(SetupPage.BusinessModules);
             View.Render(body, configureModules: true);
-            shops.ItemsSource = rows;
-            shops.SelectedIndex = rows.Count > 0 ? 0 : -1;
+            View.Shops.ItemsSource = rows;
+            View.Shops.SelectedIndex = rows.Count > 0 ? 0 : -1;
             LoadModules();
-            host.ShowSingleAction(saveModules, shops);
+            host.ShowSingleAction(View.SaveModules, View.Shops);
         }
         catch (Exception ex)
         {
@@ -156,14 +145,14 @@ internal sealed class BusinessSetupFeature
         finally
         {
             password.Clear();
-            ownerPassword.Clear();
+            View.OwnerPassword.Clear();
         }
     }
 
     private void LoadModules()
     {
-        switches.Children.Clear();
-        if (shops.SelectedItem is not StagedShop shop) return;
+        View.Switches.Children.Clear();
+        if (View.Shops.SelectedItem is not StagedShop shop) return;
         foreach (ShopModules flag in Enum.GetValues<ShopModules>())
         {
             if (flag == ShopModules.None)
@@ -179,7 +168,7 @@ internal sealed class BusinessSetupFeature
             };
             box.Checked += (_, _) => ShowModuleDependency();
             box.Unchecked += (_, _) => ShowModuleDependency();
-            switches.Children.Add(box);
+            View.Switches.Children.Add(box);
         }
         host.RefreshTabOrder();
     }
@@ -187,7 +176,7 @@ internal sealed class BusinessSetupFeature
     private ShopModules SelectedModules()
     {
         ShopModules flags = ShopModules.None;
-        foreach (CheckBox box in switches.Children)
+        foreach (CheckBox box in View.Switches.Children)
         {
             if (box.IsChecked == true)
                 flags |= (ShopModules)box.Tag;
@@ -205,9 +194,9 @@ internal sealed class BusinessSetupFeature
         if (!workspace.DeveloperSignedIn) return;
         var password = View.ModuleDeveloperPassword;
         host.ClearValidation();
-        if (shops.SelectedItem is not StagedShop shop)
+        if (View.Shops.SelectedItem is not StagedShop shop)
         {
-            Invalid(shops, "Select a staged business.");
+            Invalid(View.Shops, "Select a staged business.");
             return;
         }
         ShopModules flags = SelectedModules();
@@ -218,12 +207,12 @@ internal sealed class BusinessSetupFeature
         }
         if (string.IsNullOrWhiteSpace(View.OwnerUsernameValue))
         {
-            Invalid(owner, "Enter the owner username.");
+            Invalid(View.OwnerUsername, "Enter the owner username.");
             return;
         }
-        if (ownerPassword.Password.Length == 0)
+        if (View.OwnerPassword.Password.Length == 0)
         {
-            Invalid(ownerPassword, "Enter the owner password.");
+            Invalid(View.OwnerPassword, "Enter the owner password.");
             return;
         }
         if (password.Password.Length == 0)
@@ -233,9 +222,9 @@ internal sealed class BusinessSetupFeature
         }
         try
         {
-            var rows = workspace.SaveModulesAndRefresh(password.Password, shop, flags, View.OwnerUsernameValue, ownerPassword.Password);
-            shops.ItemsSource = rows;
-            shops.SelectedItem = rows.First(x => x.Id == shop.Id);
+            var rows = workspace.SaveModulesAndRefresh(password.Password, shop, flags, View.OwnerUsernameValue, View.OwnerPassword.Password);
+            View.Shops.ItemsSource = rows;
+            View.Shops.SelectedItem = rows.First(x => x.Id == shop.Id);
             LoadModules();
             status.Text = "Modules saved.";
         }
@@ -247,7 +236,7 @@ internal sealed class BusinessSetupFeature
         finally
         {
             password.Clear();
-            ownerPassword.Clear();
+            View.OwnerPassword.Clear();
         }
     }
 }
