@@ -32,8 +32,8 @@ internal sealed partial class PurchaseWindow : Window
         Closing += (_, e) =>
         {
             if (busy) { e.Cancel = true; return; }
-            if (!AccessDenied && rows.Count > 0 && MessageBox.Show(this, "Discard unsaved purchase lines? Pending posting remains recoverable.",
-                "Close purchases", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) e.Cancel = true;
+            if (!AccessDenied && rows.Count > 0 && !ActionFeedback.Confirm(this, "Discard unsaved purchase lines? Pending posting remains recoverable.",
+                "Close purchases")) e.Cancel = true;
         };
         cash.TextChanged += (_, _) => { if (!refreshingPayment) paymentEdited = true; credit.IsChecked = false; UpdateBalance(); };
         upi.TextChanged += (_, _) => { if (!refreshingPayment) paymentEdited = true; upiConfirmed.IsChecked = false; credit.IsChecked = false; UpdateBalance(); };
@@ -240,7 +240,7 @@ internal sealed partial class PurchaseWindow : Window
         string message = pending.Receipt is { } receipt
             ? $"Purchase {receipt.Series}-{receipt.Number} saved: {scope.Currency} {Money(receipt.TotalPaise)}."
             : "Pending purchase was not committed. Review the lines before trying again.";
-        MessageBox.Show(this, message, "Purchase result", MessageBoxButton.OK, MessageBoxImage.Information);
+        ActionFeedback.Notify(this, message, "Purchase result", pending.Receipt is not null);
         var ack = await workspace.AcknowledgePurchaseAsync(scope, pending);
         if (!Accepted(ack)) return;
         if (pending.Receipt is not null)
@@ -264,9 +264,9 @@ internal sealed partial class PurchaseWindow : Window
         if (!string.IsNullOrWhiteSpace(reference.Text) && supplier is null)
             throw new ArgumentException("Select supplier for invoice reference.");
         var quote = SaleSettlement.Calculate(Total, cashAmount, upiAmount, cashAmount, isCredit, upiConfirmed.IsChecked == true);
-        if (MessageBox.Show(this, "Save purchase " + scope.Currency + " " + Money(Total) +
+        if (!ActionFeedback.Confirm(this, "Save purchase " + scope.Currency + " " + Money(Total) +
             "?\nCash: " + Money(cashAmount) + "\nUPI: " + Money(upiAmount) + "\nPayable: " + Money(quote.OutstandingPaise),
-            "Confirm purchase", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            "Confirm purchase")) return;
         var result = await workspace.PostPurchaseAsync(scope, rows.Select(r => r.Input).ToArray(), Total,
             supplier, reference.Text, cashAmount, upiAmount, upiConfirmed.IsChecked == true, isCredit);
         if (Accepted(result) && result.Value is { } pending) await FinishAsync(pending);

@@ -54,9 +54,8 @@ internal sealed partial class PosPreviewWindow : Window
         Closing += (_, e) =>
         {
             if (busy) { e.Cancel = true; return; }
-            if (!AccessDenied && cart.Lines.Count > 0 && MessageBox.Show(this,
-                "Discard the current cart? A pending checkout, if any, remains recoverable.", "Exit billing", MessageBoxButton.YesNo,
-                MessageBoxImage.Question) != MessageBoxResult.Yes) e.Cancel = true;
+            if (!AccessDenied && cart.Lines.Count > 0 && !ActionFeedback.Confirm(this,
+                "Discard the current cart? A pending checkout, if any, remains recoverable.", "Exit billing")) e.Cancel = true;
         };
     }
 
@@ -251,11 +250,10 @@ internal sealed partial class PosPreviewWindow : Window
                     " • Udhar " + Money(quote.OutstandingPaise) + " • Not posted";
                 return;
             }
-            if (MessageBox.Show(this, "Save invoice for " + scope.Currency + " " + Money(cart.TotalPaise) +
+            if (!ActionFeedback.Confirm(this, "Save invoice for " + scope.Currency + " " + Money(cart.TotalPaise) +
                 "? Change: " + Money(quote.ChangePaise) + "\nUdhar: " + Money(quote.OutstandingPaise) +
                 (due.HasValue ? "\nCustomer: " + customer!.Name + "\nDue: " + due.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : ""),
-                "Confirm payment", MessageBoxButton.YesNo,
-                MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                "Confirm payment")) return;
             var posted = await workspace.PostSaleAsync(scope, cart.Lines, cart.TotalPaise, cashAmount,
                 upiAmount, received, confirmed, customer?.Id, due);
             if (Accepted(posted) && posted.Value is { } outcome)
@@ -293,7 +291,7 @@ internal sealed partial class PosPreviewWindow : Window
         // A recovered request may already have printed before a crash. Never auto-print it.
         bool printNow = freshSale && pending.Receipt is not null && autoPrint.IsChecked == true && printChoice is not null;
         if (!printNow)
-            MessageBox.Show(this, text, "Checkout result", MessageBoxButton.OK, MessageBoxImage.Information);
+            ActionFeedback.Notify(this, text, "Checkout result", pending.Receipt is not null);
         var acknowledged = await workspace.AcknowledgeSaleAsync(scope, pending);
         if (Accepted(acknowledged))
         {
@@ -329,8 +327,7 @@ internal sealed partial class PosPreviewWindow : Window
             printChoice = null;
             autoPrint.Content = "Auto-print off (configure in Invoice history)";
             settlement.Text = savedMessage + " Printing failed or is uncertain. Check printer; reprint from history.";
-            MessageBox.Show(this, settlement.Text, "Invoice saved — print not confirmed",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            ActionFeedback.Notify(this, settlement.Text, "Invoice saved — print not confirmed", false);
         }
     }
 
@@ -356,8 +353,7 @@ internal sealed partial class PosPreviewWindow : Window
     private void RemoveClick(object sender, RoutedEventArgs e) { if (Ready && basket.SelectedIndex >= 0) { cart.RemoveAt(basket.SelectedIndex); RefreshCart(); } }
     private void ClearClick(object sender, RoutedEventArgs e)
     {
-        if (Ready && cart.Lines.Count > 0 && MessageBox.Show(this, "Clear unposted cart?", "Clear cart",
-            MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) { cart.Clear(); ResetCustomer(); RefreshCart(); }
+        if (Ready && cart.Lines.Count > 0 && ActionFeedback.Confirm(this, "Clear unposted cart?", "Clear cart")) { cart.Clear(); ResetCustomer(); RefreshCart(); }
     }
     private void ExitClick(object sender, RoutedEventArgs e) => Close();
     private async void KeyboardShortcut(object sender, KeyEventArgs e)

@@ -134,7 +134,7 @@ internal sealed partial class InventoryWindow : Window
         string message = pending.Receipt is { } receipt
             ? "Stock adjustment " + receipt.Series + "-" + receipt.Number + " saved."
             : "Pending adjustment was not saved. Refresh stock and recount.";
-        MessageBox.Show(this, message, "Stock count", MessageBoxButton.OK, MessageBoxImage.Information);
+        ActionFeedback.Notify(this, message, "Stock count", pending.Receipt is not null);
         if (Accepted(await workspace.AcknowledgeAdjustmentAsync(scope, pending)))
         {
             await LoadAsync(0);
@@ -164,7 +164,7 @@ internal sealed partial class InventoryWindow : Window
         string message = pending.Receipt is { } receipt
             ? "Opening stock " + receipt.Series + "-" + receipt.Number + " saved."
             : "Pending opening stock was not saved. Review the quantity before trying again.";
-        MessageBox.Show(this, message, "Opening stock", MessageBoxButton.OK, MessageBoxImage.Information);
+        ActionFeedback.Notify(this, message, "Opening stock", pending.Receipt is not null);
         if (Accepted(await workspace.AcknowledgeOpeningAsync(scope, pending)))
         {
             await LoadAsync(0);
@@ -184,9 +184,8 @@ internal sealed partial class InventoryWindow : Window
             if (reason.Text.Trim().Length < 3) throw new ArgumentException("Enter the reason for the difference.");
             long? addedCost = ticks > row.Source.Ticks && !string.IsNullOrWhiteSpace(cost.Text)
                 ? Parse(cost.Text, 100, 100_000_000_000) : null;
-            if (MessageBox.Show(this, difference.Text + "\nReason: " + reason.Text.Trim() +
-                "\nSave this stock adjustment? No payment will be created.", "Confirm stock count",
-                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (!ActionFeedback.Confirm(this, difference.Text + "\nReason: " + reason.Text.Trim() +
+                "\nSave this stock adjustment? No payment will be created.", "Confirm stock count")) return;
             var adjusted = await workspace.PostAdjustmentAsync(scope, row.Source, ticks, reason.Text, addedCost);
             if (Accepted(adjusted) && adjusted.Value is { } adjustment) await FinishAdjustmentAsync(adjustment);
             else if (!AccessDenied) status.Text += " Refresh and check the count before retrying.";
@@ -194,9 +193,8 @@ internal sealed partial class InventoryWindow : Window
         }
         if (ticks <= 0) throw new ArgumentException("Enter a positive opening quantity.");
         long? price = string.IsNullOrWhiteSpace(cost.Text) ? null : Parse(cost.Text, 100, 100_000_000_000);
-        if (MessageBox.Show(this, "Record " + quantity.Text + " " + row.Unit + " opening stock for " + row.Name +
-            "? This is recorded only once and does not create a purchase or payment.", "Confirm opening stock",
-            MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (!ActionFeedback.Confirm(this, "Record " + quantity.Text + " " + row.Unit + " opening stock for " + row.Name +
+            "? This is recorded only once and does not create a purchase or payment.", "Confirm opening stock")) return;
         var result = await workspace.PostOpeningAsync(scope,
             new ReceiptInput(row.Source.Id, row.Source.Revision, row.Source.UnitId, ticks, price));
         if (Accepted(result) && result.Value is { } pending) await FinishAsync(pending);

@@ -124,21 +124,22 @@ internal sealed class ActionFeedback
     internal void SetOutcomeButton(Button button, bool success)
     {
         button.Content = success ? "✓ Saved" : "Retry";
-        button.Background = new SolidColorBrush(success ? Color.FromRgb(21, 128, 61) : Color.FromRgb(185, 28, 28));
+        button.Background = ThemePalette.Get(success ? "SuccessText" : "ErrorText");
     }
     internal void ResetOutcomeButton(Button button)
     { button.Content = normalActionContent; button.Background = Teal.Clone(); }
 
-    internal void ShowOutcome(bool success, string title, string message)
+    // One native layout for outcomes, warnings and explicit confirmations.
+    private static (Window Dialog, Border Root, StackPanel Panel, Button Primary) BuildDialog(
+        Window owner, string title, string message, string symbol, Brush accent, bool confirmation)
     {
-        LastOutcome = success ? "success" : "failure";
-        var accent = new SolidColorBrush(success ? Color.FromRgb(21, 128, 61) : Color.FromRgb(185, 28, 28));
         var dialog = new Window
         {
             Title = title,
             Owner = owner,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Width = 420,
+            Width = Math.Min(440, SystemParameters.WorkArea.Width),
+            MaxHeight = Math.Max(200, SystemParameters.WorkArea.Height - 24),
             SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize,
             ShowInTaskbar = false,
@@ -146,25 +147,78 @@ internal sealed class ActionFeedback
             FontFamily = owner.FontFamily,
             FontSize = 14
         };
-        // Capture the opaque, margin-free client root, not an offset child.
         var panel = new StackPanel();
         var root = new Border { Background = Brushes.White, Padding = new Thickness(24), Child = panel };
-        panel.Children.Add(Copy(success ? "✓" : "!", 32, accent, true));
-        var heading = Copy(title, 22, Ink, true); heading.Margin = new Thickness(0, 5, 0, 8); panel.Children.Add(heading);
-        var bodyText = Copy(message, 14, Muted); bodyText.Margin = new Thickness(0, 0, 0, 18); panel.Children.Add(bodyText);
+        panel.Children.Add(Copy(symbol, 32, accent, true));
+        var heading = Copy(title, 22, Ink, true);
+        heading.Margin = new Thickness(0, 5, 0, 8);
+        panel.Children.Add(heading);
+        var bodyText = Copy(message, 14, Muted);
+        bodyText.Margin = new Thickness(0, 0, 0, 18);
+        panel.Children.Add(bodyText);
+        var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        if (confirmation)
+        {
+            var cancel = new Button
+            {
+                Content = "Cancel",
+                IsCancel = true,
+                IsDefault = true,
+                MinHeight = 38,
+                MinWidth = 100,
+                Margin = new Thickness(0, 0, 8, 0),
+                Padding = new Thickness(12, 6, 12, 6)
+            };
+            cancel.Click += (_, _) => dialog.DialogResult = false;
+            actions.Children.Add(cancel);
+            dialog.Loaded += (_, _) => cancel.Focus();
+        }
         var ok = new Button
         {
-            Content = "OK",
-            IsDefault = true,
-            IsCancel = true,
+            Content = confirmation ? "Confirm" : "OK",
+            IsDefault = !confirmation,
+            IsCancel = !confirmation,
             Background = accent,
             Foreground = Brushes.White,
             BorderThickness = new Thickness(0),
             MinHeight = 38,
-            Width = 110,
-            HorizontalAlignment = HorizontalAlignment.Right
+            MinWidth = 110,
+            Padding = new Thickness(12, 6, 12, 6)
         };
-        ok.Click += (_, _) => dialog.Close(); panel.Children.Add(ok); dialog.Content = root;
+        ok.Click += (_, _) =>
+        {
+            if (confirmation) dialog.DialogResult = true;
+            else dialog.Close();
+        };
+        actions.Children.Add(ok);
+        panel.Children.Add(actions);
+        dialog.Content = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = root
+        };
+        return (dialog, root, panel, ok);
+    }
+
+    internal static bool Confirm(Window owner, string message, string title)
+    {
+        var (dialog, _, _, _) = BuildDialog(owner, title, message, "?", Teal, true);
+        return dialog.ShowDialog() == true;
+    }
+
+    internal static void Notify(Window owner, string message, string title, bool success)
+    {
+        var (dialog, _, _, _) = BuildDialog(owner, title, message, success ? "✓" : "!",
+            ThemePalette.Get(success ? "SuccessText" : "WarningText"), false);
+        dialog.ShowDialog();
+    }
+
+    internal void ShowOutcome(bool success, string title, string message)
+    {
+        LastOutcome = success ? "success" : "failure";
+        var accent = (SolidColorBrush)ThemePalette.Get(success ? "SuccessText" : "ErrorText");
+        var (dialog, root, panel, ok) = BuildDialog(owner, title, message, success ? "✓" : "!", accent, false);
         if (!uiTest && SystemParameters.MenuAnimation)
             panel.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.8, 1, TimeSpan.FromMilliseconds(180))
             { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });

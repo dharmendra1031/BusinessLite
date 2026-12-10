@@ -133,8 +133,8 @@ internal sealed partial class PartyRegisterWindow : Window
     {
         if (busy || !save.IsEnabled) return;
         if (selected is not null && active.IsChecked == false && selected.Active &&
-            MessageBox.Show(this, "Deactivate this contact? Its identity and history will remain.",
-                "Confirm contact status", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            !ActionFeedback.Confirm(this, "Deactivate this contact? Its identity and history will remain.",
+                "Confirm contact status")) return;
         var role = customer.IsChecked == true
             ? supplier.IsChecked == true ? PartyTradingRole.Both : PartyTradingRole.Customer
             : supplier.IsChecked == true ? PartyTradingRole.Supplier : PartyTradingRole.None;

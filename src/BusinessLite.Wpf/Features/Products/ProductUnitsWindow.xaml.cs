@@ -88,9 +88,9 @@ internal sealed partial class ProductUnitsWindow : Window
             additions = [new AlternateUnitDraft(unit.Code, n, d)];
         }
 
-        if (retireSelected && MessageBox.Show(this,
+        if (retireSelected && !ActionFeedback.Confirm(this,
                 "Retire the selected unit? Its original identity and conversion will be preserved.",
-                "Confirm unit change", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                "Confirm unit change"))
             return;
 
         SetBusy(true);
@@ -156,8 +156,7 @@ internal sealed partial class ProductUnitsWindow : Window
         if (busy || !loaded || unitGrid.SelectedItem is not UnitDisplay selected ||
             existingCodes.SelectedItem is not string code) return;
         var unit = selected.Source;
-        if (MessageBox.Show(this, "Remove this barcode from the selected staged unit?", "Confirm removal",
-                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (!ActionFeedback.Confirm(this, "Remove this barcode from the selected staged unit?", "Confirm removal")) return;
         await SaveCatalogueAsync(() => workspace.ChangeUnitBarcodeAsync(product, unit.Id, code, true));
     }
 

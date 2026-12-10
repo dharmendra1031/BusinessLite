@@ -75,7 +75,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
                 !selected.Modules.HasFlag(ShopModules.Inventory)) return;
             if (!selected.InstallationSetupComplete || !selected.BusinessSetupComplete)
             {
-                MessageBox.Show(this, "Complete business setup before using inventory.", "Inventory");
+                ActionFeedback.Notify(this, "Complete business setup before using inventory.", "Inventory", false);
                 return;
             }
             var window = new InventoryWindow(workspaceState, selected) { Owner = this };
@@ -88,7 +88,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
                 !selected.Modules.HasFlag(ShopModules.Purchase)) return;
             if (!selected.InstallationSetupComplete || !selected.BusinessSetupComplete)
             {
-                MessageBox.Show(this, "Complete installation and business setup before posting purchases.", "Purchases");
+                ActionFeedback.Notify(this, "Complete installation and business setup before posting purchases.", "Purchases", false);
                 return;
             }
             var window = new PurchaseWindow(workspaceState, selected) { Owner = this };

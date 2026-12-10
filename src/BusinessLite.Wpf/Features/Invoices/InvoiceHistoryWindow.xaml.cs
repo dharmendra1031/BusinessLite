@@ -145,9 +145,8 @@ internal sealed partial class InvoiceHistoryWindow : Window
             status.Text = "Select invoice, printer and compatible paper.";
             return;
         }
-        if (MessageBox.Show(this, "Print original invoice " + selected.Number + " to " + name +
-            "? If already printed, this will be another copy.", "Confirm print", MessageBoxButton.YesNo,
-            MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (!ActionFeedback.Confirm(this, "Print original invoice " + selected.Number + " to " + name +
+            "? If already printed, this will be another copy.", "Confirm print")) return;
         SetBusy(true);
         try
         {
