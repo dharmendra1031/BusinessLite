@@ -118,11 +118,7 @@ public sealed partial class OwnerPreviewSession
             if (credit && (!scope.Modules.HasFlag(ShopModules.SupplierPayables) || supplier is null))
                 throw new ArgumentException("Select a supplier and enable payables for credit purchase.");
             string key = Guid.NewGuid().ToString("N");
-            using (var file = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                file.Write(System.Text.Encoding.ASCII.GetBytes(key));
-                file.Flush(true);
-            }
+            WritePendingMarker(marker, key);
             if (!licenceValid()) throw new UnauthorizedAccessException("A valid licence is required.");
             var receipt = IncomingStockWriter.PostPurchase(path, scope, key, lines, total, supplier, reference,
                 cash, upi, confirmed, credit);

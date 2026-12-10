@@ -138,11 +138,7 @@ public sealed partial class OwnerPreviewSession
                 Reason = reason,
                 UnitCost = unitCost
             })));
-            using (var file = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                file.Write(System.Text.Encoding.ASCII.GetBytes(key));
-                file.Flush(true);
-            }
+            WritePendingMarker(marker, key);
             Set("""
                 INSERT INTO NumberSequences(BusinessId,Type,Series,NextNumber) VALUES($b,'StockAdjustment','A',1)
                 ON CONFLICT(BusinessId,Type,Series) DO NOTHING;

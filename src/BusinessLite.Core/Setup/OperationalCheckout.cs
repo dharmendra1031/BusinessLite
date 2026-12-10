@@ -41,11 +41,7 @@ public sealed partial class OwnerPreviewSession
             ValidatePosPreviewCheckout(scope.BusinessId, scope.LocationId, scope.SettingsRevision,
                 lines, total, cash, upi, tender, confirmed, customerId, dueDate);
             string key = Guid.NewGuid().ToString("N");
-            using (var file = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                file.Write(System.Text.Encoding.ASCII.GetBytes(key));
-                file.Flush(true);
-            }
+            WritePendingMarker(marker, key);
             if (!licenceValid()) throw new UnauthorizedAccessException("A valid licence is required.");
             var receipt = SaleWriter.Post(path, scope, key, lines, total, cash, upi, tender, confirmed, customerId, dueDate);
             lastAccess = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -92,6 +88,14 @@ public sealed partial class OwnerPreviewSession
 
     private static FileStream LockSaleMarker(string marker) =>
         new(marker + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+    // Call while holding the operation's marker lock, before posting its document.
+    private static void WritePendingMarker(string marker, string key)
+    {
+        using var file = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        file.Write(System.Text.Encoding.ASCII.GetBytes(key));
+        file.Flush(true);
+    }
 
     private PendingSale? ReadPending(OwnerBusinessPreview scope, string marker, string documentType = "Sale")
     {

@@ -119,11 +119,7 @@ public sealed partial class OwnerPreviewSession
                 line.UnitCostPaise is < 0 or > 100_000_000_000)
                 throw new ArgumentException("Enter a positive quantity and valid unit cost.");
             string key = Guid.NewGuid().ToString("N");
-            using (var file = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                file.Write(System.Text.Encoding.ASCII.GetBytes(key));
-                file.Flush(true);
-            }
+            WritePendingMarker(marker, key);
             if (!licenceValid()) throw new UnauthorizedAccessException("A valid licence is required.");
             var receipt = IncomingStockWriter.PostOpening(path, scope, key, [line]);
             lastAccess = System.Diagnostics.Stopwatch.GetTimestamp();
