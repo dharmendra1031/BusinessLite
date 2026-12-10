@@ -249,6 +249,15 @@ internal static class SetupTests
         try { workspace.CompleteBusiness(shop, "owner", owner); throw new Exception("Invalid licence completed setup"); }
         catch (InvalidOperationException) { Check(!workspace.ReadDeveloperOverview().InstallationComplete, "Invalid licence leaves setup incomplete"); }
         valid = true;
+        var staleShop = shop;
+        shop = workspace.SaveModulesAndRefresh(shop, shop.Modules, "owner", owner).Single(x => x.Id == first);
+        Check(shop.Revision > staleShop.Revision, "Module save advances setup revision");
+        try { workspace.CompleteBusiness(staleShop, "owner", owner); throw new Exception("Stale setup revision accepted"); }
+        catch (InvalidOperationException)
+        {
+            Check(!workspace.ReadDeveloperOverview().InstallationComplete &&
+                !workspace.ListStagedBusinesses().Single(x => x.Id == first).SetupComplete, "Stale setup leaves both flags incomplete");
+        }
         try { workspace.CompleteBusiness(shop, "owner", "wrong"); throw new Exception("Wrong owner completed setup"); }
         catch (UnauthorizedAccessException) { Check(true, "Completion requires owner approval"); }
         using var db = LocalDatabase.Open(path);
