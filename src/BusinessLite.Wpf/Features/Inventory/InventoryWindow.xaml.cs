@@ -226,7 +226,7 @@ internal sealed partial class InventoryWindow : Window
         public string Name => Source.Name;
         public string Unit => Source.Unit;
         public string State => Source.EpochCount == 0 ? "Not initialized" : Source.EpochCount == 1 ? "Available" : "Review required";
-        public string Quantity => Source.Ticks is long ticks ? ((decimal)ticks / Source.Scale).ToString("0.######", CultureInfo.InvariantCulture) : "—";
-        public string Value => Source.ValuePaise is long value ? (value / 100m).ToString("0.00", CultureInfo.InvariantCulture) : "—";
+        public string Quantity => Source.Ticks is long ticks ? QuantityConversion.FormatQuantity((decimal)ticks / Source.Scale) : "—";
+        public string Value => Source.ValuePaise is long value ? ProductApplicationService.FormatPrice(value) : "—";
     }
 }

@@ -20,6 +20,9 @@ public static class QuantityConversion
         return (long)(value * scale);
     }
 
+    internal static string FormatQuantity(decimal quantity) =>
+        quantity.ToString("0.######", CultureInfo.InvariantCulture);
+
     public static long ToBaseTicks(long quantityTicks, int selectedTicksPerUnit,
         int baseTicksPerUnit, long numerator, long denominator)
     {

@@ -1,5 +1,4 @@
 using BusinessLite.Core.Parties;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -150,17 +149,16 @@ internal sealed partial class PosPreviewWindow : Window
     private void RefreshCart()
     {
         basket.ItemsSource = cart.Lines.Select(l => new PosLineDisplay(l)).ToArray();
-        total.Text = scope.Currency + " " + Money(cart.TotalPaise);
+        total.Text = scope.Currency + " " + ProductApplicationService.FormatPrice(cart.TotalPaise);
         SetCashPayment();
         settlement.Text = "";
         status.Text = (Operational ? "Billing • " : "Preview only • ") +
             (cart.Lines.Count == 0 ? "Cart is empty. Scan or select a product." : cart.Lines.Count + " cart lines.");
     }
 
-    private static string Money(long amount) => (amount / 100m).ToString("0.00", CultureInfo.InvariantCulture);
     private void SetCashPayment()
     {
-        cash.Text = Money(cart.TotalPaise);
+        cash.Text = ProductApplicationService.FormatPrice(cart.TotalPaise);
         tender.Text = cash.Text;
         upi.Text = "0.00";
         upiConfirmed.IsChecked = creditConfirmed.IsChecked = false;
@@ -177,7 +175,7 @@ internal sealed partial class PosPreviewWindow : Window
     private void FullUpi(object sender, RoutedEventArgs e)
     {
         if (!paymentOpen) return;
-        upi.Text = Money(cart.TotalPaise);
+        upi.Text = ProductApplicationService.FormatPrice(cart.TotalPaise);
         cash.Text = tender.Text = "0.00";
         upiConfirmed.IsChecked = creditConfirmed.IsChecked = false;
         upiConfirmed.Focus();
@@ -293,7 +291,7 @@ internal sealed partial class PosPreviewWindow : Window
         content.Children.Add(new TextBlock { Text = "Bill total", Foreground = ThemePalette.Get("Muted") });
         content.Children.Add(new TextBlock
         {
-            Text = scope.Currency + " " + Money(cart.TotalPaise),
+            Text = scope.Currency + " " + ProductApplicationService.FormatPrice(cart.TotalPaise),
             FontSize = 30,
             FontWeight = FontWeights.SemiBold,
             Foreground = ThemePalette.Get("Primary")
@@ -329,9 +327,9 @@ internal sealed partial class PosPreviewWindow : Window
                     else
                         ShowPaymentMode(mixedMode, "Mixed / partial payment");
                     paymentSummary.Text = (received < cashAmount
-                        ? "Cash short: " + scope.Currency + " " + Money(cashAmount - received)
-                        : "Change: " + scope.Currency + " " + Money(received - cashAmount)) +
-                        "\nOutstanding: " + scope.Currency + " " + Money(outstanding);
+                        ? "Cash short: " + scope.Currency + " " + ProductApplicationService.FormatPrice(cashAmount - received)
+                        : "Change: " + scope.Currency + " " + ProductApplicationService.FormatPrice(received - cashAmount)) +
+                        "\nOutstanding: " + scope.Currency + " " + ProductApplicationService.FormatPrice(outstanding);
                 }
                 _ = ReadPaymentQuote(cashAmount, upiAmount, received);
                 confirm.IsEnabled = true;
@@ -444,8 +442,8 @@ internal sealed partial class PosPreviewWindow : Window
             }
             if (!Operational)
             {
-                settlement.Text = "Verified preview • Change " + scope.Currency + " " + Money(quote.ChangePaise) +
-                    " • Udhar " + Money(quote.OutstandingPaise) + " • Not posted";
+                settlement.Text = "Verified preview • Change " + scope.Currency + " " + ProductApplicationService.FormatPrice(quote.ChangePaise) +
+                    " • Udhar " + ProductApplicationService.FormatPrice(quote.OutstandingPaise) + " • Not posted";
                 return;
             }
             if (quote != approved)
@@ -485,7 +483,7 @@ internal sealed partial class PosPreviewWindow : Window
     private async Task ConfirmOutcomeAsync(PendingSale pending, bool freshSale = false)
     {
         string text = pending.Receipt is { } receipt
-            ? $"Invoice {receipt.Series}-{receipt.Number} saved: {scope.Currency} {Money(receipt.TotalPaise)}."
+            ? $"Invoice {receipt.Series}-{receipt.Number} saved: {scope.Currency} {ProductApplicationService.FormatPrice(receipt.TotalPaise)}."
             : "No invoice was committed for the pending request. Review the cart before starting another sale.";
         // A recovered request may already have printed before a crash. Never auto-print it.
         bool printNow = freshSale && pending.Receipt is not null && autoPrint.IsChecked == true && printChoice is not null;
@@ -581,7 +579,7 @@ internal sealed partial class PosPreviewWindow : Window
     {
         public string Name => Source.Match.ProductName;
         public string Unit => Source.Match.Unit.UnitCode + " " + Source.Match.Unit.Numerator + "/" + Source.Match.Unit.Denominator;
-        public string Quantity => ((decimal)Source.QuantityTicks / Source.Match.Unit.TicksPerUnit).ToString("0.######", CultureInfo.InvariantCulture);
-        public string Amount => Money(Source.GrossPaise);
+        public string Quantity => QuantityConversion.FormatQuantity((decimal)Source.QuantityTicks / Source.Match.Unit.TicksPerUnit);
+        public string Amount => ProductApplicationService.FormatPrice(Source.GrossPaise);
     }
 }

@@ -130,7 +130,7 @@ internal sealed partial class ProductUnitsWindow : Window
         var unit = selected.Source;
         long? current = unit.IsBase ? product.SellingPricePaise : unit.SellingPriceOverridePaise;
         priceInput.Text = current.HasValue
-            ? (current.Value / 100m).ToString("0.00", CultureInfo.InvariantCulture) : "";
+            ? ProductApplicationService.FormatPrice(current) : "";
         existingCodes.ItemsSource = editorData.Barcodes.Where(c => c.ProductUnitId == unit.Id)
             .Select(c => c.Code).ToArray();
         existingCodes.SelectedIndex = 0;

@@ -2,6 +2,7 @@ using System.Data;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using BusinessLite.Core.Products;
 using BusinessLite.Core.Setup;
 using Microsoft.Reporting.NETCore;
 
@@ -86,7 +87,7 @@ internal static class InvoiceRenderer
         try
         {
             data.ReadXmlSchema(schema);
-            string Money(long value) => invoice.Currency + " " + (value / 100m).ToString("0.00", CultureInfo.InvariantCulture);
+            string Money(long value) => invoice.Currency + " " + ProductApplicationService.FormatPrice(value);
             var payment = new List<string>();
             if (invoice.Cash > 0) payment.Add("Cash: " + Money(invoice.Cash));
             if (invoice.Upi > 0) payment.Add("UPI: " + Money(invoice.Upi));

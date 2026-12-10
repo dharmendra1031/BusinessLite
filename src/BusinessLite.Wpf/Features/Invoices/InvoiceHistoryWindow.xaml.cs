@@ -1,7 +1,7 @@
-using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using BusinessLite.Core.Products;
 using BusinessLite.Core.Setup;
 using Microsoft.Win32;
 
@@ -216,6 +216,6 @@ internal sealed partial class InvoiceHistoryWindow : Window
         public string Number => Source.Number;
         public string Date => Source.Date;
         public string Customer => Source.Customer;
-        public string Total => (Source.TotalPaise / 100m).ToString("0.00", CultureInfo.InvariantCulture);
+        public string Total => ProductApplicationService.FormatPrice(Source.TotalPaise);
     }
 }

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -63,17 +62,16 @@ internal sealed partial class PurchaseWindow : Window
         finally { busy = false; tabs.IsEnabled = true; if (AccessDenied) Close(); }
     }
 
-    private static string Money(long amount) => (amount / 100m).ToString("0.00", CultureInfo.InvariantCulture);
     private long Total => rows.Sum(r => r.AmountPaise);
     private void Refresh()
     {
         basket.ItemsSource = rows.ToArray();
-        total.Text = scope.Currency + " " + Money(Total);
+        total.Text = scope.Currency + " " + ProductApplicationService.FormatPrice(Total);
         lineCount.Text = rows.Count + " lines";
         refreshingPayment = true;
         try
         {
-            if (!paymentEdited) { cash.Text = Money(Total); upi.Text = "0.00"; }
+            if (!paymentEdited) { cash.Text = ProductApplicationService.FormatPrice(Total); upi.Text = "0.00"; }
             // A changed basket must be explicitly reconfirmed, even when payment amounts are retained.
             upiConfirmed.IsChecked = credit.IsChecked = false;
         }
@@ -87,8 +85,8 @@ internal sealed partial class PurchaseWindow : Window
         {
             long paid = QuantityConversion.ParseScaled(cash.Text, 100, QuantityConversion.MaximumLinePaise) +
                 QuantityConversion.ParseScaled(upi.Text, 100, QuantityConversion.MaximumLinePaise);
-            balance.Text = paid > Total ? "Payment exceeds total by " + Money(paid - Total) :
-                "Remaining to pay: " + scope.Currency + " " + Money(Total - paid);
+            balance.Text = paid > Total ? "Payment exceeds total by " + ProductApplicationService.FormatPrice(paid - Total) :
+                "Remaining to pay: " + scope.Currency + " " + ProductApplicationService.FormatPrice(Total - paid);
         }
         catch (ArgumentException) { balance.Text = "Enter valid payment amounts."; }
     }
@@ -114,8 +112,8 @@ internal sealed partial class PurchaseWindow : Window
             var unit = choice.Source;
             var baseUnit = selected.Units.Single(u => u.IsBase);
             var (_, _, baseTicks, amount) = ReadLineAmounts(unit, baseUnit);
-            linePreview.Text = "Line total: " + scope.Currency + " " + Money(amount) +
-                " • " + ((decimal)baseTicks / baseUnit.TicksPerUnit).ToString("0.######", CultureInfo.InvariantCulture) +
+            linePreview.Text = "Line total: " + scope.Currency + " " + ProductApplicationService.FormatPrice(amount) +
+                " • " + QuantityConversion.FormatQuantity((decimal)baseTicks / baseUnit.TicksPerUnit) +
                 " " + baseUnit.UnitCode;
         }
         catch (ArgumentException) { linePreview.Text = "Check quantity and purchase rate."; }
@@ -133,11 +131,11 @@ internal sealed partial class PurchaseWindow : Window
         if (!Accepted(result) || result.Value is not { } info) return;
         currentInfo = info;
         itemInfo.Text = info.LastRatePaise is long last
-            ? "Last rate: " + scope.Currency + " " + Money(last) + " • " + info.LastDate +
+            ? "Last rate: " + scope.Currency + " " + ProductApplicationService.FormatPrice(last) + " • " + info.LastDate +
                 (string.IsNullOrEmpty(info.LastSupplier) ? "" : " • " + info.LastSupplier)
             : "No previous purchase for this unit.";
         if (info.Stock is decimal stock)
-            itemInfo.Text += "\nCurrent stock: " + stock.ToString("0.######", CultureInfo.InvariantCulture) + " " + info.BaseUnit;
+            itemInfo.Text += "\nCurrent stock: " + QuantityConversion.FormatQuantity(stock) + " " + info.BaseUnit;
         useLastRate.IsEnabled = info.LastRatePaise.HasValue;
     }
 
@@ -150,7 +148,7 @@ internal sealed partial class PurchaseWindow : Window
 
     private void UseLastRateClick(object sender, RoutedEventArgs e)
     {
-        if (!busy && currentInfo?.LastRatePaise is long last) { rate.Text = Money(last); quantity.Focus(); }
+        if (!busy && currentInfo?.LastRatePaise is long last) { rate.Text = ProductApplicationService.FormatPrice(last); quantity.Focus(); }
     }
 
     private async Task SearchAsync()
@@ -227,7 +225,7 @@ internal sealed partial class PurchaseWindow : Window
             selected = product; selection.Text = product.Name;
             units.ItemsSource = product.Units.Select(u => new UnitChoice(u)).ToArray();
             units.SelectedItem = units.Items.Cast<UnitChoice>().Single(u => u.Source.Id == row.Input.UnitId);
-            quantity.Text = row.Quantity.ToString("0.######", CultureInfo.InvariantCulture);
+            quantity.Text = QuantityConversion.FormatQuantity(row.Quantity);
             rate.Text = row.Rate;
             await LoadItemInfoAsync();
             status.Text = "Change quantity or rate, then select Add / update line.";
@@ -252,8 +250,8 @@ internal sealed partial class PurchaseWindow : Window
     });
     private void SupplierClearClick(object sender, RoutedEventArgs e)
     { if (!busy) { suppliers.ItemsSource = null; supplierSearch.Clear(); reference.Clear(); } }
-    private void FullCash(object sender, RoutedEventArgs e) { if (!busy) { cash.Text = Money(Total); upi.Text = "0.00"; paymentEdited = false; } }
-    private void FullUpi(object sender, RoutedEventArgs e) { if (!busy) { cash.Text = "0.00"; upi.Text = Money(Total); } }
+    private void FullCash(object sender, RoutedEventArgs e) { if (!busy) { cash.Text = ProductApplicationService.FormatPrice(Total); upi.Text = "0.00"; paymentEdited = false; } }
+    private void FullUpi(object sender, RoutedEventArgs e) { if (!busy) { cash.Text = "0.00"; upi.Text = ProductApplicationService.FormatPrice(Total); } }
 
     private async Task<bool> ResolveAsync()
     {
@@ -266,7 +264,7 @@ internal sealed partial class PurchaseWindow : Window
     private async Task FinishAsync(PendingPurchase pending)
     {
         string message = pending.Receipt is { } receipt
-            ? $"Purchase {receipt.Series}-{receipt.Number} saved: {scope.Currency} {Money(receipt.TotalPaise)}."
+            ? $"Purchase {receipt.Series}-{receipt.Number} saved: {scope.Currency} {ProductApplicationService.FormatPrice(receipt.TotalPaise)}."
             : "Pending purchase was not committed. Review the lines before trying again.";
         ActionFeedback.Notify(this, message, "Purchase result", pending.Receipt is not null);
         var ack = await workspace.AcknowledgePurchaseAsync(scope, pending);
@@ -292,8 +290,8 @@ internal sealed partial class PurchaseWindow : Window
         if (!string.IsNullOrWhiteSpace(reference.Text) && supplier is null)
             throw new ArgumentException("Select supplier for invoice reference.");
         var quote = SaleSettlement.Calculate(Total, cashAmount, upiAmount, cashAmount, isCredit, upiConfirmed.IsChecked == true);
-        if (!ActionFeedback.Confirm(this, "Save purchase " + scope.Currency + " " + Money(Total) +
-            "?\nCash: " + Money(cashAmount) + "\nUPI: " + Money(upiAmount) + "\nPayable: " + Money(quote.OutstandingPaise),
+        if (!ActionFeedback.Confirm(this, "Save purchase " + scope.Currency + " " + ProductApplicationService.FormatPrice(Total) +
+            "?\nCash: " + ProductApplicationService.FormatPrice(cashAmount) + "\nUPI: " + ProductApplicationService.FormatPrice(upiAmount) + "\nPayable: " + ProductApplicationService.FormatPrice(quote.OutstandingPaise),
             "Confirm purchase")) return;
         var result = await workspace.PostPurchaseAsync(scope, rows.Select(r => r.Input).ToArray(), Total,
             supplier, reference.Text, cashAmount, upiAmount, upiConfirmed.IsChecked == true, isCredit);
@@ -333,7 +331,7 @@ internal sealed partial class PurchaseWindow : Window
     private sealed record SupplierChoice(PartyContact Source)
     { public string Label => Source.Name + " • " + (Source.Phone ?? "No phone") + " • #" + Source.Id; }
     private sealed record PurchaseRow(ReceiptInput Input, string Name, string Unit, decimal Quantity, long AmountPaise)
-    { public string Rate => Money(Input.UnitCostPaise ?? 0); public string Amount => Money(AmountPaise); }
+    { public string Rate => ProductApplicationService.FormatPrice(Input.UnitCostPaise ?? 0); public string Amount => ProductApplicationService.FormatPrice(AmountPaise); }
     private sealed record HistoryRow(InvoiceListRow Source)
-    { public string Number => Source.Number; public string Date => Source.Date; public string Supplier => Source.Customer; public string Total => Money(Source.TotalPaise); }
+    { public string Number => Source.Number; public string Date => Source.Date; public string Supplier => Source.Customer; public string Total => ProductApplicationService.FormatPrice(Source.TotalPaise); }
 }

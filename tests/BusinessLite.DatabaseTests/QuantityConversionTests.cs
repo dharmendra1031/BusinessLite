@@ -13,6 +13,12 @@ internal static class QuantityConversionTests
         Reject<ArgumentException>(() => QuantityConversion.ParseScaled("100.01", 100, 10000), "Input exceeds maximum");
         Reject<ArgumentException>(() => QuantityConversion.ParseScaled("", 100, 10000), "Blank input");
 
+        Check(ProductApplicationService.FormatPrice(10050) == "100.50", "Amount formatting");
+        Check(ProductApplicationService.FormatPrice(0) == "0.00", "Zero amount formatting");
+        Check(ProductApplicationService.FormatPrice(null) == "Not set", "Unset price formatting");
+        Check(QuantityConversion.FormatQuantity(1.250m) == "1.25", "Fractional quantity formatting");
+        Check(QuantityConversion.FormatQuantity(0.000001m) == "0.000001", "Six-decimal quantity formatting");
+
         long received = QuantityConversion.ToBaseTicks(10_000, 1000, 1000, 100, 1)
             + QuantityConversion.ToBaseTicks(25_000, 1000, 1000, 1, 1);
         long sold = QuantityConversion.ToBaseTicks(1, 1, 1000, 50, 1)
