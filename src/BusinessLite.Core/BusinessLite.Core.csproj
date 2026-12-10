@@ -9,12 +9,6 @@
     <InternalsVisibleTo Include="BusinessLite.Wpf" />
     <InternalsVisibleTo Include="BusinessLite.Wpf.Tests" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
-    <EmbeddedResource Include="Database/SchemaV1.sql" LogicalName="BusinessLite.SchemaV1.sql" />
-    <EmbeddedResource Include="Database/SchemaV2.sql" LogicalName="BusinessLite.SchemaV2.sql" />
-    <EmbeddedResource Include="Database/SchemaV4.sql" LogicalName="BusinessLite.SchemaV4.sql" />
-    <EmbeddedResource Include="Database/SchemaV5.sql" LogicalName="BusinessLite.SchemaV5.sql" />
-    <EmbeddedResource Include="Database/SchemaV6.sql" LogicalName="BusinessLite.SchemaV6.sql" />
-    <EmbeddedResource Include="Database/SchemaV7.sql" LogicalName="BusinessLite.SchemaV7.sql" />
-    <EmbeddedResource Include="Database/SchemaV8.sql" LogicalName="BusinessLite.SchemaV8.sql" />
+    <EmbeddedResource Include="Database/Schema.sql" LogicalName="BusinessLite.Schema.sql" />
   </ItemGroup>
 </Project>

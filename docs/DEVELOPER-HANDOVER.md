@@ -18,7 +18,7 @@ dotnet run --project src/BusinessLite.Wpf -c Release -- --development
 
 In Visual Studio open BusinessLite.slnx, select BusinessLite.Wpf as the startup project and select its Development launch profile. The initializer checks the pinned existing security dependency; do not force-reset a mismatched checkout.
 
-The development database is `%LOCALAPPDATA%\BusinessLite-Development\Wpf\Development.db`. The development licence state and logs are in the same directory. Do not delete or overwrite an existing database to fix a startup issue. Do not use customer data in tests. Initial package/dependency restore requires internet; normal development runs locally.
+The development database is `%LOCALAPPDATA%\BusinessLite-Development\Wpf\BusinessLite.db`. The development licence state and logs are in the same directory. The current development baseline is fresh-only (schema version 9, `Database/Schema.sql`); older versions are rejected without migration. The retired Development.db filename is not opened or imported by WPF. Do not delete or overwrite an existing database automatically. Do not use customer data in tests. Initial package/dependency restore requires internet; normal development runs locally.
 
 ## 2. Understand the project in three parts
 

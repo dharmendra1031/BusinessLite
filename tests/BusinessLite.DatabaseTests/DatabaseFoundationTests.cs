@@ -56,7 +56,7 @@ public sealed class DatabaseFoundationTests
             Check(!File.Exists(path), "Missing DB not created");
             LocalDatabase.Create(path);
             using var connection = LocalDatabase.Open(path);
-            Check(Convert.ToInt64(Scalar("PRAGMA user_version;")) == 8, "Schema version");
+            Check(Convert.ToInt64(Scalar("PRAGMA user_version;")) == LocalDatabase.SchemaVersion, "Schema version");
             Check(Convert.ToInt64(Scalar("PRAGMA foreign_keys;")) == 1, "Foreign keys enabled");
             Check(Convert.ToInt64(Scalar("PRAGMA synchronous;")) == 2, "FULL durability");
             Check((string?)Scalar("PRAGMA journal_mode;") == "wal", "WAL");
@@ -129,9 +129,10 @@ public sealed class DatabaseFoundationTests
             }
             Run("PRAGMA user_version=999;");
             Reject<InvalidOperationException>("Unknown newer schema rejected", () => { using var db = LocalDatabase.Open(path); });
-            Run("PRAGMA user_version=1;");
-            Reject<InvalidOperationException>("Older schema requires controlled upgrade", () => { using var db = LocalDatabase.Open(path); });
             Run("PRAGMA user_version=8;");
+            Reject<InvalidOperationException>("Legacy schema rejected without upgrade", () => { using var db = LocalDatabase.Open(path); });
+            Check(Convert.ToInt64(Scalar("PRAGMA user_version;")) == 8, "Rejected legacy database left unchanged");
+            Run($"PRAGMA user_version={LocalDatabase.SchemaVersion};");
             var foreign = Path.Combine(folder, "foreign.db");
             using (var db = new SqliteConnection($"Data Source={foreign};Pooling=False"))
             { db.Open(); }
@@ -197,8 +198,6 @@ public sealed class DatabaseFoundationTests
             Constraint("Duplicate payment drawer movement", "INSERT INTO CashRegisterMovements(BusinessId,LocationId,SessionId,PaymentId,DeltaPaise,Kind,CreatedUtc,ActorUserId,RequestKey) VALUES(1,1,1,1,1000,'Payment','2026-12-05T00:00:00Z',1,'drawer-2');");
             Check((string?)Scalar("PRAGMA integrity_check;") == "ok", "Transaction schema integrity");
             Check(Scalar("PRAGMA foreign_key_check;") is null, "Transaction schema foreign keys");
-
-            UnitSchemaUpgradeTests.Run(folder);
 
             object? Scalar(string sql)
             {
