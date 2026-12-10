@@ -2,16 +2,25 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="BusinessLite — Inventory" Width="1050" Height="700" MinWidth="780" MinHeight="530"
-        WindowStartupLocation="CenterOwner" Background="#F4F7FC" PreviewKeyDown="KeyboardShortcut">
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource CanvasBrush}" PreviewKeyDown="KeyboardShortcut" FontFamily="Segoe UI" FontSize="13">
     <Window.Resources>
-        <Style TargetType="Button"><Setter Property="Padding" Value="10,6" /><Setter Property="Margin" Value="3" /></Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/BusinessLite.Wpf;component/Themes/ThemeResources.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style TargetType="TextBox" BasedOn="{StaticResource CommonTextBox}" />
+            <Style TargetType="ComboBox" BasedOn="{StaticResource CommonComboBox}" />
+            <Style TargetType="DataGrid" BasedOn="{StaticResource CommonDataGrid}" />
+            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource CommonColumnHeader}" />
+            <Style TargetType="Button" BasedOn="{StaticResource CommonButton}"><Setter Property="Padding" Value="10,6" /><Setter Property="Margin" Value="3" /></Style>
+        </ResourceDictionary>
     </Window.Resources>
     <DockPanel>
-        <Border DockPanel.Dock="Top" Background="#132744" Padding="14">
+        <Border DockPanel.Dock="Top" Background="{StaticResource NavyBrush}" Padding="14">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="Close" Click="CloseClick" />
                 <StackPanel><TextBlock Text="Inventory" FontSize="24" Foreground="White" FontWeight="SemiBold" />
-                    <TextBlock x:Name="identity" Foreground="#D4E3F6" /></StackPanel>
+                    <TextBlock x:Name="identity" Foreground="{StaticResource HeaderTextBrush}" /></StackPanel>
             </DockPanel>
         </Border>
         <TextBlock DockPanel.Dock="Bottom" x:Name="status" Margin="12" TextWrapping="Wrap" />
@@ -37,7 +46,7 @@
             </DockPanel>
             <Grid Grid.Row="1" Margin="0,12,0,0">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
-                <Border BorderBrush="#D5DFEB" BorderThickness="1" Background="White" Padding="10" Margin="0,0,10,0">
+                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Background="{StaticResource SurfaceBrush}" Padding="10" Margin="0,0,10,0">
                     <StackPanel x:Name="openingPanel">
                         <TextBlock x:Name="selectedName" Text="Select a product" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock x:Name="quantityLabel" Text="Opening quantity" Margin="0,6,0,0" />
@@ -49,7 +58,7 @@
                         </StackPanel>
                         <TextBlock x:Name="costLabel" Text="Purchase cost per base unit (optional)" Margin="0,6,0,0" TextWrapping="Wrap" />
                         <TextBox x:Name="cost" Height="30" MaxLength="20" />
-                        <Button x:Name="save" Content="Save opening stock" Click="SaveClick" Background="#19488F" Foreground="White" />
+                        <Button x:Name="save" Content="Save opening stock" Click="SaveClick" Background="{StaticResource PrimaryBrush}" Foreground="White" />
                     </StackPanel>
                 </Border>
                 <DockPanel Grid.Column="1">

@@ -44,3 +44,6 @@ Retain ADR-001 budgets as targets, not measurements. Virtualize large lists; do 
 - No screenshots, mockups or UI implementation are claimed by this document.
 
 No application coding or database selection in this phase. All changes remain in BusinessLite development; business_saas stays paused.
+
+## IBDAA-inspired native control consistency — Batch 01
+Source reference: IBDAA Atelier development a26371c (`_Layout.cshtml`, `site.css`, `kuwait-ui.css`, `Booking.cshtml`). Reuse existing ThemeResources.xaml; navy-blue BusinessLite identity preserved rather than copying maroon tailoring palette. Shared keyed button/textbox/combobox/grid/header styles, native WPF templates and focus behavior retained. Seven existing operational windows (POS, Purchase, Inventory, Invoice History, Parties, Product Units, Database Studio) now merge shared styles and use centralized colors. Screen-specific sizes and explicit actions retained. Setup shell and embedded master editor layouts are deliberately unchanged this batch; dashboard, shared feedback, POS payment popup and full DPI/visual acceptance are subsequent tasks. No database, business transaction, runtime dependency or RDLC change. Source implementation only until CI and physical screen acceptance.

@@ -13,4 +13,61 @@
     <SolidColorBrush x:Key="ErrorBackgroundBrush" Color="#FEF2F2" />
     <SolidColorBrush x:Key="GridHeaderBrush" Color="#F6F8FC" />
     <SolidColorBrush x:Key="GridLineBrush" Color="#E9EDF4" />
+
+    <!-- Shared native controls. Retain WPF templates, focus, keyboard and accessibility behaviour. -->
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ToolbarBrush" Color="#EAF0F8" />
+    <SolidColorBrush x:Key="HeaderTextBrush" Color="#D4E3F6" />
+    <SolidColorBrush x:Key="SuccessTextBrush" Color="#15803D" />
+    <SolidColorBrush x:Key="WarningTextBrush" Color="#B45309" />
+
+    <Style x:Key="CommonButton" TargetType="Button">
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="12,5" />
+        <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+        <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style x:Key="CommonPrimaryButton" TargetType="Button" BasedOn="{StaticResource CommonButton}">
+        <Setter Property="Background" Value="{StaticResource PrimaryBrush}" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+    </Style>
+    <Style x:Key="CommonTextBox" TargetType="TextBox">
+        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="Padding" Value="7,4" />
+        <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="CommonComboBox" TargetType="ComboBox">
+        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="Padding" Value="6,3" />
+        <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="CommonColumnHeader" TargetType="DataGridColumnHeader">
+        <Setter Property="Background" Value="{StaticResource GridHeaderBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="8,6" />
+    </Style>
+    <Style x:Key="CommonDataGrid" TargetType="DataGrid">
+        <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="HeadersVisibility" Value="Column" />
+        <Setter Property="MinRowHeight" Value="30" />
+        <Setter Property="AlternatingRowBackground" Value="{StaticResource CanvasBrush}" />
+        <Setter Property="GridLinesVisibility" Value="Horizontal" />
+        <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource GridLineBrush}" />
+        <Setter Property="ColumnHeaderStyle" Value="{StaticResource CommonColumnHeader}" />
+        <Setter Property="EnableRowVirtualization" Value="True" />
+        <Setter Property="EnableColumnVirtualization" Value="True" />
+    </Style>
 </ResourceDictionary>

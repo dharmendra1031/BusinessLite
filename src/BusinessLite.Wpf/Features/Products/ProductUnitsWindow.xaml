@@ -4,23 +4,27 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Units, barcodes and prices" Width="780" Height="690"
         MinWidth="440" MinHeight="380" WindowStartupLocation="CenterOwner"
-        ShowInTaskbar="False" Background="#F4F7FC">
+        ShowInTaskbar="False" Background="{DynamicResource CanvasBrush}" FontFamily="Segoe UI" FontSize="13">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/BusinessLite.Wpf;component/Themes/ThemeResources.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <Style TargetType="{x:Type DataGridColumnHeader}">
-                <Setter Property="Background" Value="{StaticResource GridHeaderBrush}" />
-                <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="Padding" Value="8" />
+            <Style TargetType="Button" BasedOn="{StaticResource CommonButton}" />
+            <Style TargetType="TextBox" BasedOn="{StaticResource CommonTextBox}" />
+            <Style TargetType="ComboBox" BasedOn="{StaticResource CommonComboBox}" />
+            <Style TargetType="DataGrid" BasedOn="{StaticResource CommonDataGrid}" />
+            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource CommonColumnHeader}">
+            <Setter Property="Background" Value="{StaticResource GridHeaderBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="8" />
             </Style>
-            <Style x:Key="PrimaryAction" TargetType="Button">
-                <Setter Property="Background" Value="{StaticResource PrimaryBrush}" />
-                <Setter Property="Foreground" Value="White" />
-                <Setter Property="BorderThickness" Value="0" />
-                <Setter Property="MinHeight" Value="36" />
+            <Style x:Key="PrimaryAction" TargetType="Button" BasedOn="{StaticResource CommonPrimaryButton}">
+            <Setter Property="Background" Value="{StaticResource PrimaryBrush}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="MinHeight" Value="36" />
             </Style>
         </ResourceDictionary>
     </Window.Resources>
@@ -32,9 +36,9 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <StackPanel>
-            <TextBlock x:Name="heading" FontSize="20" FontWeight="SemiBold" Foreground="#132744" TextWrapping="Wrap" />
+            <TextBlock x:Name="heading" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource NavyBrush}" TextWrapping="Wrap" />
             <TextBlock Text="Base unit is fixed. Replacement preserves the original unit identity."
-                       TextWrapping="Wrap" Foreground="#475569" Margin="0,6,0,12" />
+                       TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,12" />
         </StackPanel>
         <DataGrid Grid.Row="1" x:Name="unitGrid" AutoGenerateColumns="False"
                   IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
@@ -88,7 +92,7 @@
         <DockPanel Grid.Row="3" Margin="0,10,0,0">
             <Button x:Name="closeButton" DockPanel.Dock="Right" Content="Close" Click="CloseClick"
                     Padding="16,7" Margin="8,0,0,0" />
-            <TextBlock x:Name="message" TextWrapping="Wrap" Foreground="#475569" VerticalAlignment="Center" />
+            <TextBlock x:Name="message" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
         </DockPanel>
     </Grid>
 </Window>

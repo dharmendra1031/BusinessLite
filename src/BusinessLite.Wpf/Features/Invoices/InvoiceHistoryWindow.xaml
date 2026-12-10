@@ -2,7 +2,19 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Invoice history" Width="800" Height="530" MinWidth="650" MinHeight="380"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="#F4F7FC">
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource CanvasBrush}" FontFamily="Segoe UI" FontSize="13">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/BusinessLite.Wpf;component/Themes/ThemeResources.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style TargetType="Button" BasedOn="{StaticResource CommonButton}" />
+            <Style TargetType="TextBox" BasedOn="{StaticResource CommonTextBox}" />
+            <Style TargetType="ComboBox" BasedOn="{StaticResource CommonComboBox}" />
+            <Style TargetType="DataGrid" BasedOn="{StaticResource CommonDataGrid}" />
+            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource CommonColumnHeader}" />
+        </ResourceDictionary>
+    </Window.Resources>
     <DockPanel Margin="16">
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
             <TextBlock Text="Invoice history" FontSize="24" FontWeight="SemiBold" />
@@ -16,20 +28,20 @@
                     <ComboBoxItem Content="80mm" Tag="Thermal80" />
                     <ComboBoxItem Content="A4" Tag="A4" />
                 </ComboBox>
-                <Button x:Name="export" Content="Save receipt PDF" Click="ExportClick" Padding="12,7" Background="#19488F" Foreground="White" />
+                <Button x:Name="export" Content="Save receipt PDF" Click="ExportClick" Padding="12,7" Background="{StaticResource PrimaryBrush}" Foreground="White" />
                 <Button Content="Close" Click="CloseClick" Padding="12,7" Margin="6,0" />
             </WrapPanel>
             <WrapPanel Margin="0,8,0,0">
                 <ComboBox x:Name="printer" Width="220" SelectionChanged="PrinterChanged" AutomationProperties.Name="Windows printer" />
                 <ComboBox x:Name="printerPaper" Width="180" Margin="6,0" DisplayMemberPath="Label" AutomationProperties.Name="Printer paper" />
                 <Button x:Name="refreshPrinters" Content="Refresh printers" Click="RefreshPrintersClick" Padding="8,5" />
-                <Button x:Name="print" Content="Print" Click="PrintClick" Padding="12,7" Margin="6,0" Background="#19488F" Foreground="White" />
+                <Button x:Name="print" Content="Print" Click="PrintClick" Padding="12,7" Margin="6,0" Background="{StaticResource PrimaryBrush}" Foreground="White" />
                 <Button x:Name="useAutoPrint" Content="Use for auto-print" Click="UseAutoPrintClick" Padding="8,5" Margin="6,0" />
             </WrapPanel>
             <TextBlock x:Name="status" TextWrapping="Wrap" Margin="0,8,0,0" />
         </StackPanel>
         <DataGrid x:Name="register" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                  SelectionMode="Single" EnableRowVirtualization="True" AlternatingRowBackground="#F4F7FC">
+                  SelectionMode="Single" EnableRowVirtualization="True" AlternatingRowBackground="{StaticResource CanvasBrush}">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Invoice" Binding="{Binding Number}" Width="*" />
                 <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="*" />

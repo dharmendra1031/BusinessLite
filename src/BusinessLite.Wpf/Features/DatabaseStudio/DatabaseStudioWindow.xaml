@@ -2,9 +2,21 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="SQLite Management Studio" Width="620" SizeToContent="Height"
-        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False">
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False" FontFamily="Segoe UI" FontSize="13">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/BusinessLite.Wpf;component/Themes/ThemeResources.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style TargetType="Button" BasedOn="{StaticResource CommonButton}" />
+            <Style TargetType="TextBox" BasedOn="{StaticResource CommonTextBox}" />
+            <Style TargetType="ComboBox" BasedOn="{StaticResource CommonComboBox}" />
+            <Style TargetType="DataGrid" BasedOn="{StaticResource CommonDataGrid}" />
+            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource CommonColumnHeader}" />
+        </ResourceDictionary>
+    </Window.Resources>
     <StackPanel Margin="22">
-        <TextBlock Text="SQLite Management Studio" FontSize="22" FontWeight="SemiBold" Foreground="#132744" />
+        <TextBlock Text="SQLite Management Studio" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource NavyBrush}" />
         <TextBlock Margin="0,8,0,14" TextWrapping="Wrap"
                    Text="Create a separate editable database snapshot and open it in DB Browser for SQLite. Changes do not apply to the original database. The copy contains private business and authentication data; keep it in a restricted local folder and delete it when no longer needed." />
         <TextBlock Text="Developer password" FontWeight="SemiBold" />
@@ -19,7 +31,7 @@
             <Button DockPanel.Dock="Right" Content="Browse" Click="ChooseFolder" Padding="12,6" />
             <TextBox x:Name="folderPath" IsReadOnly="True" AutomationProperties.Name="Snapshot folder" />
         </DockPanel>
-        <TextBlock Text="Official download: https://sqlitebrowser.org/dl/" TextWrapping="Wrap" Foreground="#475569" />
+        <TextBlock Text="Official download: https://sqlitebrowser.org/dl/" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
         <WrapPanel Margin="0,14,0,0">
             <Button x:Name="openButton" Content="Create copy and open" Click="OpenStudio" Padding="16,9" Margin="0,0,8,0" />
             <Button x:Name="closeButton" Content="Close" Click="CloseStudio" Padding="16,9" />
