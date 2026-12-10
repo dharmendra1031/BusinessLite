@@ -126,6 +126,90 @@ public sealed class RecoveryTests
         }
     }
 
+    [Fact]
+    public void ThousandCustomersScaleAndRemainIndependent()
+    {
+        const int count = 1000;
+        string folder = Path.Combine(Path.GetTempPath(), "BusinessLite-ThousandCustomers-" + Guid.NewGuid().ToString("N"));
+        var now = DateTime.UtcNow;
+        using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var trusted = new Dictionary<string, string> { ["test-only"] = signer.ExportSubjectPublicKeyInfoPem() };
+        var machines = new string[count];
+        var requests = new string[count];
+        var paths = new string[count];
+        var issueMilliseconds = new double[count];
+        var validator = new EcdsaLicenseValidator();
+        try
+        {
+            var issuer = new LicenseIssuer(folder, signer, "test-only", trusted);
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < count; i++)
+            {
+                using var device = new TestDevice();
+                machines[i] = device.GetMachineCode();
+                requests[i] = new ActivationRequestGenerator(device).Generate("BusinessLite", now);
+                long start = System.Diagnostics.Stopwatch.GetTimestamp();
+                paths[i] = issuer.Issue(requests[i], "BusinessLite", i + 1, 1, 365, now);
+                issueMilliseconds[i] = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            }
+            Console.WriteLine($"ISSUE count={count} total_ms={elapsed.ElapsedMilliseconds} first_ms={issueMilliseconds[0]:F2} last_ms={issueMilliseconds[^1]:F2} p95_ms={issueMilliseconds.Order().ElementAt(949):F2}");
+
+            Assert.Equal(count, machines.Distinct().Count());
+            var reopened = new LicenseIssuer(folder, signer, "test-only", trusted);
+            elapsed.Restart();
+            var records = reopened.List().OrderBy(x => x.CustomerId).ToArray();
+            Console.WriteLine($"LIST count={records.Length} elapsed_ms={elapsed.ElapsedMilliseconds}");
+            Assert.Equal(count, records.Length);
+            Assert.Equal(count, records.Select(x => x.LicenseId).Distinct().Count());
+            Assert.Throws<InvalidOperationException>(() => reopened.Issue(requests[0], "BusinessLite", count + 1, 1, 365, now));
+
+            elapsed.Restart();
+            for (int i = 0; i < count; i++)
+            {
+                string signed = File.ReadAllText(paths[i]);
+                var valid = validator.Validate(signed, trusted, "BusinessLite", machines[i], now);
+                Assert.True(valid.IsValid);
+                Assert.Equal((long)i + 1, valid.License!.CustomerId);
+                Assert.Equal(records[i].LicenseId, valid.License.LicenseId);
+                Assert.Equal(LicenseValidationStatus.MachineMismatch,
+                    validator.Validate(signed, trusted, "BusinessLite", machines[(i + 1) % count], now).Status);
+            }
+            Console.WriteLine($"VERIFY correct={count} wrong_device={count} elapsed_ms={elapsed.ElapsedMilliseconds}");
+
+            var later = now.AddDays(1);
+            elapsed.Restart();
+            for (int i = 0; i < 10; i++)
+            {
+                reopened.Renew(records[i].LicenseId, 365, later);
+                reopened.Revoke(records[count - 1 - i].LicenseId, later);
+            }
+            Console.WriteLine($"UPDATE renew=10 revoke=10 elapsed_ms={elapsed.ElapsedMilliseconds}");
+            var final = new LicenseIssuer(folder, signer, "test-only", trusted).List().OrderBy(x => x.CustomerId).ToArray();
+            Assert.Equal(count, final.Length);
+            for (int i = 0; i < count; i++)
+            {
+                bool renewed = i < 10;
+                bool revoked = i >= count - 10;
+                Assert.Equal(records[i].LicenseId, final[i].LicenseId);
+                Assert.Equal(renewed || revoked ? 2L : 1L, final[i].Revision);
+                Assert.Equal(revoked, final[i].IsRevoked);
+                Assert.Equal(now.AddDays(renewed ? 730 : 365), final[i].ExpiresAtUtc);
+                var result = validator.Validate(File.ReadAllText(paths[i]), trusted, "BusinessLite", machines[i], later);
+                if (revoked)
+                    Assert.Equal(LicenseValidationStatus.Revoked, result.Status);
+                else
+                    Assert.True(result.IsValid);
+            }
+            long bytes = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length);
+            Console.WriteLine($"LEDGER count={count} active=990 revoked=10 unchanged=980 bytes={bytes}");
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+                Directory.Delete(folder, recursive: true);
+        }
+    }
+
     private sealed class TestDevice : IMachineIdentityProvider, IDisposable
     {
         private readonly ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
