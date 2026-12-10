@@ -57,6 +57,17 @@ try
     Check(restarted.Evaluate(Sign(1, 1, machine, start.AddHours(8)), start.AddHours(2)).Status == "StaleLicence", "Stale signed revision denied");
     Check(restarted.Evaluate(Sign(99, 1, machine, start.AddHours(8)), start.AddHours(2)).Status == "StaleLicence", "Unrelated licence replacement denied");
     Check(!new OfflineLicense(path).Evaluate(null, start.AddHours(2)).IsValid, "No approved production key fails closed");
+    Check(restarted.Evaluate(Sign(99, 3, machine, start.AddHours(8), revoked: true), start.AddHours(2)).Status == "StaleLicence",
+        "Unrelated revocation denied");
+    Check(restarted.Evaluate(Sign(1, 1, machine, start.AddHours(8), revoked: true), start.AddHours(2)).Status == "StaleLicence",
+        "Stale revocation denied");
+    string revocation = Sign(1, 3, machine, start.AddHours(4), revoked: true);
+    Check(restarted.Evaluate(revocation, start.AddHours(2)).Status == "Revoked", "Signed revocation recorded");
+    var revokedRuntime = new OfflineLicense(path, device, protector, keys);
+    Check(revokedRuntime.Evaluate(null, start.AddHours(2)).Status == "Revoked", "Revocation persists after restart");
+    Check(revokedRuntime.Evaluate(Sign(1, 4, machine, start.AddHours(8)), start.AddHours(2)).Status == "StaleLicence",
+        "Revoked licence cannot renew under same identity");
+    Check(revokedRuntime.Evaluate(revocation, start.AddHours(2)).Status == "Revoked", "Revocation replay is idempotent");
     string original = File.ReadAllText(path);
     File.WriteAllText(path, "invalid ciphertext");
     Check(!restarted.Evaluate(null, start.AddHours(2)).IsValid, "Tampered state denied");
@@ -67,7 +78,7 @@ try
     catch (InvalidOperationException) { Check(true, "Initialized marker prevents reset"); }
     Console.WriteLine("ALL OFFLINE LICENCE TESTS PASS");
 
-    string Sign(long id, long revision, string code, DateTime? expiry, string product = "BusinessLite")
+    string Sign(long id, long revision, string code, DateTime? expiry, string product = "BusinessLite", bool revoked = false)
     {
         var payload = new LicensePayload
         {
@@ -81,7 +92,8 @@ try
             IssuedAtUtc = start,
             ValidFromUtc = start,
             ExpiresAtUtc = expiry,
-            IsLifetime = !expiry.HasValue
+            IsLifetime = !expiry.HasValue,
+            IsRevoked = revoked
         };
         var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(payload, json);

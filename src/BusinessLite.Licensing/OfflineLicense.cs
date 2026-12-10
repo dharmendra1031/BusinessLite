@@ -87,9 +87,14 @@ public sealed class OfflineLicense
                 if (candidate.Length == 0 || candidate.Length > 65536)
                 { Write(state); return new("InvalidFormat"); }
                 var next = validator.Validate(candidate, publicKeys, ProductCode, machine, now);
-                if (!next.IsValid || next.License is null)
+                bool revocation = next.Status == LicenseValidationStatus.Revoked;
+                if ((!next.IsValid && !revocation) || next.License is null)
                 { Write(state); return new(next.Status.ToString(), next.License?.ExpiresAtUtc); }
                 var payload = next.License;
+                if (revocation && (current?.License is not { } revokedTarget ||
+                    payload.LicenseId != revokedTarget.LicenseId ||
+                    (candidate != state.Envelope && payload.Revision <= revokedTarget.Revision)))
+                { Write(state); return new("StaleLicence"); }
                 if (payload.IsLifetime || !payload.ExpiresAtUtc.HasValue || now < payload.IssuedAtUtc)
                 { Write(state); return new("FixedExpiryRequired"); }
                 if (current?.License is { } old && candidate != state.Envelope)
@@ -97,7 +102,7 @@ public sealed class OfflineLicense
                     bool replacement = payload.LicenseId != old.LicenseId &&
                         payload.ReplacesLicenseId == old.LicenseId;
                     bool revision = payload.LicenseId == old.LicenseId &&
-                        payload.Revision > old.Revision && !old.IsRevoked;
+                        payload.Revision > old.Revision && (!old.IsRevoked || revocation);
                     if (!replacement && !revision)
                     { Write(state); return new("StaleLicence"); }
                 }
