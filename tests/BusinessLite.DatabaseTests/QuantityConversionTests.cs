@@ -4,6 +4,15 @@ internal static class QuantityConversionTests
 {
     internal static void Run()
     {
+        Check(QuantityConversion.ParseScaled(" 100.50 ", 100, QuantityConversion.MaximumLinePaise) == 10050, "Payment amount parsing");
+        Check(QuantityConversion.ParseScaled("1.250", 1000, QuantityConversion.MaximumQuantityTicks) == 1250, "Fractional quantity parsing");
+        Check(QuantityConversion.ParseScaled("0", 100, 10000) == 0, "Zero payment or counted stock");
+        Check(QuantityConversion.ParseScaled("100", 100, 10000) == 10000, "Maximum input");
+        Reject<ArgumentException>(() => QuantityConversion.ParseScaled("-1", 100, 10000), "Negative input");
+        Reject<ArgumentException>(() => QuantityConversion.ParseScaled("1.001", 100, 10000), "Excess precision");
+        Reject<ArgumentException>(() => QuantityConversion.ParseScaled("100.01", 100, 10000), "Input exceeds maximum");
+        Reject<ArgumentException>(() => QuantityConversion.ParseScaled("", 100, 10000), "Blank input");
+
         long received = QuantityConversion.ToBaseTicks(10_000, 1000, 1000, 100, 1)
             + QuantityConversion.ToBaseTicks(25_000, 1000, 1000, 1, 1);
         long sold = QuantityConversion.ToBaseTicks(1, 1, 1000, 50, 1)

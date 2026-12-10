@@ -137,7 +137,7 @@ internal sealed partial class PosPreviewWindow : Window
         if (!Ready || selected is null || units.SelectedItem is not PosUnitDisplay unit) return;
         try
         {
-            long ticks = ParseScaled(quantity.Text, unit.Source.TicksPerUnit, QuantityConversion.MaximumQuantityTicks);
+            long ticks = QuantityConversion.ParseScaled(quantity.Text, unit.Source.TicksPerUnit, QuantityConversion.MaximumQuantityTicks);
             cart.Add(selected.Select(unit.Source.Id), ticks);
             RefreshCart();
             search.Focus();
@@ -145,16 +145,6 @@ internal sealed partial class PosPreviewWindow : Window
         }
         catch (ArgumentException ex) { status.Text = ex.Message; }
         catch (InvalidOperationException ex) { status.Text = ex.Message; }
-    }
-
-    private static long ParseScaled(string text, int scale, long max)
-    {
-        if (!decimal.TryParse(text.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal value) ||
-            value < 0 || value > (decimal)max / scale)
-            throw new ArgumentException("Enter a valid non-negative number.");
-        decimal scaled = value * scale;
-        if (scaled != decimal.Truncate(scaled)) throw new ArgumentException("Quantity or amount exceeds supported precision.");
-        return (long)scaled;
     }
 
     private void RefreshCart()
@@ -255,9 +245,9 @@ internal sealed partial class PosPreviewWindow : Window
     private (long Cash, long Upi, long Tender) ReadPaymentAmounts()
     {
         long max = QuantityConversion.MaximumLinePaise;
-        return (ParseScaled(cash.Text, 100, max),
-            ParseScaled(upi.Text, 100, max),
-            ParseScaled(tender.Text, 100, max));
+        return (QuantityConversion.ParseScaled(cash.Text, 100, max),
+            QuantityConversion.ParseScaled(upi.Text, 100, max),
+            QuantityConversion.ParseScaled(tender.Text, 100, max));
     }
 
     private PosSettlement ReadPaymentQuote(long cashAmount, long upiAmount, long received)
