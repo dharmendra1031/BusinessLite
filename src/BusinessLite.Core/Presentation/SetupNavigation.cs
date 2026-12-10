@@ -14,7 +14,8 @@ public enum SetupPage
     Licence,
     Products,
     ProductCreate,
-    ProductPrice
+    ProductPrice,
+    DeveloperDashboard
 }
 
 public enum SetupWorkspaceKind
@@ -35,6 +36,7 @@ public static class SetupNavigation
         SetupPage.OwnerLogin => "Owner sign in",
         SetupPage.OwnerSelection => "Select your business",
         SetupPage.Dashboard => "Owner dashboard",
+        SetupPage.DeveloperDashboard => "Installation overview",
         SetupPage.BusinessSetup => "New business",
         SetupPage.BusinessModules => "Businesses & modules",
         SetupPage.Licence => "Software licence",

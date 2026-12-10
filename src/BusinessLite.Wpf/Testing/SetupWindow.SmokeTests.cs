@@ -51,7 +51,7 @@ internal sealed partial class SetupWindow
 
     private void AssertCredentialsCleared()
     {
-        if (new[] { authentication.View.Password, authentication.View.ConfirmPassword, businessSetupView.SetupDeveloperPassword,
+        if (new[] { authentication.View.Password, authentication.View.ConfirmPassword, developerDashboardPassword, businessSetupView.SetupDeveloperPassword,
                 businessSetupView.ModuleDeveloperPassword, businessSetupView.OwnerPassword,
                 licenceFeature.View.DeveloperPassword }
             .Any(input => input.Password.Length != 0 || input.DataContext is not null))
@@ -100,7 +100,7 @@ internal sealed partial class SetupWindow
             throw new Exception("Technical identity visibility incorrect: " + name);
         if (signedIn || name.StartsWith("09-") || name.StartsWith("10-") || name.StartsWith("11-"))
         {
-            Button[] required = name.StartsWith("09-") ? [productFeature.List.productAdd, productFeature.List.productEdit] :
+            Button[] required = currentPage == SetupPage.DeveloperDashboard ? [developerRefresh] : name.StartsWith("09-") ? [productFeature.List.productAdd, productFeature.List.productEdit] :
                 name.StartsWith("10-") || name.StartsWith("11-") ? [productFeature.Editor.productSave, productFeature.Editor.productCancel] :
                 new[] { save, saveModules, activateLicence, refreshLicence }.Where(b => b.IsVisible).ToArray();
             if (!footerFrame.IsVisible || required.Length == 0 || status.Parent != footer)
@@ -226,6 +226,15 @@ internal sealed partial class SetupWindow
             if (HandleDeveloperShortcut(Key.F12, ModifierKeys.Control | ModifierKeys.Shift, false))
                 throw new InvalidOperationException("Developer shortcut changed an authenticated workspace.");
             AssertCredentialsCleared();
+            if (currentPage != SetupPage.DeveloperDashboard || !navigation.Children.Contains(developerDashboardNav) ||
+                DashboardValue("DeveloperBusinessCount") != "0" || DashboardValue("DeveloperPendingCount") != "0" ||
+                DashboardValue("DeveloperDatabase") != "Connected" || DashboardValue("DeveloperLicence") != "Not activated")
+                throw new InvalidOperationException("Developer overview did not show actual fresh installation values.");
+            Capture("16-developer-dashboard");
+            Click(developerRefresh);
+            if (invalidField != developerDashboardPassword) throw new InvalidOperationException("Overview refresh did not require password.");
+            Click(newShop);
+            AssertCredentialsCleared();
             if (ReferenceEquals(password, authentication.View.Password) ||
                 !ReferenceEquals(password, businessSetupView.SetupDeveloperPassword) ||
                 !ReferenceEquals(authentication.View.Password.Parent, authentication.View.passwordHost))
@@ -260,6 +269,14 @@ internal sealed partial class SetupWindow
             using var cmd = db.CreateCommand();
             cmd.CommandText = "SELECT COUNT(*) FROM Businesses WHERE SetupComplete=0 AND InventoryEnabled=0;";
             if (Convert.ToInt64(cmd.ExecuteScalar()) != 1) throw new Exception("Staged business missing");
+            Click(developerDashboardNav);
+            if (DashboardValue("DeveloperBusinessCount") != "Not checked")
+                throw new InvalidOperationException("Dashboard showed stale counts without verification.");
+            password.Password = secret;
+            Click(developerRefresh);
+            if (DashboardValue("DeveloperBusinessCount") != "1" || DashboardValue("DeveloperPendingCount") != "1")
+                throw new InvalidOperationException("Dashboard count did not reflect the saved business.");
+            AssertCredentialsCleared();
             Click(listShops);
             if (!status.Text.Contains("Enter the developer password")) throw new Exception("Navigation prompt missing");
             password.Password = secret; Click(listShops);
@@ -463,6 +480,11 @@ internal sealed partial class SetupWindow
         }
         Close();
     }
+
+    private string DashboardValue(string name) => body.Children.OfType<WrapPanel>()
+        .SelectMany(panel => panel.Children.OfType<Border>())
+        .SelectMany(card => ((StackPanel)card.Child).Children.OfType<TextBlock>())
+        .Single(value => value.Name == name).Text;
 
     private void AssertNormalLogin(bool setupRequired)
     {

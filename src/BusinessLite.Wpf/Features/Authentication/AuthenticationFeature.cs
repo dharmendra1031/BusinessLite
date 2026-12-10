@@ -13,7 +13,7 @@ internal sealed class AuthenticationFeature
     private readonly ISetupPageHost host;
     private readonly DevelopmentWorkspace workspace;
     private readonly TextBlock status;
-    private readonly Action showBusinessPage;
+    private readonly Action<string> showDeveloperDashboard;
     private readonly Action<OwnerBusinessPreview> showDashboard;
 
     internal LoginView View { get; } = new();
@@ -54,13 +54,13 @@ internal sealed class AuthenticationFeature
     private ComboBox ownerBusinesses => OwnerBusinesses;
 
     internal AuthenticationFeature(ISetupPageHost host, DevelopmentWorkspace workspace,
-        TextBlock status, Action showBusinessPage,
+        TextBlock status, Action<string> showDeveloperDashboard,
         Action<OwnerBusinessPreview> showDashboard)
     {
         this.host = host;
         this.workspace = workspace;
         this.status = status;
-        this.showBusinessPage = showBusinessPage;
+        this.showDeveloperDashboard = showDeveloperDashboard;
         this.showDashboard = showDashboard;
 
         View.Commission.Click += (_, _) => CommissionInstallation();
@@ -243,7 +243,7 @@ internal sealed class AuthenticationFeature
                 host.ShowValidation(password, "Sign in unsuccessful. Check your username and password. If temporarily locked, wait before retrying.");
                 return;
             }
-            showBusinessPage();
+            showDeveloperDashboard(password.Password);
         }
         catch (Exception ex)
         {

@@ -11,7 +11,7 @@ internal static class SidebarView
     internal static void Render(StackPanel navigation,
         SetupPage page, bool developerSignedIn, bool isOwnerMode, OwnerBusinessPreview? preview,
         Button newShop, Button listShops, Button licencePage, Button logout,
-        Button productsNav, Button ownerSwitch, Button ownerBack, Button databaseStudio, Button dashboardNav, Button posPreview, Button partiesNav, Button purchaseNav, Button inventoryNav)
+        Button productsNav, Button ownerSwitch, Button ownerBack, Button databaseStudio, Button dashboardNav, Button posPreview, Button partiesNav, Button purchaseNav, Button inventoryNav, Button developerDashboardNav)
     {
         bool signedOutPage = page is SetupPage.Commission or SetupPage.DeveloperLogin or SetupPage.OwnerLogin;
         var kind = signedOutPage ? SetupWorkspaceKind.SignedOut :
@@ -26,6 +26,7 @@ internal static class SidebarView
         subtitle.Margin = new Thickness(0, 5, 0, 16); navigation.Children.Add(subtitle);
         if (kind == SetupWorkspaceKind.Developer)
         {
+            NavButton(navigation, developerDashboardNav, page == SetupPage.DeveloperDashboard);
             NavButton(navigation, newShop, page == SetupPage.BusinessSetup); NavButton(navigation, listShops, page == SetupPage.BusinessModules);
             NavButton(navigation, licencePage, page == SetupPage.Licence);
             NavButton(navigation, databaseStudio, false); NavButton(navigation, logout, false);

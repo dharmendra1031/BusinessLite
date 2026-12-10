@@ -71,6 +71,15 @@ internal static class SetupTests
         var updated = ShopModules.Billing | ShopModules.SalesReports | ShopModules.Customer | ShopModules.CustomerCredit;
         using var workspace = new DevelopmentWorkspace(path);
         Check(workspace.SignInDeveloper("developer", developerPassword), "Workspace authenticates before module save");
+        var overview = workspace.ReadDeveloperOverview(developerPassword);
+        Check(!overview.InstallationComplete && overview.ActiveBusinesses == 3 && overview.IncompleteBusinesses == 3,
+            "Developer overview uses stored installation and business state");
+        try
+        {
+            workspace.ReadDeveloperOverview("wrong");
+            throw new InvalidOperationException("Overview accepted incorrect developer password.");
+        }
+        catch (UnauthorizedAccessException) { Check(true, "Developer overview reauthenticates"); }
         var refreshed = workspace.SaveModulesAndRefresh(developerPassword, snack, updated, "owner1", ownerPassword);
         var newSnack = refreshed.Single(x => x.Id == first);
         Check(refreshed.Count == 3 && DeveloperSetup.ListStagedBusinesses(path, "developer", developerPassword)

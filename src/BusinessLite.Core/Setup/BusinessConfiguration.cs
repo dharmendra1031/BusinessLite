@@ -25,8 +25,38 @@ public sealed record StagedShop(long Id, string Name, long Revision, ShopModules
     public override string ToString() => $"{Name} (#{Id})";
 }
 
+internal sealed record DeveloperOverview(bool InstallationComplete, long ActiveBusinesses, long IncompleteBusinesses);
+
 public static partial class DeveloperSetup
 {
+    internal static DeveloperOverview ReadOverview(string path, string developerUsername, string developerPassword)
+    {
+        using var db = LocalDatabase.Open(path);
+        using var tx = db.BeginTransaction(deferred: false);
+        long? developer = Authenticate(db, tx, UsernameKey(developerUsername), developerPassword);
+        if (!developer.HasValue)
+        {
+            tx.Commit();
+            throw new UnauthorizedAccessException("Developer authentication failed.");
+        }
+        using var command = db.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = """
+            SELECT SetupComplete,
+                (SELECT COUNT(*) FROM Businesses WHERE Active=1),
+                (SELECT COUNT(*) FROM Businesses WHERE Active=1 AND SetupComplete=0)
+            FROM InstallationSettings WHERE Id=1;
+            """;
+        DeveloperOverview result;
+        using (var row = command.ExecuteReader())
+        {
+            if (!row.Read()) throw new InvalidOperationException("Installation settings missing.");
+            result = new DeveloperOverview(row.GetInt64(0) == 1, row.GetInt64(1), row.GetInt64(2));
+        }
+        tx.Commit();
+        return result;
+    }
+
     public static List<StagedShop> ListStagedBusinesses(string path, string developerUsername, string developerPassword)
     {
         using var db = LocalDatabase.Open(path);

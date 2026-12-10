@@ -16,6 +16,7 @@ $pages = @(
     '05-licence', '06-owner-login', '07-owner-selection', '08-owner-dashboard',
     '09-products', '10-product-create', '11-product-price'
 )
+if ($HostKind -eq 'Wpf') { $pages += '16-developer-dashboard' }
 $feedback = @('12-popup-success', '13-popup-failure', '14-state-processing', '15-state-loading')
 $expected = @(
     foreach ($page in $pages) {
@@ -27,7 +28,7 @@ $expected = @(
 )
 $actual = @(Get-ChildItem -LiteralPath $CaptureDirectory -Filter '*.png' -File | ForEach-Object { $_.BaseName })
 if (Compare-Object ($expected | Sort-Object) ($actual | Sort-Object)) {
-    throw 'Capture manifest mismatch: expected exactly 33 page and four feedback images.'
+    throw 'Capture manifest mismatch: expected all declared page and four feedback images.'
 }
 
 $metricsPath = Join-Path $CaptureDirectory 'display-metrics.txt'
@@ -120,4 +121,4 @@ foreach ($page in $pages) {
     }
 }
 $report | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $CaptureDirectory 'visual-verification.json') -Encoding UTF8
-Write-Host "PASS independent visual artifact checks: $HostKind, $($report.Count) PNGs, 33 display metrics, responsive dimensions and nonblank content"
+Write-Host "PASS independent visual artifact checks: $HostKind, $($report.Count) PNGs, $( $pageCaptures.Count ) display metrics, responsive dimensions and nonblank content"

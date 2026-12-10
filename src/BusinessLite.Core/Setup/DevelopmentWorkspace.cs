@@ -458,6 +458,12 @@ public sealed class DevelopmentWorkspace : IDisposable
             businessName, businessType, profile, ownerUsername, ownerName, ownerPassword, useExistingOwner);
     }
 
+    internal DeveloperOverview ReadDeveloperOverview(string developerPassword)
+    {
+        RequireDeveloper();
+        return DeveloperSetup.ReadOverview(DatabasePath, DeveloperUsername, developerPassword);
+    }
+
     public List<StagedShop> ListStagedBusinesses(string developerPassword)
     {
         RequireDeveloper();
