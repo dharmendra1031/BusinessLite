@@ -6,7 +6,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d"
              d:DesignWidth="440"
-             d:DesignHeight="450"
+             d:DesignHeight="580"
              HorizontalAlignment="Left"
              HorizontalContentAlignment="Stretch"
              VerticalContentAlignment="Stretch"
@@ -58,13 +58,22 @@
                            TextWrapping="Wrap"
                            Margin="0,4,0,7" />
 
+                <StackPanel x:Name="commissionFields" Visibility="Collapsed">
+                    <TextBlock Text="Developer name *" Style="{StaticResource LoginLabel}" />
+                    <TextBox x:Name="DeveloperName"
+                             Style="{StaticResource LoginField}"
+                             AutomationProperties.Name="Developer display name"
+                             MaxLength="200"
+                             Text="{Binding DeveloperName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
+
                 <TextBlock x:Name="usernameLabel" Text="Username" Style="{StaticResource LoginLabel}" />
                 <TextBox x:Name="Username"
                          Style="{StaticResource LoginField}"
                          AutomationProperties.Name="Username"
                          MaxLength="128"
                          Text="{Binding Username, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                <TextBlock Text="Password" Style="{StaticResource LoginLabel}" />
+                <TextBlock x:Name="passwordLabel" Text="Password" Style="{StaticResource LoginLabel}" />
                 <StackPanel x:Name="passwordHost">
                     <PasswordBox x:Name="Password"
                                  DataContext="{x:Null}"
@@ -73,13 +82,15 @@
                                  MaxLength="256" />
                 </StackPanel>
 
-                <StackPanel x:Name="commissionFields" Visibility="Collapsed">
-                    <TextBlock Text="Developer display name" Style="{StaticResource LoginLabel}" />
-                    <TextBox x:Name="DeveloperName"
-                             Style="{StaticResource LoginField}"
-                             AutomationProperties.Name="Developer display name"
-                             MaxLength="200"
-                             Text="{Binding DeveloperName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+
+                <StackPanel x:Name="confirmationFields" Visibility="Collapsed">
+                    <TextBlock Text="Use at least 12 characters." FontSize="12" Foreground="{StaticResource MutedBrush}"
+                               TextWrapping="Wrap" Margin="0,0,0,4" />
+                    <TextBlock Text="Confirm password *" Style="{StaticResource LoginLabel}" />
+                    <PasswordBox x:Name="ConfirmPassword" DataContext="{x:Null}"
+                                 Style="{StaticResource LoginField}" MaxLength="256"
+                                 AutomationProperties.Name="Confirm developer password" />
                 </StackPanel>
 
                 <Button x:Name="Commission" Content="Create test installation"

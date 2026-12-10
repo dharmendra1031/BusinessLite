@@ -28,13 +28,14 @@ internal sealed class AuthenticationFeature
 
     internal FrameworkElement[] StyledControls =>
     [
-        .. ControlsToDetach, View.Username, View.Password, View.DeveloperName,
+        .. ControlsToDetach, View.Username, View.Password, View.ConfirmPassword, View.DeveloperName,
         View.Commission, View.Login, View.OwnerEntry, View.OwnerLogin, OwnerBusinesses
     ];
 
     internal void ResetPageState()
     {
         View.Password.Clear();
+        View.ConfirmPassword.Clear();
         View.Commission.IsDefault = false;
         View.Login.IsDefault = false;
         View.OwnerLogin.IsDefault = false;
@@ -91,7 +92,7 @@ internal sealed class AuthenticationFeature
         bool fresh = !File.Exists(workspace.DatabasePath);
         var body = host.OpenPage(fresh ? SetupPage.Commission : SetupPage.DeveloperLogin);
         View.Render(body, status, fresh, ownerMode: false);
-        host.CompleteInlinePage(fresh ? commission : login, username);
+        host.CompleteInlinePage(fresh ? commission : login, fresh ? developerName : username);
     }
 
     internal void OwnerLoginPage()
@@ -191,20 +192,26 @@ internal sealed class AuthenticationFeature
     private void CommissionInstallation()
     {
         if (!Validate(true)) return;
+        var previousCursor = System.Windows.Input.Mouse.OverrideCursor;
+        System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
         try
         {
             workspace.Commission(loginView.UsernameValue, loginView.DeveloperNameValue, password.Password);
             LoginPage();
-            status.Text = "New test database initialized. Sign in.";
+            status.Foreground = ThemePalette.Get("SuccessText");
+            status.Text = "Test installation created successfully. Sign in with your developer account.";
         }
         catch (Exception ex)
         {
             LocalDiagnostics.Record(DiagnosticOperation.InstallationSetup, ex);
-            status.Text = "Initialization failed. Existing data was not replaced.";
+            status.Foreground = ThemePalette.Get("ErrorText");
+            status.Text = "Installation could not be created. Existing data was not replaced.";
         }
         finally
         {
             password.Clear();
+            View.ConfirmPassword.Clear();
+            System.Windows.Input.Mouse.OverrideCursor = previousCursor;
         }
     }
 

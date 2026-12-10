@@ -50,7 +50,7 @@ internal sealed partial class SetupWindow
 
     private void AssertCredentialsCleared()
     {
-        if (new[] { authentication.View.Password, businessSetupView.SetupDeveloperPassword,
+        if (new[] { authentication.View.Password, authentication.View.ConfirmPassword, businessSetupView.SetupDeveloperPassword,
                 businessSetupView.ModuleDeveloperPassword, businessSetupView.OwnerPassword,
                 licenceFeature.View.DeveloperPassword }
             .Any(input => input.Password.Length != 0 || input.DataContext is not null))
@@ -150,9 +150,39 @@ internal sealed partial class SetupWindow
                 commission.Visibility != Visibility.Visible || login.Visibility != Visibility.Collapsed)
                 throw new InvalidOperationException("Commissioning is not hosted as an intact XAML login view.");
 
-            username.SetCurrentValue(TextBox.TextProperty, "developer"); developerName.SetCurrentValue(TextBox.TextProperty, "Test Developer"); password.Password = secret;
-            password.Clear(); Capture("01-initial-setup"); password.Password = secret;
+            var confirmation = authentication.View.ConfirmPassword;
+            if (!confirmation.IsVisible || confirmation.DataContext is not null)
+                throw new InvalidOperationException("Initial setup password confirmation missing.");
             Click(commission);
+            if (invalidField != developerName || File.Exists(path))
+                throw new InvalidOperationException("Empty developer name allowed installation.");
+            username.SetCurrentValue(TextBox.TextProperty, "developer"); developerName.SetCurrentValue(TextBox.TextProperty, "Test Developer");
+            ClearFieldError();
+            status.Text = "";
+            AssertTab(developerName, username, true);
+            AssertTab(username, password, true);
+            AssertTab(password, confirmation, true);
+            password.Password = "short";
+            Click(commission);
+            if (invalidField != password || File.Exists(path))
+                throw new InvalidOperationException("Weak password allowed installation.");
+            password.Password = secret;
+            Click(commission);
+            if (invalidField != confirmation || File.Exists(path))
+                throw new InvalidOperationException("Missing confirmation allowed installation.");
+            confirmation.Password = "different-password";
+            Click(commission);
+            if (invalidField != confirmation || !status.Text.Contains("do not match") || File.Exists(path))
+                throw new InvalidOperationException("Mismatched passwords allowed installation.");
+            ClearFieldError();
+            status.Text = "";
+            password.Clear(); confirmation.Clear();
+            Capture("01-initial-setup");
+            password.Password = secret; confirmation.Password = secret;
+            Click(commission);
+            if (!File.Exists(path) || confirmation.IsVisible || confirmation.Password.Length != 0 ||
+                password.Password.Length != 0 || !status.Text.Contains("successfully"))
+                throw new InvalidOperationException("Installation result or credential cleanup incorrect.");
             if (authentication.View.Parent != body || password.Parent is null ||
                 commission.Visibility != Visibility.Collapsed || developerName.IsVisible ||
                 login.Visibility != Visibility.Visible || password.DataContext is not null)

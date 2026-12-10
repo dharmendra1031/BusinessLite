@@ -17,16 +17,18 @@ internal sealed partial class LoginView : UserControl
 
     internal void Render(StackPanel body, TextBlock status, bool fresh, bool ownerMode)
     {
-        heading.Text = ownerMode ? "Welcome to your shop" : fresh ? "First-time setup" : "Developer sign in";
+        heading.Text = ownerMode ? "Welcome to your shop" : fresh ? "Create developer account" : "Developer sign in";
         description.Text = ownerMode
             ? "Sign in with your business owner account."
             : fresh
                 ? "Create a new local test database. Existing databases are never replaced."
                 : "Enter your developer credentials to manage this installation.";
 
-        usernameLabel.Text = ownerMode ? "Owner username" : "Username";
+        usernameLabel.Text = ownerMode ? "Owner username" : fresh ? "Username *" : "Username";
+        passwordLabel.Text = fresh && !ownerMode ? "Password *" : "Password";
         System.Windows.Automation.AutomationProperties.SetName(Username, usernameLabel.Text);
-        commissionFields.Visibility = fresh && !ownerMode ? Visibility.Visible : Visibility.Collapsed;
+        commissionFields.Visibility = confirmationFields.Visibility = fresh && !ownerMode ? Visibility.Visible : Visibility.Collapsed;
+        ConfirmPassword.Clear();
         Commission.Visibility = fresh && !ownerMode ? Visibility.Visible : Visibility.Collapsed;
         Login.Visibility = !fresh && !ownerMode ? Visibility.Visible : Visibility.Collapsed;
         OwnerEntry.Visibility = Login.Visibility;
@@ -50,11 +52,20 @@ internal sealed partial class LoginView : UserControl
 
     internal bool Validate(bool fresh, Func<Control, string, bool> invalid)
     {
+        if (fresh && string.IsNullOrWhiteSpace(viewModel.DeveloperName))
+            return invalid(DeveloperName, "Enter the developer name.");
+
         var result = SetupValidation.ValidateDeveloper(
             fresh, viewModel.Username, Password.Password.Length, viewModel.DeveloperName);
 
         if (result.IsValid)
+        {
+            if (fresh && ConfirmPassword.Password.Length == 0)
+                return invalid(ConfirmPassword, "Re-enter the developer password.");
+            if (fresh && !string.Equals(Password.Password, ConfirmPassword.Password, StringComparison.Ordinal))
+                return invalid(ConfirmPassword, "Passwords do not match.");
             return true;
+        }
 
         Control field = result.Field switch
         {
