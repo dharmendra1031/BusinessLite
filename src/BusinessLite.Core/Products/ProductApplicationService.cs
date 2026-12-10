@@ -55,6 +55,11 @@ public static class ProductApplicationService
             }
         }
 
+        return ValidatePrice(price);
+    }
+
+    internal static ProductDraftValidation ValidatePrice(string price)
+    {
         string value = price.Trim();
         if (value.Length == 0)
             return new(ProductField.None, null, null);

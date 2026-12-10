@@ -32,19 +32,29 @@ internal sealed partial class ProductUnitsWindow : Window
         Closing += (_, args) => { if (busy) args.Cancel = true; };
     }
 
-    private void UpdateConversionPreview()
+    private AlternateUnitDraft? ReadConversion()
     {
         if (unitChoice.SelectedItem is not StandardUnit unit ||
             !long.TryParse(numerator.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out long n) ||
             !long.TryParse(denominator.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out long d) ||
             n < 1 || d < 1 || n > QuantityConversion.MaximumFactor || d > QuantityConversion.MaximumFactor)
+            return null;
+
+        return new AlternateUnitDraft(unit.Code, n, d);
+    }
+
+    private void UpdateConversionPreview()
+    {
+        if (ReadConversion() is not { } conversion)
         {
             conversionPreview.Text = "Choose a packaging unit and enter its base quantity.";
             return;
         }
-        string quantity = d == 1 ? n.ToString(CultureInfo.InvariantCulture) :
-            n.ToString(CultureInfo.InvariantCulture) + " / " + d.ToString(CultureInfo.InvariantCulture);
-        conversionPreview.Text = "1 " + unit.Code + " = " + quantity + " " + product.BaseUnitCode;
+        string quantity = conversion.Denominator == 1
+            ? conversion.Numerator.ToString(CultureInfo.InvariantCulture)
+            : conversion.Numerator.ToString(CultureInfo.InvariantCulture) + " / " +
+                conversion.Denominator.ToString(CultureInfo.InvariantCulture);
+        conversionPreview.Text = "1 " + conversion.UnitCode + " = " + quantity + " " + product.BaseUnitCode;
     }
 
     private async void LoadUnits(object sender, RoutedEventArgs args)
@@ -96,15 +106,12 @@ internal sealed partial class ProductUnitsWindow : Window
         IReadOnlyList<AlternateUnitDraft> additions = Array.Empty<AlternateUnitDraft>();
         if (!retireOnly)
         {
-            if (unitChoice.SelectedItem is not StandardUnit unit ||
-                !long.TryParse(numerator.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out long n) ||
-                !long.TryParse(denominator.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out long d) ||
-                n < 1 || d < 1 || n > QuantityConversion.MaximumFactor || d > QuantityConversion.MaximumFactor)
+            if (ReadConversion() is not { } conversion)
             {
                 message.Text = "Select a unit and enter positive whole numbers for base quantity and divide by.";
                 return;
             }
-            additions = [new AlternateUnitDraft(unit.Code, n, d)];
+            additions = [conversion];
         }
 
         if (retireSelected && !ActionFeedback.Confirm(this,
@@ -112,18 +119,8 @@ internal sealed partial class ProductUnitsWindow : Window
                 "Confirm unit change"))
             return;
 
-        SetBusy(true);
-        try
-        {
-            var result = await workspace.ChangeProductUnitsAsync(product, additions, retireId);
-            Changed = result.Succeeded;
-            AccessDenied = result.Error == ProductOperationError.AccessDenied;
-            message.Text = result.Message ?? "Unit changes saved.";
-            if (result.Error == ProductOperationError.Unavailable)
-                loaded = false; // Do not retry a stale or unconfirmed operation.
-        }
-        finally { SetBusy(false); }
-        if (Changed || AccessDenied) Close();
+        await SaveCatalogueAsync(() => workspace.ChangeProductUnitsAsync(product, additions, retireId),
+            "Unit changes saved.");
     }
 
     private void SelectUnit(object sender, System.Windows.Controls.SelectionChangedEventArgs args)
@@ -147,19 +144,13 @@ internal sealed partial class ProductUnitsWindow : Window
     {
         if (busy || !loaded || unitGrid.SelectedItem is not UnitDisplay selected) return;
         var unit = selected.Source;
-        string value = priceInput.Text.Trim();
-        long? paise = null;
-        if (value.Length > 0)
+        var validation = ProductApplicationService.ValidatePrice(priceInput.Text);
+        if (!validation.IsValid)
         {
-            if (!decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal price) ||
-                price <= 0 || price > 1_000_000_000m || decimal.Round(price, 2) != price)
-            {
-                message.Text = "Enter a positive price with up to two decimal places, or leave blank.";
-                return;
-            }
-            paise = (long)(price * 100);
+            message.Text = validation.Message!;
+            return;
         }
-        await SaveCatalogueAsync(() => workspace.ChangeUnitPriceAsync(product, unit.Id, paise));
+        await SaveCatalogueAsync(() => workspace.ChangeUnitPriceAsync(product, unit.Id, validation.PricePaise));
     }
 
     private async void AddBarcode(object sender, RoutedEventArgs args)
@@ -179,7 +170,8 @@ internal sealed partial class ProductUnitsWindow : Window
         await SaveCatalogueAsync(() => workspace.ChangeUnitBarcodeAsync(product, unit.Id, code, true));
     }
 
-    private async Task SaveCatalogueAsync(Func<Task<ProductOperationResult<long>>> operation)
+    private async Task SaveCatalogueAsync(Func<Task<ProductOperationResult<long>>> operation,
+        string successMessage = "Changes saved.")
     {
         SetBusy(true);
         try
@@ -187,8 +179,9 @@ internal sealed partial class ProductUnitsWindow : Window
             var result = await operation();
             Changed = result.Succeeded;
             AccessDenied = result.Error == ProductOperationError.AccessDenied;
-            message.Text = result.Message ?? "Changes saved.";
-            if (result.Error == ProductOperationError.Unavailable) loaded = false;
+            message.Text = result.Message ?? successMessage;
+            if (result.Error == ProductOperationError.Unavailable)
+                loaded = false; // Do not retry a stale or unconfirmed operation.
         }
         finally { SetBusy(false); }
         if (Changed || AccessDenied) Close();
