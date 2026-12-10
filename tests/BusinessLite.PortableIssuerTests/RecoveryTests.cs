@@ -57,6 +57,75 @@ public sealed class RecoveryTests
         }
     }
 
+    [Fact]
+    public void TenCustomersHaveIndependentLicencesAndRenewalHistory()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "BusinessLite-TenCustomers-" + Guid.NewGuid().ToString("N"));
+        var now = DateTime.UtcNow;
+        using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var trusted = new Dictionary<string, string> { ["test-only"] = signer.ExportSubjectPublicKeyInfoPem() };
+        var devices = Enumerable.Range(0, 10).Select(_ => new TestDevice()).ToArray();
+        try
+        {
+            var issuer = new LicenseIssuer(folder, signer, "test-only", trusted);
+            var validator = new EcdsaLicenseValidator();
+            var signed = new string[devices.Length];
+            for (int i = 0; i < devices.Length; i++)
+            {
+                string request = new ActivationRequestGenerator(devices[i]).Generate("BusinessLite", now);
+                signed[i] = File.ReadAllText(issuer.Issue(request, "BusinessLite", i + 1, 1, 365, now));
+            }
+
+            var records = issuer.List();
+            Assert.Equal(10, records.Count);
+            Assert.Equal(10, records.Select(x => x.LicenseId).Distinct().Count());
+            for (int i = 0; i < devices.Length; i++)
+            {
+                var record = Assert.Single(issuer.List(i + 1));
+                Assert.Equal(devices[i].GetMachineCode(), record.MachineCode);
+                Assert.Equal(now.AddDays(365), record.ExpiresAtUtc);
+                for (int j = 0; j < devices.Length; j++)
+                {
+                    var result = validator.Validate(signed[i], trusted, "BusinessLite", devices[j].GetMachineCode(), now);
+                    if (i == j)
+                        Assert.True(result.IsValid);
+                    else
+                        Assert.Equal(LicenseValidationStatus.MachineMismatch, result.Status);
+                }
+            }
+
+            var first = Assert.Single(issuer.List(1));
+            var second = Assert.Single(issuer.List(2));
+            var later = now.AddDays(1);
+            string renewed = File.ReadAllText(issuer.Renew(first.LicenseId, 365, later));
+            var renewedResult = validator.Validate(renewed, trusted, "BusinessLite", devices[0].GetMachineCode(), later);
+            Assert.True(renewedResult.IsValid);
+            Assert.Equal(2L, renewedResult.License!.Revision);
+            Assert.Equal(now.AddDays(730), renewedResult.License.ExpiresAtUtc);
+            string revoked = File.ReadAllText(issuer.Revoke(second.LicenseId, later));
+            Assert.Equal(LicenseValidationStatus.Revoked,
+                validator.Validate(revoked, trusted, "BusinessLite", devices[1].GetMachineCode(), later).Status);
+            Assert.Equal(new long[] { 1, 2 }, issuer.History(first.LicenseId).Select(x => x.Revision));
+            Assert.Equal(new long[] { 1, 2 }, issuer.History(second.LicenseId).Select(x => x.Revision));
+            for (int i = 2; i < devices.Length; i++)
+            {
+                var record = Assert.Single(issuer.List(i + 1));
+                Assert.Equal(1L, record.Revision);
+                Assert.False(record.IsRevoked);
+                Assert.Equal(now.AddDays(365), record.ExpiresAtUtc);
+                Assert.True(validator.Validate(signed[i], trusted, "BusinessLite", devices[i].GetMachineCode(), later).IsValid);
+            }
+            Assert.Equal(10, issuer.List().Count);
+        }
+        finally
+        {
+            foreach (var device in devices)
+                device.Dispose();
+            if (Directory.Exists(folder))
+                Directory.Delete(folder, recursive: true);
+        }
+    }
+
     private sealed class TestDevice : IMachineIdentityProvider, IDisposable
     {
         private readonly ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
