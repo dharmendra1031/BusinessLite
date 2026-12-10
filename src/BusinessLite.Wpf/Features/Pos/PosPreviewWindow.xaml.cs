@@ -139,8 +139,7 @@ internal sealed partial class PosPreviewWindow : Window
             long ticks = QuantityConversion.ParseScaled(quantity.Text, unit.Source.TicksPerUnit, QuantityConversion.MaximumQuantityTicks);
             cart.Add(selected.Select(unit.Source.Id), ticks);
             RefreshCart();
-            search.Focus();
-            search.SelectAll();
+            PageElements.FocusAndSelect(search);
         }
         catch (ArgumentException ex) { status.Text = ex.Message; }
         catch (InvalidOperationException ex) { status.Text = ex.Message; }
@@ -168,8 +167,7 @@ internal sealed partial class PosPreviewWindow : Window
     {
         if (!paymentOpen) return;
         SetCashPayment();
-        tender.Focus();
-        tender.SelectAll();
+        PageElements.FocusAndSelect(tender);
     }
 
     private void FullUpi(object sender, RoutedEventArgs e)
@@ -186,8 +184,7 @@ internal sealed partial class PosPreviewWindow : Window
         if (!paymentOpen) return;
         cash.Text = upi.Text = tender.Text = "0.00";
         upiConfirmed.IsChecked = creditConfirmed.IsChecked = false;
-        cash.Focus();
-        cash.SelectAll();
+        PageElements.FocusAndSelect(cash);
     }
 
     private async void CustomerSearchClick(object sender, RoutedEventArgs e)
@@ -374,7 +371,7 @@ internal sealed partial class PosPreviewWindow : Window
                 if (!e.IsRepeat && confirm.IsEnabled) confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, confirm));
             }
         };
-        dialog.Loaded += (_, _) => { tender.Focus(); tender.SelectAll(); };
+        dialog.Loaded += (_, _) => PageElements.FocusAndSelect(tender);
         paymentHost.Child = null;
         content.Children.Add(paymentFields);
         dialog.Content = layout;
@@ -555,8 +552,8 @@ internal sealed partial class PosPreviewWindow : Window
     private void ExitClick(object sender, RoutedEventArgs e) => Close();
     private async void KeyboardShortcut(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.F2) { search.Focus(); search.SelectAll(); e.Handled = true; }
-        else if (e.Key == Key.F8) { e.Handled = true; if (!e.IsRepeat) await ShowPaymentAsync(); }
+        if (PageElements.HandleSearchShortcut(e, search)) return;
+        if (e.Key == Key.F8) { e.Handled = true; if (!e.IsRepeat) await ShowPaymentAsync(); }
         else if (e.Key == Key.Escape && !busy) { Close(); e.Handled = true; }
     }
 

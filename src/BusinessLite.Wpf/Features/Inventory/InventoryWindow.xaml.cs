@@ -215,8 +215,8 @@ internal sealed partial class InventoryWindow : Window
     private void KeyboardShortcut(object sender, KeyEventArgs e)
     {
         if (busy) return;
-        if (e.Key == Key.F2) { search.Focus(); search.SelectAll(); e.Handled = true; }
-        else if (e.Key == Key.Enter && search.IsKeyboardFocusWithin) { SearchClick(sender, e); e.Handled = true; }
+        if (PageElements.HandleSearchShortcut(e, search)) return;
+        if (e.Key == Key.Enter && search.IsKeyboardFocusWithin) { SearchClick(sender, e); e.Handled = true; }
     }
 
     private void CloseClick(object sender, RoutedEventArgs e) { if (!busy) Close(); }

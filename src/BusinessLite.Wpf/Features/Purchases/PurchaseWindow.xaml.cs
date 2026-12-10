@@ -207,7 +207,7 @@ internal sealed partial class PurchaseWindow : Window
             else rows[index] = row;
             Refresh();
             status.Text = "Item added. " + (paymentEdited ? "Review payment amounts before saving." : "Search the next item.");
-            search.Focus(); search.SelectAll();
+            PageElements.FocusAndSelect(search);
         }
         catch (ArgumentException ex) { status.Text = ex.Message; }
     }
@@ -314,8 +314,8 @@ internal sealed partial class PurchaseWindow : Window
     private void KeyboardShortcut(object sender, KeyEventArgs e)
     {
         if (busy) return;
-        if (e.Key == Key.F2) { search.Focus(); search.SelectAll(); e.Handled = true; }
-        else if (e.Key == Key.F8 && tabs.SelectedIndex == 0) { e.Handled = true; SaveClick(sender, e); }
+        if (PageElements.HandleSearchShortcut(e, search)) return;
+        if (e.Key == Key.F8 && tabs.SelectedIndex == 0) { e.Handled = true; SaveClick(sender, e); }
         else if (e.Key == Key.Enter && search.IsKeyboardFocusWithin) { e.Handled = true; SearchClick(sender, e); }
         else if (e.Key == Key.Enter && (quantity.IsKeyboardFocusWithin || rate.IsKeyboardFocusWithin))
         {

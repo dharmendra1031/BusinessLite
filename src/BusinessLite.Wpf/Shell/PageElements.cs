@@ -1,10 +1,11 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace BusinessLite.Wpf;
 
-// Shared native control construction; feature views own their content.
+// Shared native control construction and focus; feature views own their content.
 internal static class PageElements
 {
     private static Brush Ink => ThemePalette.Get("Ink");
@@ -43,6 +44,20 @@ internal static class PageElements
         control.TabIndex = panel.Children.Count;
         control.Width = double.NaN; control.MaxWidth = width; control.Height = 36; control.HorizontalAlignment = HorizontalAlignment.Stretch;
         control.Margin = new Thickness(0, 0, 0, 4); panel.Children.Add(control);
+    }
+
+    internal static void FocusAndSelect(TextBox field)
+    {
+        field.Focus();
+        field.SelectAll();
+    }
+
+    internal static bool HandleSearchShortcut(KeyEventArgs e, TextBox search)
+    {
+        if (e.Key != Key.F2) return false;
+        FocusAndSelect(search);
+        e.Handled = true;
+        return true;
     }
 
     internal static void Primary(Panel panel, Button button)
