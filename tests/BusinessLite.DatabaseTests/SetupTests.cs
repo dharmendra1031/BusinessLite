@@ -259,8 +259,11 @@ internal static class SetupTests
             """;
         command.ExecuteNonQuery();
         try { workspace.CompleteBusiness(shop, "owner", owner); throw new Exception("Audit failure completed setup"); }
-        catch (SqliteException) { Check(!workspace.ReadDeveloperOverview().InstallationComplete &&
-            !workspace.ListStagedBusinesses().Single(x => x.Id == first).SetupComplete, "Completion rolls back both flags"); }
+        catch (SqliteException)
+        {
+            Check(!workspace.ReadDeveloperOverview().InstallationComplete &&
+                !workspace.ListStagedBusinesses().Single(x => x.Id == first).SetupComplete, "Completion rolls back both flags");
+        }
         command.CommandText = "DROP TRIGGER RejectCompletion;";
         command.ExecuteNonQuery();
         var rows = workspace.CompleteBusiness(shop, "owner", owner);
