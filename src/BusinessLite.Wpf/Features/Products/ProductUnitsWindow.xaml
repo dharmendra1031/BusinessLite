@@ -14,17 +14,9 @@
             <Style TargetType="TextBox" BasedOn="{StaticResource CommonTextBox}" />
             <Style TargetType="ComboBox" BasedOn="{StaticResource CommonComboBox}" />
             <Style TargetType="DataGrid" BasedOn="{StaticResource CommonDataGrid}" />
-            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource CommonColumnHeader}">
-            <Setter Property="Background" Value="{StaticResource GridHeaderBrush}" />
-            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Padding" Value="8" />
-            </Style>
+            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource CommonRoomyColumnHeader}" />
             <Style x:Key="PrimaryAction" TargetType="Button" BasedOn="{StaticResource CommonPrimaryButton}">
-            <Setter Property="Background" Value="{StaticResource PrimaryBrush}" />
-            <Setter Property="Foreground" Value="White" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="MinHeight" Value="36" />
             </Style>
         </ResourceDictionary>
     </Window.Resources>
@@ -43,8 +35,8 @@
         <DataGrid Grid.Row="1" x:Name="unitGrid" AutoGenerateColumns="False"
                   IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
                   SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="Column"
-                  EnableRowVirtualization="True" SelectionChanged="SelectUnit" AutomationProperties.Name="Active product units"
-                  AlternatingRowBackground="{StaticResource CanvasBrush}" RowHeight="34"
+                  SelectionChanged="SelectUnit" AutomationProperties.Name="Active product units"
+                  RowHeight="34"
                   GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{StaticResource GridLineBrush}">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Unit" Binding="{Binding UnitCode}" Width="*" MinWidth="60" />

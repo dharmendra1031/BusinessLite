@@ -68,7 +68,7 @@
             <TextBlock x:Name="status" TextWrapping="Wrap" Margin="0,8,0,0" />
         </StackPanel>
         <DataGrid x:Name="register" AutomationProperties.Name="Invoice history register" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                  SelectionMode="Single" EnableRowVirtualization="True" AlternatingRowBackground="{StaticResource CanvasBrush}">
+                  SelectionMode="Single">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Invoice" Binding="{Binding Number}" Width="*" />
                 <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="*" />

@@ -10,20 +10,12 @@
             </ResourceDictionary.MergedDictionaries>
             <Style TargetType="ComboBox" BasedOn="{StaticResource CommonComboBox}" />
             <Style TargetType="DataGrid" BasedOn="{StaticResource CommonDataGrid}" />
-            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource CommonColumnHeader}">
-            <Setter Property="Background" Value="{StaticResource GridHeaderBrush}" />
-            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Padding" Value="8" />
-            </Style>
+            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource CommonRoomyColumnHeader}" />
             <Style TargetType="Button" BasedOn="{StaticResource CommonButton}">
-            <Setter Property="MinHeight" Value="36" />
             <Setter Property="Padding" Value="12,4" />
             <Setter Property="Margin" Value="0,0,6,0" />
             </Style>
             <Style TargetType="TextBox" BasedOn="{StaticResource CommonTextBox}">
-            <Setter Property="MinHeight" Value="34" />
-            <Setter Property="Padding" Value="7,4" />
             <Setter Property="Margin" Value="0,4,0,10" />
             </Style>
         </ResourceDictionary>
@@ -58,9 +50,9 @@
                 </DockPanel>
                 <DataGrid x:Name="register" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
                           CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
-                          SelectionUnit="FullRow" EnableRowVirtualization="True" CanUserSortColumns="False"
+                          SelectionUnit="FullRow" CanUserSortColumns="False"
                           SelectionChanged="SelectParty" AutomationProperties.Name="Party register"
-                          RowHeight="36" AlternatingRowBackground="{StaticResource CanvasBrush}">
+                          RowHeight="36">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Name" Binding="{Binding Contact.Name}" Width="2*" MinWidth="120" />
                         <DataGridTextColumn Header="Roles" Binding="{Binding Roles}" Width="2*" MinWidth="110" />

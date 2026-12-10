@@ -14,11 +14,9 @@
             <Style TargetType="Button" BasedOn="{StaticResource CommonButton}">
             <Setter Property="Padding" Value="12,7" />
             <Setter Property="Margin" Value="4,2" />
-            <Setter Property="MinHeight" Value="36" />
             </Style>
             <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource CommonColumnHeader}">
             <Setter Property="Background" Value="{StaticResource ToolbarBrush}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Padding" Value="6" />
             </Style>
         </ResourceDictionary>
@@ -103,7 +101,7 @@
                         </WrapPanel>
                     </StackPanel>
                     <DataGrid x:Name="products" AutomationProperties.Name="Billing product list" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single"
-                              EnableRowVirtualization="True" SelectionChanged="ProductSelected" AlternatingRowBackground="{StaticResource CanvasBrush}">
+                              SelectionChanged="ProductSelected">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" />
                             <DataGridTextColumn Header="Base" Binding="{Binding BaseUnitCode}" Width="*" />
@@ -142,7 +140,7 @@
                         <TextBlock x:Name="settlement" TextWrapping="Wrap" Foreground="{StaticResource PrimaryBrush}" FontWeight="SemiBold" />
                     </StackPanel>
                     <DataGrid x:Name="basket" AutomationProperties.Name="Current bill items" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                              SelectionMode="Single" EnableRowVirtualization="True" AlternatingRowBackground="{StaticResource CanvasBrush}">
+                              SelectionMode="Single">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" />
                             <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="*" />

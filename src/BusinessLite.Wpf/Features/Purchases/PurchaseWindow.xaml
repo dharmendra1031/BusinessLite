@@ -10,9 +10,9 @@
             </ResourceDictionary.MergedDictionaries>
             <Style TargetType="DataGrid" BasedOn="{StaticResource CommonDataGrid}" />
             <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource CommonColumnHeader}" />
-            <Style TargetType="Button" BasedOn="{StaticResource CommonButton}"><Setter Property="Padding" Value="10,6" /><Setter Property="Margin" Value="3" /></Style>
-            <Style TargetType="TextBox" BasedOn="{StaticResource CommonTextBox}"><Setter Property="MinHeight" Value="34" /><Setter Property="Margin" Value="3" /></Style>
-            <Style TargetType="ComboBox" BasedOn="{StaticResource CommonComboBox}"><Setter Property="MinHeight" Value="34" /><Setter Property="Margin" Value="3" /></Style>
+            <Style TargetType="Button" BasedOn="{StaticResource CommonWorkspaceButton}" />
+            <Style TargetType="TextBox" BasedOn="{StaticResource CommonTextBox}"><Setter Property="Margin" Value="3" /></Style>
+            <Style TargetType="ComboBox" BasedOn="{StaticResource CommonComboBox}"><Setter Property="Margin" Value="3" /></Style>
         </ResourceDictionary>
     </Window.Resources>
     <DockPanel>
@@ -51,7 +51,7 @@
                             <Button Content="Add / update line" Click="AddClick" Style="{StaticResource CommonPrimaryButton}" />
                         </StackPanel>
                         <DataGrid x:Name="products" AutomationProperties.Name="Purchase product list" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                                  SelectionMode="Single" SelectionChanged="ProductSelected" EnableRowVirtualization="True">
+                                  SelectionMode="Single" SelectionChanged="ProductSelected">
                             <DataGrid.Columns><DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" />
                                 <DataGridTextColumn Header="Base unit" Binding="{Binding BaseUnitCode}" Width="*" /></DataGrid.Columns>
                         </DataGrid>

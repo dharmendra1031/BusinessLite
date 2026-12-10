@@ -12,7 +12,7 @@
             <Style TargetType="ComboBox" BasedOn="{StaticResource CommonComboBox}" />
             <Style TargetType="DataGrid" BasedOn="{StaticResource CommonDataGrid}" />
             <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource CommonColumnHeader}" />
-            <Style TargetType="Button" BasedOn="{StaticResource CommonButton}"><Setter Property="Padding" Value="10,6" /><Setter Property="Margin" Value="3" /></Style>
+            <Style TargetType="Button" BasedOn="{StaticResource CommonWorkspaceButton}" />
         </ResourceDictionary>
     </Window.Resources>
     <DockPanel>
@@ -34,7 +34,7 @@
                     <Button x:Name="next" Content="Next page" Click="NextClick" />
                 </WrapPanel>
                 <DataGrid x:Name="stock" AutomationProperties.Name="Current stock register" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                          SelectionMode="Single" SelectionChanged="Selected" EnableRowVirtualization="True">
+                          SelectionMode="Single" SelectionChanged="Selected">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" />
                         <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="*" />
