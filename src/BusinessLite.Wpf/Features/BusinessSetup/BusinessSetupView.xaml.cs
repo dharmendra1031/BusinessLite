@@ -52,7 +52,7 @@ internal sealed partial class BusinessSetupView : UserControl
         ownerDescription.Text = configureModules
             ? "Both developer and business owner approval are required."
             : "Create an account or authorize an existing owner.";
-        ownerPasswordLabel.Text = configureModules ? "Owner password" : "Owner password (12+ characters)";
+        ownerPasswordLabel.Text = configureModules ? "Owner password" : "Owner password (8+ characters)";
         System.Windows.Automation.AutomationProperties.SetName(OwnerPassword, ownerPasswordLabel.Text);
 
         ResizeFor(body);

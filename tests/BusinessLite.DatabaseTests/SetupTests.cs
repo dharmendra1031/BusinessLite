@@ -7,8 +7,14 @@ internal static class SetupTests
     internal static void Run(string folder)
     {
         string path = Path.Combine(folder, "setup.db");
-        const string developerPassword = "Synthetic-Dev-Only-123";
-        const string ownerPassword = "Synthetic-Owner-Only-456";
+        const string developerPassword = "Dev-1234";
+        const string ownerPassword = "87654321";
+        try
+        {
+            DeveloperSetup.Commission(path, "developer", "Test Developer", "seven77");
+            throw new InvalidOperationException("Seven-character developer password accepted.");
+        }
+        catch (ArgumentException) { Check(!File.Exists(path), "Short developer password creates no database"); }
         DeveloperSetup.Commission(path, "developer", "Test Developer", developerPassword);
         Check(DeveloperSetup.VerifyDeveloper(path, "DEVELOPER", developerPassword), "Developer valid login");
         Check(!DeveloperSetup.VerifyDeveloper(path, "developer", "wrong"), "Wrong password");
@@ -19,9 +25,22 @@ internal static class SetupTests
         Check(!Convert.ToString(Scalar("SELECT PasswordHash FROM Users"))!.Contains(developerPassword), "Password not plaintext");
         try { DeveloperSetup.Commission(path, "other", "Other", developerPassword); throw new Exception("Overwrite accepted"); }
         catch (IOException) { Check(true, "Commission refuses existing database"); }
+        try
+        {
+            DeveloperSetup.StageBusiness(path, "developer", developerPassword, "Invalid", "Retail", ShopProfile.FullRetail,
+                "shortowner", "Short Owner", "seven77");
+            throw new InvalidOperationException("Seven-character owner password accepted.");
+        }
+        catch (ArgumentException)
+        {
+            Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM Businesses")) == 0 &&
+                Convert.ToInt64(Scalar("SELECT COUNT(*) FROM Users")) == 1, "Short owner password leaves no partial setup");
+        }
         long first = DeveloperSetup.StageBusiness(path, "developer", developerPassword, "Snacks", "Counter", ShopProfile.BillingOnly, "owner1", "Owner One", ownerPassword);
         long second = DeveloperSetup.StageBusiness(path, "developer", developerPassword, "Retail", "Kirana", ShopProfile.FullRetail, "owner2", "Owner Two", ownerPassword);
         Check(first != second, "Independent businesses");
+        using (var ownerSession = OwnerAccess.SignIn(path, "owner1", ownerPassword))
+            Check(ownerSession.ListBusinesses().Count == 1, "Eight-digit owner password authenticates");
         Check(Convert.ToInt64(Scalar($"SELECT InventoryEnabled FROM Businesses WHERE Id={first}")) == 0, "Billing only inventory off");
         Check(Convert.ToInt64(Scalar($"SELECT PurchaseEnabled+InventoryEnabled+CustomerCreditEnabled+CashRegisterEnabled FROM Businesses WHERE Id={second}")) == 4, "Full retail defaults");
         Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM Locations WHERE IsDefault=1")) == 2, "Default location per business");

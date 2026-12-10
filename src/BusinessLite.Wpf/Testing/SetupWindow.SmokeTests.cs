@@ -124,7 +124,7 @@ internal sealed partial class SetupWindow
         try
         {
             VerifyXamlShell();
-            string secret = "Test-" + Guid.NewGuid().ToString("N");
+            string secret = Guid.NewGuid().ToString("N")[..8];
             if (!System.Windows.Data.BindingOperations.IsDataBound(productFeature.List.productAdd, Button.CommandProperty) ||
                 !System.Windows.Data.BindingOperations.IsDataBound(productFeature.List.productEdit, Button.CommandProperty) ||
                 !System.Windows.Data.BindingOperations.IsDataBound(productFeature.List.productFind, Button.CommandProperty) ||
@@ -162,7 +162,7 @@ internal sealed partial class SetupWindow
             AssertTab(developerName, username, true);
             AssertTab(username, password, true);
             AssertTab(password, confirmation, true);
-            password.Password = "short";
+            password.Password = "seven77";
             Click(commission);
             if (invalidField != password || File.Exists(path))
                 throw new InvalidOperationException("Weak password allowed installation.");

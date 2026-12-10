@@ -33,8 +33,8 @@ public static class SetupValidation
         if (passwordLength == 0)
             return new(SetupField.DeveloperPassword, "Enter the developer password.");
 
-        if (commissioning && passwordLength < 12)
-            return new(SetupField.DeveloperPassword, "Choose a developer password with at least 12 characters.");
+        if (commissioning && passwordLength < Passwords.MinimumLength)
+            return new(SetupField.DeveloperPassword, $"Choose a developer password with at least {Passwords.MinimumLength} characters.");
 
         if (commissioning && string.IsNullOrWhiteSpace(displayName))
             return new(SetupField.DeveloperName, "Enter the developer display name.");
@@ -65,8 +65,8 @@ public static class SetupValidation
         if (ownerPasswordLength == 0)
             return new(SetupField.OwnerPassword, "Enter the owner password.");
 
-        if (!useExistingOwner && ownerPasswordLength < 12)
-            return new(SetupField.OwnerPassword, "Choose an owner password with at least 12 characters.");
+        if (!useExistingOwner && ownerPasswordLength < Passwords.MinimumLength)
+            return new(SetupField.OwnerPassword, $"Choose an owner password with at least {Passwords.MinimumLength} characters.");
 
         if (developerPasswordLength == 0)
             return new(SetupField.DeveloperPassword, "Enter the developer password.");

@@ -83,7 +83,7 @@
                 </StackPanel>
 
                 <StackPanel x:Name="confirmationFields" Visibility="Collapsed">
-                    <TextBlock Text="Use at least 12 characters." FontSize="12" Foreground="{StaticResource MutedBrush}"
+                    <TextBlock Text="Use at least 8 characters." FontSize="12" Foreground="{StaticResource MutedBrush}"
                                TextWrapping="Wrap" Margin="0,0,0,4" />
                     <TextBlock Text="Confirm password *" Style="{StaticResource LoginLabel}" />
                     <PasswordBox x:Name="ConfirmPassword" DataContext="{x:Null}"

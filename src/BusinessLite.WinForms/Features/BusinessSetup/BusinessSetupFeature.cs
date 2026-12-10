@@ -86,7 +86,7 @@ internal sealed class BusinessSetupFeature
         var account = Card("02   Owner account", "Create an account or authorize an existing owner.");
         existingOwner.Checked = false; account.Controls.Add(existingOwner);
         Field(account, "Owner username", owner); Field(account, "Owner display name", ownerName);
-        Field(account, "Owner password (12+ characters)", ownerPassword);
+        Field(account, "Owner password (8+ characters)", ownerPassword);
         row.Controls.Add(account); panel.Controls.Add(row);
         var confirmation = Card("03   Confirm and save", "Enter the developer password to save or open another protected page.", 672);
         Field(confirmation, "Developer password", password, 294);

@@ -111,7 +111,7 @@
                                  AutomationProperties.Name="Owner display name" MaxLength="200"
                                  Text="{Binding OwnerName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
-                    <TextBlock x:Name="ownerPasswordLabel" Text="Owner password (12+ characters)"
+                    <TextBlock x:Name="ownerPasswordLabel" Text="Owner password (8+ characters)"
                                Style="{StaticResource SetupLabel}" />
                     <PasswordBox x:Name="OwnerPassword" DataContext="{x:Null}"
                                  Style="{StaticResource SetupField}" MaxLength="256"
