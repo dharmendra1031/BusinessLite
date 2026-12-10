@@ -791,8 +791,12 @@ internal static class StagedProductTests
         Check(Count("SELECT COUNT(*) FROM Documents;") == 0, "Denied checkout writes no invoice");
         valid = true;
         Check(session.SearchStagedProducts(a, scope.LocationId).Count == 1, "Licensed operational catalogue read");
-        Reject<InvalidOperationException>(() => session.CreateStagedProduct(a, scope.LocationId, scope.SettingsRevision,
-            new("Late staging", "PCS", 100)), "Staging writes not enabled for completed setup");
+        Reject<UnauthorizedAccessException>(() => previewOnly.CreateStagedProduct(a, scope.LocationId, scope.SettingsRevision,
+            new("Preview write", "PCS", 100)), "Public preview cannot write completed catalogue");
+        valid = false;
+        Reject<UnauthorizedAccessException>(() => session.CreateStagedProduct(a, scope.LocationId, scope.SettingsRevision,
+            new("Expired licence write", "PCS", 100)), "Invalid licence prevents operational catalogue writes");
+        valid = true;
         using var other = OwnerAccess.SignIn(path, "other", pw, () => true);
         Reject<UnauthorizedAccessException>(() => other.ResolvePendingSale(scope), "Other owner cannot recover checkout");
         Execute("""
@@ -857,6 +861,33 @@ internal static class StagedProductTests
             "Cross-business receipt denied");
         Reject<ArgumentException>(() => restarted.PostOperationalSale(refreshed, cart.Lines,
             2000, 0, 0, 0, false, customerId, due.AddDays(-365)), "Invalid due date rejected");
+        long liveItem = restarted.CreateStagedProduct(a, refreshed.LocationId, refreshed.SettingsRevision,
+            new("Live product", "PCS", 500, AlternateUnits: [new("BOX", 12)]));
+        Check(restarted.SearchStagedProducts(a, refreshed.LocationId, "Live product").Single().Id == liveItem,
+            "Licensed owner can create products after posted transactions");
+        var pack = restarted.ReadStagedProductUnits(a, refreshed.LocationId, liveItem).Single(u => !u.IsBase);
+        Check(restarted.ChangeStagedProductUnits(a, refreshed.LocationId, refreshed.SettingsRevision,
+            liveItem, 0, [new("BOX", 24)], pack.Id) == 1, "Live unit replacement preserves immutable identity");
+        var replacement = restarted.ReadStagedProductUnits(a, refreshed.LocationId, liveItem).Single(u => !u.IsBase);
+        Check(replacement.Id != pack.Id && replacement.Numerator == 24 &&
+            Count($"SELECT COUNT(*) FROM ProductUnits WHERE Id={pack.Id} AND Active=0 AND Numerator=12;") == 1,
+            "Retired conversion remains unchanged");
+        Check(restarted.UpdateStagedUnitPrice(a, refreshed.LocationId, refreshed.SettingsRevision,
+            liveItem, 1, replacement.Id, 10000) == 2, "Live alternate price update");
+        Check(restarted.AddStagedUnitBarcode(a, refreshed.LocationId, refreshed.SettingsRevision,
+            liveItem, 2, replacement.Id, "LIVE-BOX") == 3, "Live barcode attachment");
+        Check(restarted.ResolveStagedBarcode(a, refreshed.LocationId, "LIVE-BOX")?.Unit.Id == replacement.Id,
+            "Live barcode resolves correct unit");
+        Reject<InvalidOperationException>(() => restarted.RemoveStagedUnitBarcode(a, refreshed.LocationId,
+            refreshed.SettingsRevision, liveItem, 3, replacement.Id, "LIVE-BOX"),
+            "Barcode removal remains setup-only pending history review");
+        Check(restarted.UpdateStagedPrice(a, refreshed.LocationId, refreshed.SettingsRevision,
+            item, product.Revision, 1500) == product.Revision + 1, "Live selling price update after invoices");
+        Reject<ArgumentException>(() => restarted.ValidatePosPreviewCheckout(a, refreshed.LocationId, refreshed.SettingsRevision,
+            cart.Lines, 2000, 2000, 0, 2000, false), "Old cart rejected after live price change");
+        var originalInvoice = restarted.ReadPostedInvoice(refreshed, credit.Receipt.Id);
+        Check(originalInvoice.Total == 2000 && originalInvoice.Lines.Single().RatePaise == receipt.Lines.Single().RatePaise &&
+            Count("SELECT COUNT(*) FROM Documents;") == 3, "Live catalogue edits preserve posted invoice values");
         Execute($"UPDATE BusinessUsers SET Active=0 WHERE BusinessId={a};");
         Reject<UnauthorizedAccessException>(() => restarted.ResolvePendingSale(refreshed), "Revoked owner cannot recover or post");
         Check(b != a, "Independent business fixture");

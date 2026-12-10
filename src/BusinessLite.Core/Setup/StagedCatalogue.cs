@@ -29,9 +29,9 @@ public sealed partial class OwnerPreviewSession
     });
 
     // The current database and session identity are rechecked INSIDE the same
-    // transaction. This entry point is only for incomplete installations/shops.
+    // transaction. Only explicitly enabled master-data writes can run after setup.
     private T ExecuteCatalogueTransaction<T>(long businessId, long locationId, long? expectedSettingsRevision, bool write,
-        Func<SqliteConnection, SqliteTransaction, OwnerBusinessPreview, T> action)
+        Func<SqliteConnection, SqliteTransaction, OwnerBusinessPreview, T> action, bool allowOperationalWrite = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(businessId);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(locationId);
@@ -47,16 +47,17 @@ public sealed partial class OwnerPreviewSession
                 throw new UnauthorizedAccessException("Catalogue access denied.");
             }
             var scope = rows[0];
+            bool completed = scope.InstallationSetupComplete && scope.BusinessSetupComplete;
             if (scope.InstallationSetupComplete || scope.BusinessSetupComplete)
             {
-                if (write)
+                if (write && (!completed || !allowOperationalWrite))
                     throw new InvalidOperationException("Staging changes are unavailable for completed setup.");
-                if (!scope.InstallationSetupComplete || !scope.BusinessSetupComplete || !licenceValid())
+                if (!completed || !licenceValid())
                     throw new UnauthorizedAccessException("Completed business requires a valid licence.");
             }
             if (expectedSettingsRevision.HasValue && scope.SettingsRevision != expectedSettingsRevision.Value)
                 throw new InvalidOperationException("Business settings changed; reload the workspace.");
-            if (write && ProductRepository.HasPostedTransactions(db, tx, scope.BusinessId))
+            if (write && !completed && ProductRepository.HasPostedTransactions(db, tx, scope.BusinessId))
                 throw new InvalidOperationException("Staging is unavailable after transactions exist.");
             T result = action(db, tx, scope);
             tx.Commit();
@@ -84,7 +85,7 @@ public sealed partial class OwnerPreviewSession
                 throw new ArgumentException("Inventory is disabled for this business.");
             var alternateUnits = ProductUnitConversion.Validate(unit, drafts, StagedUnitMaster.ReadAvailable(db, tx));
             return ProductRepository.Create(db, tx, scope, input, unit, name, sku, barcode, alternateUnits);
-        });
+        }, allowOperationalWrite: true);
     }
 
     public IReadOnlyList<StagedProduct> SearchStagedProducts(long businessId, long locationId, string search = "", int limit = 100)
@@ -111,7 +112,7 @@ public sealed partial class OwnerPreviewSession
             (db, tx, scope) => ProductRepository.ReadUnits(db, tx, scope, listingId));
     }
 
-    // Atomic setup-only unit edit; a replacement receives a new identity.
+    // Atomic unit edit; a replacement receives a new identity.
     public long ChangeStagedProductUnits(long businessId, long locationId, long expectedSettingsRevision,
         long listingId, long expectedProductRevision, IReadOnlyList<AlternateUnitDraft> additions,
         long? retireUnitId = null)
@@ -129,7 +130,7 @@ public sealed partial class OwnerPreviewSession
         var drafts = additions.ToArray();
         return ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, true,
             (db, tx, scope) => ProductRepository.ChangeUnits(db, tx, scope, listingId,
-                expectedProductRevision, retireUnitId, drafts));
+                expectedProductRevision, retireUnitId, drafts), allowOperationalWrite: true);
     }
 
     public long AddStagedUnitBarcode(long businessId, long locationId, long expectedSettingsRevision,
@@ -142,7 +143,7 @@ public sealed partial class OwnerPreviewSession
             ?? throw new ArgumentException("Enter a barcode.");
         return ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, true,
             (db, tx, scope) => ProductRepository.AddUnitBarcode(db, tx, scope, listingId,
-                expectedProductRevision, productUnitId, code));
+                expectedProductRevision, productUnitId, code), allowOperationalWrite: true);
     }
 
     public IReadOnlyList<StagedUnitBarcode> ReadStagedUnitBarcodes(long businessId, long locationId, long listingId)
@@ -236,7 +237,7 @@ public sealed partial class OwnerPreviewSession
         ValidatePrice(sellingPricePaise);
         return ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, true,
             (db, tx, scope) => ProductRepository.UpdateUnitPrice(db, tx, scope, listingId,
-                expectedProductRevision, productUnitId, sellingPricePaise));
+                expectedProductRevision, productUnitId, sellingPricePaise), allowOperationalWrite: true);
     }
 
     public long UpdateStagedPrice(long businessId, long locationId, long expectedSettingsRevision,
@@ -246,7 +247,7 @@ public sealed partial class OwnerPreviewSession
         return ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, true, (db, tx, scope) =>
         {
             return ProductRepository.UpdatePrice(db, tx, scope, listingId, expectedProductRevision, sellingPricePaise);
-        });
+        }, allowOperationalWrite: true);
     }
 
     private static void ValidatePrice(long? price)
