@@ -91,28 +91,40 @@ internal sealed class BusinessSetupFeature
     {
         if (!workspace.DeveloperSignedIn || !ValidateBusiness()) return;
         var password = View.SetupDeveloperPassword;
+        long id;
         try
         {
-            long id = workspace.StageBusiness(password.Password, View.BusinessNameValue, View.BusinessTypeValue,
+            id = workspace.StageBusiness(password.Password, View.BusinessNameValue, View.BusinessTypeValue,
                 View.SelectedProfile, View.OwnerUsernameValue, View.OwnerNameValue, ownerPassword.Password, View.UseExistingOwner);
-            status.Text = $"Business {id} saved — setup incomplete; billing disabled.";
+        }
+        catch (ExistingOwnerAuthorizationException ex)
+        {
+            LocalDiagnostics.Record(DiagnosticOperation.BusinessSetup, ex);
+            Invalid(ownerPassword, "Existing owner authorization failed. Check the owner username and password.");
+            return;
         }
         catch (UnauthorizedAccessException ex)
         {
             LocalDiagnostics.Record(DiagnosticOperation.BusinessSetup, ex);
             returnToLogin();
             status.Text = "Developer authentication failed.";
+            return;
         }
         catch (Exception ex)
         {
             LocalDiagnostics.Record(DiagnosticOperation.BusinessSetup, ex);
             status.Text = "Setup failed. No partial business was saved.";
+            return;
         }
         finally
         {
             password.Clear();
             ownerPassword.Clear();
         }
+
+        View.ResetDraft();
+        host.FocusField(business);
+        status.Text = $"Business {id} saved — setup incomplete; billing disabled.";
     }
 
     private void ShowBusinessModules()
@@ -157,16 +169,35 @@ internal sealed class BusinessSetupFeature
             if (flag == ShopModules.None)
                 continue;
 
-            switches.Children.Add(new CheckBox
+            var box = new CheckBox
             {
                 Content = SetupNavigation.ModuleLabel(flag),
                 Tag = flag,
                 IsChecked = shop.Modules.HasFlag(flag),
                 Margin = new Thickness(0, 3, 0, 3),
                 Foreground = Ink
-            });
+            };
+            box.Checked += (_, _) => ShowModuleDependency();
+            box.Unchecked += (_, _) => ShowModuleDependency();
+            switches.Children.Add(box);
         }
         host.RefreshTabOrder();
+    }
+
+    private ShopModules SelectedModules()
+    {
+        ShopModules flags = ShopModules.None;
+        foreach (CheckBox box in switches.Children)
+        {
+            if (box.IsChecked == true)
+                flags |= (ShopModules)box.Tag;
+        }
+        return flags;
+    }
+
+    private void ShowModuleDependency()
+    {
+        status.Text = DeveloperSetup.ModuleDependencyError(SelectedModules()) ?? "";
     }
 
     private void SaveBusinessModules()
@@ -177,6 +208,12 @@ internal sealed class BusinessSetupFeature
         if (shops.SelectedItem is not StagedShop shop)
         {
             Invalid(shops, "Select a staged business.");
+            return;
+        }
+        ShopModules flags = SelectedModules();
+        if (DeveloperSetup.ModuleDependencyError(flags) is string error)
+        {
+            status.Text = error;
             return;
         }
         if (string.IsNullOrWhiteSpace(View.OwnerUsernameValue))
@@ -196,12 +233,6 @@ internal sealed class BusinessSetupFeature
         }
         try
         {
-            ShopModules flags = ShopModules.None;
-            foreach (CheckBox box in switches.Children)
-            {
-                if (box.IsChecked == true)
-                    flags |= (ShopModules)box.Tag;
-            }
             var rows = workspace.SaveModulesAndRefresh(password.Password, shop, flags, View.OwnerUsernameValue, ownerPassword.Password);
             shops.ItemsSource = rows;
             shops.SelectedItem = rows.First(x => x.Id == shop.Id);

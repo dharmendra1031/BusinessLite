@@ -265,6 +265,21 @@ internal sealed partial class SetupWindow
             Click(save);
             Width = normalWidth; Height = normalHeight; UpdateLayout(); FitPage();
             if (!status.Text.Contains("saved")) throw new Exception("Setup failed");
+            if (business.Text.Length != 0 || type.Text.Length != 0 || owner.Text.Length != 0 ||
+                ownerName.Text.Length != 0 || existingOwner.IsChecked == true)
+                throw new InvalidOperationException("Successful creation retained the previous business draft.");
+            AssertCredentialsCleared();
+            business.SetCurrentValue(TextBox.TextProperty, "Retry shop");
+            type.SetCurrentValue(TextBox.TextProperty, "Counter");
+            existingOwner.IsChecked = true;
+            owner.SetCurrentValue(TextBox.TextProperty, "owner");
+            ownerPassword.Password = "wrong-owner";
+            password.Password = secret;
+            Click(save);
+            if (!signedIn || currentPage != SetupPage.BusinessSetup ||
+                !status.Text.Contains("Existing owner authorization failed") || business.Text != "Retry shop")
+                throw new InvalidOperationException("Existing owner denial lost developer session or draft.");
+            AssertCredentialsCleared();
             using var db = LocalDatabase.Open(path);
             using var cmd = db.CreateCommand();
             cmd.CommandText = "SELECT COUNT(*) FROM Businesses WHERE SetupComplete=0 AND InventoryEnabled=0;";
@@ -296,6 +311,15 @@ internal sealed partial class SetupWindow
                 !ReferenceEquals(businessSetupView.SetupDeveloperPassword.Parent, businessSetupView.setupPasswordHost))
                 throw new InvalidOperationException("Module configuration moved the setup password control.");
             var discount = switches.Children.OfType<CheckBox>().Single(box => box.Tag is ShopModules flag && flag == ShopModules.Discount);
+            var billing = switches.Children.OfType<CheckBox>().Single(box => box.Tag is ShopModules flag && flag == ShopModules.Billing);
+            billing.IsChecked = false;
+            if (!status.Text.Contains("requires Billing"))
+                throw new InvalidOperationException("Module dependency warning missing.");
+            Click(saveModules);
+            if (!status.Text.Contains("requires Billing") || shops.SelectedItem is not StagedShop unchanged ||
+                !unchanged.Modules.HasFlag(ShopModules.Billing))
+                throw new InvalidOperationException("Invalid module configuration was not rejected.");
+            billing.IsChecked = true;
             discount.IsChecked = true; owner.SetCurrentValue(TextBox.TextProperty, "owner"); ownerPassword.Password = secret; password.Password = secret; Click(saveModules);
             if (!status.Text.Contains("Modules saved") || shops.SelectedItem is not StagedShop changed || !changed.Modules.HasFlag(ShopModules.Discount))
                 throw new Exception("Module UI persistence failed");

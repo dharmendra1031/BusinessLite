@@ -86,21 +86,33 @@ public static partial class DeveloperSetup
         => SaveStagedModulesCore(path, developerUsername, developerPassword, businessId, expectedRevision,
             flags, ownerUsername, ownerPassword, refresh: true);
 
-    private static List<StagedShop> SaveStagedModulesCore(string path, string developerUsername,
-        string developerPassword, long businessId, long expectedRevision, ShopModules flags,
-        string ownerUsername, string ownerPassword, bool refresh)
+    internal static string? ModuleDependencyError(ShopModules flags)
     {
         const ShopModules allowed = ShopModules.Purchase | ShopModules.Inventory | ShopModules.Supplier |
             ShopModules.SupplierPayables | ShopModules.Customer | ShopModules.CustomerCredit |
             ShopModules.SalesReturn | ShopModules.PurchaseReturn | ShopModules.CashRegister |
             ShopModules.Discount | ShopModules.SalesReports | ShopModules.Billing;
-        if ((flags & ~allowed) != 0 ||
-            (!flags.HasFlag(ShopModules.Billing) &&
-                (flags & (ShopModules.SalesReturn | ShopModules.Discount | ShopModules.SalesReports)) != 0) ||
-            (flags.HasFlag(ShopModules.CustomerCredit) && !flags.HasFlag(ShopModules.Customer)) ||
-            (flags.HasFlag(ShopModules.SupplierPayables) && (!flags.HasFlag(ShopModules.Supplier) || !flags.HasFlag(ShopModules.Purchase))) ||
-            (flags.HasFlag(ShopModules.PurchaseReturn) && !flags.HasFlag(ShopModules.Purchase)))
-            throw new ArgumentException("Invalid module dependencies.");
+        if ((flags & ~allowed) != 0)
+            return "Unknown module selection.";
+        if (!flags.HasFlag(ShopModules.Billing) &&
+            (flags & (ShopModules.SalesReturn | ShopModules.Discount | ShopModules.SalesReports)) != 0)
+            return "Sales return, discount or sales reports requires Billing.";
+        if (flags.HasFlag(ShopModules.CustomerCredit) && !flags.HasFlag(ShopModules.Customer))
+            return "Customer credit requires Customer master.";
+        if (flags.HasFlag(ShopModules.SupplierPayables) &&
+            (!flags.HasFlag(ShopModules.Supplier) || !flags.HasFlag(ShopModules.Purchase)))
+            return "Supplier payables requires Supplier master and Purchase.";
+        if (flags.HasFlag(ShopModules.PurchaseReturn) && !flags.HasFlag(ShopModules.Purchase))
+            return "Purchase return requires Purchase.";
+        return null;
+    }
+
+    private static List<StagedShop> SaveStagedModulesCore(string path, string developerUsername,
+        string developerPassword, long businessId, long expectedRevision, ShopModules flags,
+        string ownerUsername, string ownerPassword, bool refresh)
+    {
+        if (ModuleDependencyError(flags) is string error)
+            throw new ArgumentException(error);
         using var db = LocalDatabase.Open(path);
         using var tx = db.BeginTransaction(deferred: false);
         long? developer = Authenticate(db, tx, UsernameKey(developerUsername), developerPassword);

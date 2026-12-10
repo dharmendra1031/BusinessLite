@@ -61,6 +61,16 @@ internal static class SetupTests
         catch (SqliteException ex) when (ex.SqliteErrorCode == 19) { Check(true, "Duplicate owner rejected"); }
         Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM Businesses")) == 2 &&
               Convert.ToInt64(Scalar("SELECT COUNT(*) FROM Users")) == 3, "Failed setup no extra records");
+        try
+        {
+            DeveloperSetup.StageBusiness(path, "developer", developerPassword, "Denied shop", "Counter", ShopProfile.BillingOnly,
+                "owner1", "", "wrong-owner", true);
+            throw new InvalidOperationException("Wrong existing owner password accepted.");
+        }
+        catch (ExistingOwnerAuthorizationException)
+        {
+            Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM Businesses")) == 2, "Existing owner denial creates no business");
+        }
         long third = DeveloperSetup.StageBusiness(path, "developer", developerPassword, "Tea Shop", "Counter", ShopProfile.BillingOnly, "owner1", "", ownerPassword, true);
         Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM Users")) == 3, "Existing owner not duplicated");
         Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM BusinessUsers WHERE UserId=(SELECT Id FROM Users WHERE UsernameKey='OWNER1')")) == 2, "One owner two businesses");
@@ -166,8 +176,45 @@ internal static class SetupTests
         Check(Convert.ToInt64(Scalar("SELECT FailedAttempts FROM Users WHERE AccountType='Developer'")) == 5, "Lockout persisted in DB");
         Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM AuditEvents WHERE Action='StageBusiness'")) == 3, "Setup audit");
         Check(Scalar("PRAGMA foreign_key_check;") is null, "Setup foreign keys");
+        VerifyProfiles(folder);
 
         object? Scalar(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; return cmd.ExecuteScalar(); }
+    }
+
+    private static void VerifyProfiles(string folder)
+    {
+        string path = Path.Combine(folder, "profiles.db");
+        const string developerPassword = "Dev-1234";
+        const string ownerPassword = "87654321";
+        DeveloperSetup.Commission(path, "developer", "Test Developer", developerPassword);
+        const ShopModules billing = ShopModules.Billing | ShopModules.SalesReports;
+        const ShopModules purchase = ShopModules.Purchase | ShopModules.Supplier;
+        const ShopModules full = billing | purchase | ShopModules.Inventory | ShopModules.SupplierPayables |
+            ShopModules.Customer | ShopModules.CustomerCredit | ShopModules.SalesReturn | ShopModules.PurchaseReturn |
+            ShopModules.CashRegister | ShopModules.Discount;
+        (ShopProfile Profile, ShopModules Modules)[] expected =
+        [
+            (ShopProfile.BillingOnly, billing),
+            (ShopProfile.BillingCredit, billing | ShopModules.Customer | ShopModules.CustomerCredit),
+            (ShopProfile.BillingPurchase, billing | purchase),
+            (ShopProfile.BillingInventory, billing | ShopModules.Inventory),
+            (ShopProfile.FullRetail, full),
+            (ShopProfile.PurchaseOnly, purchase),
+            (ShopProfile.InventoryOnly, ShopModules.Inventory),
+            (ShopProfile.ProductOnly, ShopModules.None),
+            (ShopProfile.CustomerOnly, ShopModules.Customer),
+            (ShopProfile.SupplierOnly, ShopModules.Supplier),
+            (ShopProfile.CashOnly, ShopModules.CashRegister)
+        ];
+        Check(expected.Length == Enum.GetValues<ShopProfile>().Length, "Every business profile covered");
+        foreach (var (profile, modules) in expected)
+        {
+            long id = DeveloperSetup.StageBusiness(path, "developer", developerPassword, profile.ToString(), "Retail",
+                profile, "owner" + profile, "Owner", ownerPassword);
+            var persisted = DeveloperSetup.ListStagedBusinesses(path, "developer", developerPassword).Single(x => x.Id == id);
+            Check(persisted.Modules == modules && DeveloperSetup.ModuleDependencyError(modules) is null,
+                "Persisted profile defaults: " + profile);
+        }
     }
 
     private static void Check(bool condition, string name)

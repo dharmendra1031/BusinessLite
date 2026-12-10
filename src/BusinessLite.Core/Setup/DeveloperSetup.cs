@@ -6,6 +6,11 @@ namespace BusinessLite.Core.Setup;
 
 public enum ShopProfile { BillingOnly, BillingCredit, BillingPurchase, BillingInventory, FullRetail, PurchaseOnly, InventoryOnly, ProductOnly, CustomerOnly, SupplierOnly, CashOnly }
 
+internal sealed class ExistingOwnerAuthorizationException : UnauthorizedAccessException
+{
+    internal ExistingOwnerAuthorizationException() : base("Existing owner authorization failed.") { }
+}
+
 public static partial class DeveloperSetup
 {
     public static string ProfileDescription(ShopProfile profile) => profile switch
@@ -68,7 +73,7 @@ public static partial class DeveloperSetup
             if (!existing.HasValue || !StagedBusinessRepository.IsOwner(db, tx, existing.Value, null))
             {
                 tx.Commit();
-                throw new UnauthorizedAccessException("Existing owner authorization failed.");
+                throw new ExistingOwnerAuthorizationException();
             }
             owner = existing.Value;
         }
