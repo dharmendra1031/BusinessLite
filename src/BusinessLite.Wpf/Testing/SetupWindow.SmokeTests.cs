@@ -279,6 +279,11 @@ internal sealed partial class SetupWindow
                 !System.Windows.Data.BindingOperations.IsDataBound(dashboard.configuredModules, ItemsControl.ItemsSourceProperty) ||
                 !dashboardModel.EnabledModules.Contains(SetupNavigation.ModuleLabel(ShopModules.Discount)))
                 throw new InvalidOperationException("Dashboard XAML bindings or authorized snapshot are missing.");
+            if (!navigation.Children.Contains(dashboardNav) ||
+                !dashboard.quickActions.Children.OfType<Button>().Any(b => Equals(b.Content, "Billing preview")) ||
+                !dashboard.quickActions.Children.OfType<Button>().Any(b => Equals(b.Content, "Products")) ||
+                !dashboardModel.SetupStatus.Contains("Setup incomplete"))
+                throw new InvalidOperationException("Dashboard navigation, quick actions or setup state missing.");
             Capture("08-owner-dashboard");
             Click(productFeature.NavigationButton); await CommandCompletion(productFeature.NavigationButton);
             if (!System.Windows.Data.BindingOperations.IsDataBound(productFeature.List.productGrid, ItemsControl.ItemsSourceProperty) ||

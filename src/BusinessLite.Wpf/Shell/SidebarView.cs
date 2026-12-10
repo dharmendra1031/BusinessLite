@@ -11,14 +11,14 @@ internal static class SidebarView
     internal static void Render(StackPanel navigation,
         SetupPage page, bool developerSignedIn, bool isOwnerMode, OwnerBusinessPreview? preview,
         Button newShop, Button listShops, Button licencePage, Button logout,
-        Button productsNav, Button ownerSwitch, Button ownerBack, Button databaseStudio, Button posPreview, Button partiesNav, Button purchaseNav, Button inventoryNav)
+        Button productsNav, Button ownerSwitch, Button ownerBack, Button databaseStudio, Button dashboardNav, Button posPreview, Button partiesNav, Button purchaseNav, Button inventoryNav)
     {
         var kind = SetupNavigation.WorkspaceKind(developerSignedIn, isOwnerMode, preview is not null);
         navigation.Children.Add(Copy("BusinessLite", 29, Brushes.White, true));
         var edition = Copy("WPF edition", 14, ThemePalette.Get("Edition"), true);
         edition.Name = "FrameworkLabel"; edition.Margin = new Thickness(0, 2, 0, 8); navigation.Children.Add(edition);
         var subtitle = Copy(SetupNavigation.WorkspaceLabel(developerSignedIn, isOwnerMode), 12, ThemePalette.Get("Line"), true);
-        subtitle.Margin = new Thickness(0, 5, 0, 24); navigation.Children.Add(subtitle);
+        subtitle.Margin = new Thickness(0, 5, 0, 16); navigation.Children.Add(subtitle);
         if (kind == SetupWorkspaceKind.Developer)
         {
             NavButton(navigation, newShop, page == SetupPage.BusinessSetup); NavButton(navigation, listShops, page == SetupPage.BusinessModules);
@@ -40,16 +40,20 @@ internal static class SidebarView
                     Child = Copy(preview.BusinessName + "\n" + preview.LocationName, 14, Brushes.White, true)
                 };
                 navigation.Children.Add(identity);
+                NavButton(navigation, dashboardNav, page == SetupPage.Dashboard);
+                if ((preview.Modules & (ShopModules.Billing | ShopModules.Purchase | ShopModules.Inventory)) != 0)
+                    Section(navigation, "DAILY WORK");
                 if (preview.Modules.HasFlag(ShopModules.Billing))
                     NavButton(navigation, posPreview, false);
                 if (preview.Modules.HasFlag(ShopModules.Purchase))
                     NavButton(navigation, purchaseNav, false);
                 if (preview.Modules.HasFlag(ShopModules.Inventory))
                     NavButton(navigation, inventoryNav, false);
-                var masters = Copy("MASTERS", 11, ThemePalette.Get("Line"), true);
-                masters.Margin = new Thickness(8, 6, 0, 5); navigation.Children.Add(masters);
+                Section(navigation, "MASTERS");
                 NavButton(navigation, productsNav, SetupNavigation.IsProductPage(page));
-                NavButton(navigation, partiesNav, false);
+                if ((preview.Modules & (ShopModules.Customer | ShopModules.Supplier)) != 0)
+                    NavButton(navigation, partiesNav, false);
+                Section(navigation, "ACCOUNT");
                 NavButton(navigation, ownerSwitch, false);
             }
             NavButton(navigation, ownerBack, false);
@@ -72,11 +76,24 @@ internal static class SidebarView
             TextWrapping = TextWrapping.Wrap
         };
 
+    private static void Section(StackPanel navigation, string title)
+    {
+        var label = Copy(title, 11, ThemePalette.Get("Line"), true);
+        label.Margin = new Thickness(8, 12, 0, 4);
+        navigation.Children.Add(label);
+    }
+
     private static void NavButton(StackPanel navigation, Button button, bool selected)
     {
         button.Background = selected ? ThemePalette.Get("Selected") : ThemePalette.Get("Navy");
         button.Foreground = Brushes.White; button.HorizontalAlignment = HorizontalAlignment.Stretch;
-        button.HorizontalContentAlignment = HorizontalAlignment.Left; button.Margin = new Thickness(0, 3, 0, 3);
+        button.HorizontalContentAlignment = HorizontalAlignment.Left;
+        button.Margin = new Thickness(0, 2, 0, 2);
+        button.Padding = new Thickness(12, 6, 8, 6);
+        button.MinHeight = 34;
+        button.BorderThickness = new Thickness(selected ? 1 : 0);
+        button.BorderBrush = ThemePalette.Get("Line");
+        button.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
         navigation.Children.Add(button);
     }
 }

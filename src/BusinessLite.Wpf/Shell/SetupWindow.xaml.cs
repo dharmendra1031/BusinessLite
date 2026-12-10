@@ -18,6 +18,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private readonly ProductFeature productFeature;
     private readonly bool uiTest;
     private readonly Button databaseStudio = new() { Content = "SQLite Management Studio" };
+    private readonly Button dashboardNav = new() { Content = "Dashboard" };
     private readonly Button posPreview = new() { Content = "Start billing" };
     private readonly Button partiesNav = new() { Content = "Party master" };
     private readonly Button purchaseNav = new() { Content = "Purchases" };
@@ -51,6 +52,11 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         licenceFeature = new LicenceFeature(this, workspaceState, licence, ActiveDeveloperInput, status);
         businessFeature = new BusinessSetupFeature(this, workspaceState, ActiveDeveloperInput, status,
             authentication.LoginPage);
+        dashboardNav.Click += (_, _) =>
+        {
+            if (!feedback.IsBusy && workspaceState.HasProductScope && preview is { } selected)
+                ShowDashboard(selected);
+        };
         databaseStudio.Click += (_, _) =>
         {
             if (!signedIn || ownerMode || feedback.IsBusy) return;
@@ -230,13 +236,16 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         SidebarView.Render(navigation, page, signedIn, ownerMode, preview,
             businessFeature.View.NewShop, businessFeature.View.ListShops,
             licenceFeature.View.LicencePage, authentication.Logout,
-            productFeature.NavigationButton, authentication.OwnerSwitch, authentication.OwnerBack, databaseStudio, posPreview, partiesNav, purchaseNav, inventoryNav);
+            productFeature.NavigationButton, authentication.OwnerSwitch, authentication.OwnerBack, databaseStudio, dashboardNav, posPreview, partiesNav, purchaseNav, inventoryNav);
         body.Children.Add(Copy(SetupNavigation.Breadcrumb(page, signedIn, preview is not null), 12, Muted, true));
         var heading = Copy(title, preview is not null ? 26 : 32, Ink, true);
         heading.Margin = new Thickness(0, 7, 0, 6);
         body.Children.Add(heading);
         AnimateHeading(heading);
-        var desc = Copy(SetupNavigation.Description(signedIn, ownerMode, preview), 14, Muted);
+        string description = ownerMode && preview is { } active
+            ? active.BusinessName + "  /  " + active.LocationName
+            : SetupNavigation.Description(signedIn, ownerMode, preview);
+        var desc = Copy(description, 13, Muted);
         desc.Margin = new Thickness(0, 0, 0, 12);
         body.Children.Add(desc);
     }
@@ -377,7 +386,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private void ShowDashboard(OwnerBusinessPreview selected)
     {
         Page(SetupPage.Dashboard);
-        var dashboard = new DashboardView(selected);
+        var dashboard = new DashboardView(selected, posPreview, purchaseNav, inventoryNav, partiesNav, productFeature.NavigationButton);
         dashboard.ResizeFor(body);
         body.Children.Add(dashboard);
         FitPage();
