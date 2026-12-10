@@ -34,23 +34,15 @@ public static class LocalDatabase
             "wal", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("WAL unavailable.");
         using var transaction = connection.BeginTransaction(deferred: false);
-        using var resource = typeof(LocalDatabase).Assembly.GetManifestResourceStream("BusinessLite.SchemaV1.sql")
-            ?? throw new InvalidOperationException("Missing schema resource.");
-        using var reader = new StreamReader(resource);
+        ApplySchema(connection, transaction, "SchemaV1.sql");
+        ApplySchema(connection, transaction, "SchemaV2.sql");
+        ApplyUnitSchema(connection, transaction);
+        ApplySchema(connection, transaction, "SchemaV5.sql");
+        ApplySchema(connection, transaction, "SchemaV6.sql");
+        ApplySchema(connection, transaction, "SchemaV7.sql");
+        ApplySchema(connection, transaction, "SchemaV8.sql");
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = reader.ReadToEnd();
-        command.ExecuteNonQuery();
-        using var transactionResource = typeof(LocalDatabase).Assembly.GetManifestResourceStream("BusinessLite.SchemaV2.sql")
-            ?? throw new InvalidOperationException("Missing transaction schema resource.");
-        using var transactionReader = new StreamReader(transactionResource);
-        command.CommandText = transactionReader.ReadToEnd();
-        command.ExecuteNonQuery();
-        ApplyUnitSchema(connection, transaction);
-        ApplyModuleSchema(connection, transaction);
-        ApplyPartySchema(connection, transaction);
-        ApplyCreditSchema(connection, transaction);
-        ApplyKhataSchema(connection, transaction);
         command.CommandText = """
             INSERT INTO InstallationSettings(Id,InstallationId,CreatedUtc)
             VALUES(1,$id,$time);
@@ -112,12 +104,12 @@ public static class LocalDatabase
             if (version == 3)
                 ApplyUnitSchema(destination, transaction);
             if (version < 5)
-                ApplyModuleSchema(destination, transaction);
+                ApplySchema(destination, transaction, "SchemaV5.sql");
             if (version < 6)
-                ApplyPartySchema(destination, transaction);
+                ApplySchema(destination, transaction, "SchemaV6.sql");
             if (version < 7)
-                ApplyCreditSchema(destination, transaction);
-            ApplyKhataSchema(destination, transaction);
+                ApplySchema(destination, transaction, "SchemaV7.sql");
+            ApplySchema(destination, transaction, "SchemaV8.sql");
             using var command = destination.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = "PRAGMA foreign_key_check;";
@@ -141,43 +133,10 @@ public static class LocalDatabase
             throw new InvalidOperationException("Upgraded copy failed integrity verification.");
     }
 
-    private static void ApplyKhataSchema(SqliteConnection connection, SqliteTransaction transaction)
+    private static void ApplySchema(SqliteConnection connection, SqliteTransaction transaction, string fileName)
     {
-        using var resource = typeof(LocalDatabase).Assembly.GetManifestResourceStream("BusinessLite.SchemaV8.sql")
-            ?? throw new InvalidOperationException("Missing khata schema resource.");
-        using var reader = new StreamReader(resource);
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = reader.ReadToEnd();
-        command.ExecuteNonQuery();
-    }
-
-    private static void ApplyCreditSchema(SqliteConnection connection, SqliteTransaction transaction)
-    {
-        using var resource = typeof(LocalDatabase).Assembly.GetManifestResourceStream("BusinessLite.SchemaV7.sql")
-            ?? throw new InvalidOperationException("Missing credit schema resource.");
-        using var reader = new StreamReader(resource);
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = reader.ReadToEnd();
-        command.ExecuteNonQuery();
-    }
-
-    private static void ApplyPartySchema(SqliteConnection connection, SqliteTransaction transaction)
-    {
-        using var resource = typeof(LocalDatabase).Assembly.GetManifestResourceStream("BusinessLite.SchemaV6.sql")
-            ?? throw new InvalidOperationException("Missing party schema resource.");
-        using var reader = new StreamReader(resource);
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = reader.ReadToEnd();
-        command.ExecuteNonQuery();
-    }
-
-    private static void ApplyModuleSchema(SqliteConnection connection, SqliteTransaction transaction)
-    {
-        using var resource = typeof(LocalDatabase).Assembly.GetManifestResourceStream("BusinessLite.SchemaV5.sql")
-            ?? throw new InvalidOperationException("Missing module schema resource.");
+        using var resource = typeof(LocalDatabase).Assembly.GetManifestResourceStream("BusinessLite." + fileName)
+            ?? throw new InvalidOperationException("Missing schema resource: " + fileName);
         using var reader = new StreamReader(resource);
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
@@ -187,15 +146,11 @@ public static class LocalDatabase
 
     private static void ApplyUnitSchema(SqliteConnection connection, SqliteTransaction transaction)
     {
-        using var resource = typeof(LocalDatabase).Assembly.GetManifestResourceStream("BusinessLite.SchemaV4.sql")
-            ?? throw new InvalidOperationException("Missing unit schema resource.");
-        using var reader = new StreamReader(resource);
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = reader.ReadToEnd();
-        command.ExecuteNonQuery();
+        ApplySchema(connection, transaction, "SchemaV4.sql");
 
         // Reject previously inconsistent base identities instead of silently fixing them.
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             SELECT EXISTS (
                 SELECT 1 FROM BusinessProducts bp JOIN Products p ON p.Id=bp.ProductId
