@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param()
+param([switch] $IncludeIssuerTests)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -42,7 +42,7 @@ function Assert-DependencyCheckout {
     }
 }
 
-Get-Command git, dotnet -ErrorAction Stop | Out-Null
+Get-Command dotnet -ErrorAction Stop | Out-Null
 Push-Location $repositoryRoot
 try {
     $sdk = & dotnet --version
@@ -50,15 +50,20 @@ try {
         throw 'Install a supported stable .NET 10 SDK before initializing BusinessLite.'
     }
 
-    if (-not (Test-Path -LiteralPath $dependencyRoot)) {
-        New-Item -ItemType Directory -Path (Split-Path -Parent $dependencyRoot) -Force | Out-Null
-        Invoke-CheckedGit -Arguments @('clone', '--no-checkout', $dependencyUrl, $dependencyRoot)
-        Invoke-CheckedGit -Arguments @('-C', $dependencyRoot, 'checkout', '--detach', $dependencyCommit)
+    if ($IncludeIssuerTests) {
+        Get-Command git -ErrorAction Stop | Out-Null
+        if (-not (Test-Path -LiteralPath $dependencyRoot)) {
+            New-Item -ItemType Directory -Path (Split-Path -Parent $dependencyRoot) -Force | Out-Null
+            Invoke-CheckedGit -Arguments @('clone', '--no-checkout', $dependencyUrl, $dependencyRoot)
+            Invoke-CheckedGit -Arguments @('-C', $dependencyRoot, 'checkout', '--detach', $dependencyCommit)
+        }
+
+        Assert-DependencyCheckout
+        Write-Host "Dharmu.Security issuer test source: $dependencyCommit"
     }
 
-    Assert-DependencyCheckout
     Write-Host "BusinessLite development prerequisites verified. SDK: $sdk"
-    Write-Host "Dharmu.Security: $dependencyCommit"
+    Write-Host 'Application licensing uses Dharmu.Security NuGet 0.2.0.'
     Write-Host 'Open BusinessLite.slnx or run: dotnet build BusinessLite.slnx -c Release'
 }
 finally {

@@ -18,6 +18,6 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Restore pinned SDK sources
         shell: pwsh
-        run: ./scripts/Initialize-Development.ps1
+        run: ./scripts/Initialize-Development.ps1 -IncludeIssuerTests
       - name: Test existing issuer on Linux with disposable keys
         run: dotnet test tests/BusinessLite.PortableIssuerTests -c Release --logger "console;verbosity=normal"
