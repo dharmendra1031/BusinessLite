@@ -18,3 +18,39 @@ jobs:
         run: ./scripts/Initialize-Development.ps1
       - name: Execute offline Windows licence integration
         run: dotnet run --project tests/BusinessLite.LicensingTests -c Release -- --disposable-windows-runner
+
+  nuget-compatibility:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test published runtime packages without cloning SDK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $project = Join-Path $PWD 'src/BusinessLite.Licensing/BusinessLite.Licensing.csproj'
+          [xml]$xml = Get-Content -LiteralPath $project -Raw
+          $references = @($xml.SelectNodes("//ProjectReference[contains(@Include, 'Dharmu.Security')]"))
+          if ($references.Count -ne 2) { throw 'Expected exactly two SDK source references.' }
+          foreach ($reference in $references) {
+            $null = $reference.ParentNode.RemoveChild($reference)
+          }
+          $group = $xml.CreateElement('ItemGroup')
+          foreach ($name in @('Dharmu.Security.Core', 'Dharmu.Security.Windows')) {
+            $package = $xml.CreateElement('PackageReference')
+            $package.SetAttribute('Include', $name)
+            $package.SetAttribute('Version', '[0.2.0]')
+            $null = $group.AppendChild($package)
+          }
+          $null = $xml.DocumentElement.AppendChild($group)
+          $xml.Save($project)
+          $env:NUGET_PACKAGES = Join-Path $env:RUNNER_TEMP 'businesslite-nuget-audit'
+          dotnet restore tests/BusinessLite.LicensingTests --source https://api.nuget.org/v3/index.json --no-http-cache
+          if ($LASTEXITCODE -ne 0) { throw 'NuGet restore failed.' }
+          dotnet run --project tests/BusinessLite.LicensingTests -c Release --no-restore -- --disposable-windows-runner
+          if ($LASTEXITCODE -ne 0) { throw 'Published package licence integration failed.' }
