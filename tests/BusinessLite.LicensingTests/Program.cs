@@ -32,6 +32,41 @@ string folder = Path.Combine(Path.GetTempPath(), "BusinessLite-LicenceTest-" + G
 Directory.CreateDirectory(folder);
 try
 {
+    // Real HKLM marker and SDK keys on the disposable Windows runner.
+    string testRegistry = @"SOFTWARE\BusinessLite\CI\" + Guid.NewGuid().ToString("N");
+    string provisionFolder = Path.Combine(folder, "fresh");
+    using (var registry = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine,
+        Microsoft.Win32.RegistryView.Registry64))
+    {
+        try
+        {
+            FreshInstallationProvisioner.ProvisionFresh(provisionFolder, testRegistry);
+            var fresh = new OfflineLicense(Path.Combine(provisionFolder, "licence.state"));
+            Check(fresh.Check().Status == "NotActivated", "Authorized fresh provisioning initializes protected state");
+            using (var marker = registry.OpenSubKey(testRegistry))
+                Check(marker is not null, "Machine-wide provisioning marker exists");
+            Directory.Delete(provisionFolder, true);
+            try
+            {
+                FreshInstallationProvisioner.ProvisionFresh(provisionFolder, testRegistry);
+                throw new Exception("Deleted directory was provisioned again");
+            }
+            catch (InvalidOperationException) { Check(true, "Machine marker prevents deleted-directory reinitialization"); }
+            Check(!Directory.Exists(provisionFolder), "Denied provisioning leaves missing directory unchanged");
+            string existingFolder = Path.Combine(folder, "existing");
+            Directory.CreateDirectory(existingFolder);
+            File.WriteAllText(Path.Combine(existingFolder, "BusinessLite.db"), "existing fixture");
+            try
+            {
+                FreshInstallationProvisioner.ProvisionFresh(existingFolder, testRegistry + "-existing");
+                throw new Exception("Existing database was provisioned again");
+            }
+            catch (InvalidOperationException) { Check(true, "Existing installation is not fresh"); }
+            Check(File.ReadAllText(Path.Combine(existingFolder, "BusinessLite.db")) == "existing fixture",
+                "Existing database remains untouched");
+        }
+        finally { registry.DeleteSubKeyTree(testRegistry, throwOnMissingSubKey: false); }
+    }
     string path = Path.Combine(folder, "licence.state");
     var runtime = new OfflineLicense(path, device, protector, keys);
     DateTime start = new(2026, 12, 5, 8, 0, 0, DateTimeKind.Utc);

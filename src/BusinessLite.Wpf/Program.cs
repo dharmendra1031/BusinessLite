@@ -17,10 +17,28 @@ internal static class Program
 #else
         const bool test = false;
 #endif
+        if (args.SequenceEqual(new[] { "--provision-development" }))
+        {
+            try
+            {
+                FreshInstallationProvisioner.ProvisionDevelopmentInstallation();
+                MessageBox.Show("Fresh development licence state created. Start with --development.",
+                    "BusinessLite setup", MessageBoxButton.OK, MessageBoxImage.Information);
+                return 0;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+                System.Security.Cryptography.CryptographicException or InvalidOperationException or ArgumentException or
+                System.Security.SecurityException)
+            {
+                MessageBox.Show("Provisioning refused. Check installer authorization, existing installation and SDK device keys. Do not delete licence state.",
+                    "BusinessLite setup", MessageBoxButton.OK, MessageBoxImage.Error);
+                return 1;
+            }
+        }
         if (!test && !args.SequenceEqual(new[] { "--development" })) return 2;
         string folder = test
             ? Path.Combine(Path.GetTempPath(), "BusinessLite-Wpf-" + Guid.NewGuid())
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BusinessLite-Development", "Wpf");
+            : FreshInstallationProvisioner.DevelopmentFolder;
         Directory.CreateDirectory(folder);
         LocalDiagnostics.Initialize(Path.Combine(folder, "logs"));
         LocalDiagnostics.Record(DiagnosticOperation.ApplicationStart);
