@@ -18,21 +18,16 @@
     <StackPanel Margin="22">
         <TextBlock Text="SQLite Management Studio" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource NavyBrush}" />
         <TextBlock Margin="0,8,0,14" TextWrapping="Wrap"
-                   Text="Create a separate editable database snapshot and open it in DB Browser for SQLite. Changes do not apply to the original database. The copy contains private business and authentication data; keep it in a restricted local folder and delete it when no longer needed." />
+                   Text="Open the current BusinessLite database in DB Browser for SQLite in read-only mode." />
         <TextBlock Text="DB Browser for SQLite executable (installed separately)" FontWeight="SemiBold" TextWrapping="Wrap" />
         <DockPanel Margin="0,4,0,12">
             <Button DockPanel.Dock="Right" Content="Browse" Click="ChooseBrowser" Padding="12,6" />
             <TextBox x:Name="browserPath" IsReadOnly="True" AutomationProperties.Name="DB Browser executable" />
         </DockPanel>
-        <TextBlock Text="Local snapshot folder" FontWeight="SemiBold" />
-        <DockPanel Margin="0,4,0,12">
-            <Button DockPanel.Dock="Right" Content="Browse" Click="ChooseFolder" Padding="12,6" />
-            <TextBox x:Name="folderPath" IsReadOnly="True" AutomationProperties.Name="Snapshot folder" />
-        </DockPanel>
         <TextBlock Text="Official download: https://sqlitebrowser.org/dl/" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
         <WrapPanel Margin="0,14,0,0">
-            <Button x:Name="openButton" Content="Create copy and open" Click="OpenStudio" Padding="16,9" Margin="0,0,8,0" />
-            <Button x:Name="closeButton" Content="Close" Click="CloseStudio" Padding="16,9" />
+            <Button Content="Open live database" Click="OpenStudio" Padding="16,9" Margin="0,0,8,0" />
+            <Button Content="Close" Click="CloseStudio" Padding="16,9" />
         </WrapPanel>
         <TextBlock x:Name="message" TextWrapping="Wrap" Margin="0,12,0,0" />
     </StackPanel>

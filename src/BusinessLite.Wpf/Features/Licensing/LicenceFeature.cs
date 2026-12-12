@@ -129,12 +129,15 @@ internal sealed class LicenceFeature
             var result = activate ? licence.Activate(View.LicenceKey.Text.Trim()) : licence.Check();
             var installed = activate && !result.IsValid ? licence.Check() : result;
             View.Show(licence, installed);
+            string invalidStatus = Program.LicenceRequired
+                ? "Licence not valid; billing remains disabled."
+                : "Licence is optional in this Debug build.";
             status.Text = activate && !result.IsValid
                 ? $"Licence import: {result.Status}. Installed licence: {installed.Status}." +
-                    (installed.IsValid ? "" : " Licence not valid; billing remains disabled.")
+                    (installed.IsValid ? "" : " " + invalidStatus)
                 : installed.IsValid
                     ? "Licence verified. Complete any pending business setup."
-                    : "Licence not valid; billing remains disabled.";
+                    : invalidStatus;
         }
         finally
         {

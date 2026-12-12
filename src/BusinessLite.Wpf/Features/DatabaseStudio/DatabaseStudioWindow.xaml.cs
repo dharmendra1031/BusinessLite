@@ -9,18 +9,15 @@ namespace BusinessLite.Wpf;
 internal sealed partial class DatabaseStudioWindow : Window
 {
     private readonly DevelopmentWorkspace workspace;
-    private bool busy;
 
     internal DatabaseStudioWindow(DevelopmentWorkspace workspace)
     {
         this.workspace = workspace;
         InitializeComponent();
-        Closing += (_, args) => { if (busy) args.Cancel = true; };
     }
 
     private void ChooseBrowser(object sender, RoutedEventArgs args)
     {
-        if (busy) return;
         var picker = new OpenFileDialog
         {
             Title = "Select the installed DB Browser for SQLite executable",
@@ -31,19 +28,9 @@ internal sealed partial class DatabaseStudioWindow : Window
             browserPath.Text = picker.FileName;
     }
 
-    private void ChooseFolder(object sender, RoutedEventArgs args)
+    private void OpenStudio(object sender, RoutedEventArgs args)
     {
-        if (busy) return;
-        var picker = new OpenFolderDialog { Title = "Choose a restricted local snapshot folder" };
-        if (picker.ShowDialog(this) == true)
-            folderPath.Text = picker.FolderName;
-    }
-
-    private async void OpenStudio(object sender, RoutedEventArgs args)
-    {
-        if (busy) return;
         string executable = browserPath.Text;
-        string folder = folderPath.Text;
         string filename = Path.GetFileName(executable);
         if (!File.Exists(executable) ||
             !(filename.Equals("DB Browser for SQLite.exe", StringComparison.OrdinalIgnoreCase) ||
@@ -52,41 +39,29 @@ internal sealed partial class DatabaseStudioWindow : Window
             message.Text = "Select the installed DB Browser for SQLite executable from a trusted location.";
             return;
         }
-        if (!Directory.Exists(folder))
+        if (!File.Exists(workspace.DatabasePath))
         {
-            message.Text = "Select a snapshot folder.";
+            message.Text = "The current BusinessLite database was not found.";
             return;
         }
 
-        busy = true;
-        openButton.IsEnabled = false;
-        closeButton.IsEnabled = false;
-        message.Text = "Creating a separate database snapshot...";
-        string? copy = null;
         try
         {
-            copy = await Task.Run(() => workspace.CreateDatabaseStudioCopy(folder));
+            workspace.CheckDeveloperSession();
             var start = new ProcessStartInfo(executable) { UseShellExecute = false };
-            start.ArgumentList.Add(copy);
+            start.ArgumentList.Add("--read-only");
+            start.ArgumentList.Add(workspace.DatabasePath);
             using var process = Process.Start(start);
             if (process is null) throw new InvalidOperationException("DB Browser did not start.");
-            message.Text = "Snapshot opened: " + copy;
+            message.Text = "DB Browser started in read-only mode.";
         }
         catch (UnauthorizedAccessException)
         {
-            message.Text = "Developer authorization or folder access denied.";
+            message.Text = "Developer authorization or database access denied.";
         }
         catch (Exception)
         {
-            message.Text = copy is null
-                ? "Snapshot could not be confirmed. Check folder access; an incomplete copy may remain."
-                : "Snapshot created, but DB Browser could not start. Open manually: " + copy;
-        }
-        finally
-        {
-            busy = false;
-            openButton.IsEnabled = true;
-            closeButton.IsEnabled = true;
+            message.Text = "Could not open the live database in DB Browser for SQLite.";
         }
     }
 
