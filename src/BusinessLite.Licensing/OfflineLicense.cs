@@ -40,6 +40,11 @@ public sealed class OfflineLicense
 
     public string ComputerId => device.GetMachineCode();
 
+    // The request contains only the public device identity and its signature.
+    // Export does not initialize or modify protected licence state.
+    public string CreateActivationRequest() =>
+        new ActivationRequestGenerator(device).Generate(ProductCode, DateTime.UtcNow);
+
     public LicenceStatus Check() => Evaluate(null, DateTime.UtcNow);
     public LicenceStatus Activate(string signedEnvelope) => Evaluate(signedEnvelope, DateTime.UtcNow);
 

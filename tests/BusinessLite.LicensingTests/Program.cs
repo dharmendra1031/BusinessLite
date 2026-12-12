@@ -36,6 +36,21 @@ try
     var runtime = new OfflineLicense(path, device, protector, keys);
     DateTime start = new(2026, 12, 5, 8, 0, 0, DateTimeKind.Utc);
     string machine = runtime.ComputerId;
+    var requestEnvelope = JsonSerializer.Deserialize<ActivationRequestEnvelope>(runtime.CreateActivationRequest(),
+        new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+    byte[] requestPayload = Convert.FromBase64String(requestEnvelope.Payload);
+    byte[] requestPublic = Convert.FromBase64String(requestEnvelope.DevicePublicKey);
+    var request = JsonSerializer.Deserialize<ActivationRequest>(requestPayload, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+    using (var verifier = ECDsa.Create())
+    {
+        verifier.ImportSubjectPublicKeyInfo(requestPublic, out int read);
+        Check(read == requestPublic.Length && verifier.VerifyData(requestPayload,
+            Convert.FromBase64String(requestEnvelope.Signature), HashAlgorithmName.SHA256), "Exported activation request device signature valid");
+    }
+    Check(request.SchemaVersion == 2 && request.ProductCode == "BusinessLite" && request.MachineCode == machine &&
+        machine == Convert.ToHexString(SHA256.HashData(requestPublic)) && request.CreatedAtUtc.Kind == DateTimeKind.Utc,
+        "Activation request matches actual device and product");
+    Check(!File.Exists(path) && !File.Exists(path + ".initialized"), "Request export does not initialize licence state");
     var signed = Sign(1, 1, machine, start.AddHours(2));
     Check(runtime.Evaluate(signed, start).Status == "StateMissing", "Missing state cannot activate");
     runtime.InitializeNewState(start);

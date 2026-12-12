@@ -1,4 +1,6 @@
+using System.IO;
 using System.Windows;
+using Microsoft.Win32;
 using System.Windows.Controls;
 using BusinessLite.Core.Diagnostics;
 using BusinessLite.Core.Presentation;
@@ -43,6 +45,7 @@ internal sealed class LicenceFeature
         View.LicencePage.Click += (_, _) => Open();
         View.ActivateLicence.Click += (_, _) => Execute(activate: true);
         View.RefreshLicence.Click += (_, _) => Execute(activate: false);
+        View.ExportActivationRequest.Click += (_, _) => ExportRequest();
     }
 
     private void Open()
@@ -73,6 +76,34 @@ internal sealed class LicenceFeature
             status.Text = "Developer authorization unavailable.";
         }
         return false;
+    }
+
+    private void ExportRequest()
+    {
+        if (!workspace.DeveloperSignedIn || View.Parent is null || !ConfirmAccess()) return;
+        try
+        {
+            var dialog = new SaveFileDialog
+            {
+                Title = "Save signed activation request",
+                FileName = "activation-request.json",
+                Filter = "Activation request (*.json)|*.json",
+                DefaultExt = ".json",
+                AddExtension = true,
+                OverwritePrompt = true
+            };
+            if (dialog.ShowDialog(Window.GetWindow(View)) != true) return;
+            if (!ConfirmAccess()) return;
+            var request = licence.CreateActivationRequest();
+            File.WriteAllText(dialog.FileName, request);
+            status.Text = "Activation request saved. Send the JSON file to the authorised licence issuer.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+            System.Security.Cryptography.CryptographicException or InvalidOperationException or ArgumentException)
+        {
+            LocalDiagnostics.Record(DiagnosticOperation.LicenceVerification, exception);
+            status.Text = "Activation request could not be saved. Check device provisioning and file access.";
+        }
     }
 
     private void Execute(bool activate)

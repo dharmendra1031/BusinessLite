@@ -64,6 +64,9 @@
                 <TextBox x:Name="ComputerId" IsReadOnly="True"
                          AutomationProperties.Name="Computer ID (read only)"
                          Style="{StaticResource LicenceField}" />
+                <Button x:Name="ExportActivationRequest" Content="Save activation request"
+                        HorizontalAlignment="Left" Padding="12,6" Margin="0,4,0,6"
+                        AutomationProperties.Name="Save activation request" />
                 <TextBlock x:Name="LicenceStatus" TextWrapping="Wrap"
                            Foreground="{StaticResource InkBrush}" />
             </StackPanel>
