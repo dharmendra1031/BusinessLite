@@ -401,6 +401,47 @@ try
             creditSession.ReadPostedInvoice(otherScope, quantityDoc).Total == 3000, "Quantity return completes original invoice");
         Check(ReturnQuantityState.Portion(100, 3, 0, 1) + ReturnQuantityState.Portion(100, 3, 1, 1) +
             ReturnQuantityState.Portion(100, 3, 2, 1) == 100, "Cumulative rounding restores exact original amount");
+        var higher = ExchangeSettlement.Calculate(5000, 5000, 2000, 3000);
+        Check(higher.CreditToReplacement == 2000 && higher.AmountToCollect == 1000 && higher.AmountToRefund == 0,
+            "Exchange quote collects only additional value");
+        var lower = ExchangeSettlement.Calculate(5000, 5000, 2000, 1500);
+        Check(lower.CreditToReplacement == 1500 && lower.AmountToCollect == 0 && lower.AmountToRefund == 500,
+            "Exchange quote refunds only unused credit");
+        var equal = ExchangeSettlement.Calculate(5000, 5000, 2000, 2000);
+        Check(equal.AmountToCollect == 0 && equal.AmountToRefund == 0 && equal.CreditToReplacement == 2000,
+            "Equal exchange needs no payment");
+        var creditExchange = ExchangeSettlement.Calculate(5000, 3000, 3000, 2500);
+        Check(creditExchange.OriginalDebtAdjustment == 2000 && creditExchange.CreditToReplacement == 1000 &&
+            creditExchange.AmountToCollect == 1500, "Exchange quote settles old debt before transferring credit");
+
+        // Disposable integration fixture: prove the two existing writers can
+        // participate in one transaction without either committing independently.
+        // These test-only UPI rows are rolled back, not a production exchange.
+        string provisionalKey = Guid.NewGuid().ToString("N");
+        using (var exchangeDb = LocalDatabase.Open(databasePath))
+        using (var exchangeTx = exchangeDb.BeginTransaction(deferred: false))
+        {
+            var provisional = SaleWriter.PostInTransaction(exchangeDb, exchangeTx, otherScope, provisionalKey,
+                quantityCart.Lines, 3000, 0, 3000, 0, true);
+            OwnerPreviewSession.ReturnSaleInTransaction(exchangeDb, exchangeTx, otherScope, provisional.Id, 0, 3000,
+                "Transaction rollback test");
+            using var verify = exchangeDb.CreateCommand();
+            verify.Transaction = exchangeTx;
+            verify.CommandText = "SELECT COUNT(*) FROM Documents WHERE BusinessId=$b AND State='Posted' AND (RequestKey=$key OR RequestKey=$return);";
+            verify.Parameters.AddWithValue("$b", otherScope.BusinessId);
+            verify.Parameters.AddWithValue("$key", provisionalKey);
+            verify.Parameters.AddWithValue("$return", "full-return:" + provisional.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Check(Convert.ToInt64(verify.ExecuteScalar()) == 2, "Both writers share one uncommitted transaction");
+            exchangeTx.Rollback();
+        }
+        using (var exchangeDb = LocalDatabase.Open(databasePath))
+        using (var verify = exchangeDb.CreateCommand())
+        {
+            verify.CommandText = "SELECT COUNT(*) FROM Documents WHERE BusinessId=$b AND RequestKey=$key;";
+            verify.Parameters.AddWithValue("$b", otherScope.BusinessId);
+            verify.Parameters.AddWithValue("$key", provisionalKey);
+            Check(Convert.ToInt64(verify.ExecuteScalar()) == 0, "Shared transaction rollback removes provisional sale and return");
+        }
         scope = workspace.SelectOwnerBusiness(scope.BusinessId, scope.LocationId);
         session = workspace.OwnerSession!;
         try

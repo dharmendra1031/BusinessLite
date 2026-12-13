@@ -19,6 +19,18 @@ internal static class SaleWriter
     internal static SaleReceipt Post(string path, OwnerBusinessPreview identity, string requestKey,
         IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender, bool upiConfirmed, long? customerId = null, DateOnly? dueDate = null)
     {
+        using var db = LocalDatabase.Open(path);
+        using var tx = db.BeginTransaction(deferred: false);
+        var receipt = PostInTransaction(db, tx, identity, requestKey, lines, expectedTotal, cash, upi, tender, upiConfirmed, customerId, dueDate);
+        tx.Commit();
+        return receipt;
+    }
+
+    // Caller owns the immediate transaction and must enforce operational licence/session authorization.
+    internal static SaleReceipt PostInTransaction(SqliteConnection db, SqliteTransaction tx, OwnerBusinessPreview identity,
+        string requestKey, IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender,
+        bool upiConfirmed, long? customerId = null, DateOnly? dueDate = null)
+    {
         ArgumentNullException.ThrowIfNull(lines);
         if (lines.Count is < 1 or > 200 || !Guid.TryParseExact(requestKey, "N", out _))
             throw new ArgumentException("A valid sale request identity and 1–200 lines are required.");
@@ -42,8 +54,6 @@ internal static class SaleWriter
         if (dueDate.HasValue)
             hash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(hash + ":due:" +
                 dueDate.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))));
-        using var db = LocalDatabase.Open(path);
-        using var tx = db.BeginTransaction(deferred: false);
         var scope = OwnerScopeRepository.ReadScopes(db, tx, identity.OwnerId, identity.BusinessId,
             identity.LocationId, identity.InstallationId, identity.SecurityRevision).SingleOrDefault()
             ?? throw new UnauthorizedAccessException("Owner sale scope denied.");
@@ -75,11 +85,7 @@ internal static class SaleWriter
                 replay = new(row.GetInt64(0), row.GetString(1), row.GetInt64(2), row.GetInt64(3));
             }
         }
-        if (replay is not null)
-        {
-            tx.Commit();
-            return replay;
-        }
+        if (replay is not null) return replay;
 
         if (!scope.Modules.HasFlag(ShopModules.Billing))
             throw new InvalidOperationException("Billing is disabled for this business.");
@@ -186,7 +192,6 @@ internal static class SaleWriter
             VALUES($b,$actor,'PostSale','Document',$utc,$summary);
             """, ("$b", scope.BusinessId), ("$actor", scope.OwnerId), ("$utc", utc), ("$summary", "Sale #" + id));
         cmd.ExecuteNonQuery();
-        tx.Commit();
         return new(id, "S", number, expectedTotal);
     }
 }
