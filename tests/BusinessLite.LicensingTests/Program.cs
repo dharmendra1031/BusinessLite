@@ -239,9 +239,22 @@ try
         creditSession.CollectOrderPayment(otherScope, party, doc, Guid.NewGuid().ToString("N"), 500, 500, "UPI", true);
         Check(creditSession.ReadOrderRegister(otherScope, long.MaxValue, "", "Paid").Balance == 0,
             "Full collection changes register to paid");
+        var history = creditSession.ReadOrderPaymentHistory(otherScope, doc);
+        Check(history.Total == 2000 && history.Received == 2000 && history.Outstanding == 0 && history.PaymentStatus == "Paid",
+            "Order details show live settled balance");
+        Check(history.Entries.Count == 3 && history.Entries[0].Purpose == "Sale" &&
+            history.Entries[1].Purpose == "Collection" && history.Entries[1].Amount == 1000 &&
+            history.Entries[2].Method == "UPI" && history.Entries[2].Amount == 500,
+            "History includes each collection without duplicate replay");
         Check(creditSession.ReadPostedInvoice(otherScope, doc).Outstanding == 1500, "Original receipt remains unchanged");
         scope = workspace.SelectOwnerBusiness(scope.BusinessId, scope.LocationId);
         session = workspace.OwnerSession!;
+        try
+        {
+            session.ReadOrderPaymentHistory(scope, doc);
+            throw new Exception("Cross-business payment history disclosed");
+        }
+        catch (InvalidOperationException) { Check(true, "Cross-business history blocked"); }
         Check(liveLicence.Activate(Sign(2, 2, machine, start.AddHours(4), revoked: true)).Status == "Revoked",
             "Signed revocation imported while owner session remains open");
         try

@@ -30,8 +30,19 @@
                     </DataGrid.Columns>
                 </DataGrid>
             </TabItem>
-            <TabItem Header="Checkout payments">
-                <StackPanel Margin="16"><TextBlock x:Name="payments" TextWrapping="Wrap" FontSize="16"/><TextBlock Text="Original checkout only. Later payment collection and returns are not enabled here." TextWrapping="Wrap" Margin="0,12,0,0"/></StackPanel>
+            <TabItem Header="Payments">
+                <DockPanel Margin="8">
+                    <TextBlock x:Name="payments" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <DataGrid x:Name="paymentHistory" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" EnableRowVirtualization="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Payment ID" Binding="{Binding Id}" Width="*"/>
+                            <DataGridTextColumn Header="Date / time (UTC)" Binding="{Binding Date}" Width="2*"/>
+                            <DataGridTextColumn Header="Method" Binding="{Binding Method}" Width="*"/>
+                            <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="*"/>
+                            <DataGridTextColumn Header="Amount" Binding="{Binding Amount}" ElementStyle="{StaticResource CommonNumberCell}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
             </TabItem>
         </TabControl>
     </DockPanel>

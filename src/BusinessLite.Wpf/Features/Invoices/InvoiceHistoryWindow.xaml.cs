@@ -176,7 +176,14 @@ internal sealed partial class InvoiceHistoryWindow : Window
                 status.Text = result.Message ?? "Order details unavailable.";
                 return;
             }
-            new OrderDetailsWindow(invoice) { Owner = this }.ShowDialog();
+            var history = await workspace.ReadOrderPaymentHistoryAsync(scope, selected.Source.Id);
+            AccessDenied = history.Error == ProductOperationError.AccessDenied;
+            if (!history.Succeeded || history.Value is not { } settlement)
+            {
+                status.Text = history.Message ?? "Payment history unavailable.";
+                return;
+            }
+            new OrderDetailsWindow(invoice, settlement) { Owner = this }.ShowDialog();
         }
         finally { SetBusy(false); if (AccessDenied) Close(); }
     }
