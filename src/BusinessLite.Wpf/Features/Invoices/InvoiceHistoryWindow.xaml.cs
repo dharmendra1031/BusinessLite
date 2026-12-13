@@ -1,4 +1,5 @@
 using System.IO;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -17,6 +18,9 @@ internal sealed partial class InvoiceHistoryWindow : Window
     private bool hasOlder;
     private string activeSearch = "";
     private string activePayment = "All";
+    private DateOnly? activeFrom, activeTo;
+    private readonly Stack<long> pageHistory = new();
+    private long currentBefore = long.MaxValue;
     internal bool AccessDenied { get; private set; }
     internal sealed record PrintChoice(string Printer, string Layout, InvoicePrinter.PaperChoice Paper);
     internal PrintChoice? AutoPrintChoice { get; private set; }
@@ -30,7 +34,7 @@ internal sealed partial class InvoiceHistoryWindow : Window
         Loaded += async (_, _) =>
         {
             await LoadAsync(long.MaxValue);
-            if (!AccessDenied) await LoadPrintersAsync();
+            if (!AccessDenied) { await LoadPrintersAsync(); search.Focus(); }
         };
         Closing += (_, args) => { if (busy) args.Cancel = true; };
     }
@@ -41,16 +45,18 @@ internal sealed partial class InvoiceHistoryWindow : Window
         refresh.IsEnabled = export.IsEnabled = register.IsEnabled = paper.IsEnabled =
             printer.IsEnabled = printerPaper.IsEnabled = refreshPrinters.IsEnabled = print.IsEnabled = useAutoPrint.IsEnabled = !value;
         older.IsEnabled = !value && hasOlder;
+        previous.IsEnabled = !value && pageHistory.Count > 0;
+        fromDate.IsEnabled = toDate.IsEnabled = !value;
         search.IsEnabled = paymentFilter.IsEnabled = applyFilter.IsEnabled = resetFilter.IsEnabled = viewOrder.IsEnabled = !value;
     }
 
-    private async Task LoadAsync(long before)
+    private async Task<bool> LoadAsync(long before)
     {
-        if (busy) return;
+        if (busy) return false;
         SetBusy(true);
         try
         {
-            var result = await workspace.ReadOrderRegisterAsync(scope, before, activeSearch, activePayment);
+            var result = await workspace.ReadOrderRegisterAsync(scope, before, activeSearch, activePayment, activeFrom, activeTo);
             AccessDenied = result.Error == BusinessLite.Core.Products.ProductOperationError.AccessDenied;
             if (!result.Succeeded || result.Value is not { } page)
             {
@@ -58,8 +64,9 @@ internal sealed partial class InvoiceHistoryWindow : Window
                 count.Text = total.Text = received.Text = balance.Text = "—";
                 hasOlder = false;
                 status.Text = result.Message ?? "Order register unavailable.";
-                return;
+                return false;
             }
+            currentBefore = before;
             count.Text = page.Count.ToString();
             total.Text = ProductApplicationService.FormatPrice(page.Total);
             received.Text = ProductApplicationService.FormatPrice(page.Received);
@@ -71,19 +78,61 @@ internal sealed partial class InvoiceHistoryWindow : Window
             register.SelectedIndex = rows.Length > 0 ? 0 : -1;
             status.Text = rows.Length == 0 ? "No invoices on this page." :
                 rows.Length + " shown of " + page.Count + " matching orders. Double-click or press Enter for details.";
+            return true;
         }
         finally { SetBusy(false); if (AccessDenied) Close(); }
     }
 
-    private async void RefreshClick(object sender, RoutedEventArgs e) => await LoadAsync(long.MaxValue);
-    private async void OlderClick(object sender, RoutedEventArgs e) => await LoadAsync(cursor);
+    private async Task LatestAsync()
+    {
+        if (busy) return;
+        pageHistory.Clear();
+        await LoadAsync(long.MaxValue);
+    }
+
+    private async void RefreshClick(object sender, RoutedEventArgs e) => await LatestAsync();
+    private async void OlderClick(object sender, RoutedEventArgs e)
+    {
+        if (busy || !hasOlder) return;
+        long prior = currentBefore;
+        if (await LoadAsync(cursor)) pageHistory.Push(prior);
+        previous.IsEnabled = pageHistory.Count > 0;
+    }
+    private async void PreviousClick(object sender, RoutedEventArgs e)
+    {
+        if (busy || pageHistory.Count == 0) return;
+        if (await LoadAsync(pageHistory.Peek())) pageHistory.Pop();
+        previous.IsEnabled = pageHistory.Count > 0;
+    }
+
+    private async void WindowKey(object sender, KeyEventArgs e)
+    {
+        if (busy || Keyboard.Modifiers != ModifierKeys.None) return;
+        if (e.Key == Key.F3) { e.Handled = true; search.Focus(); search.SelectAll(); }
+        else if (e.Key == Key.F5) { e.Handled = true; await LatestAsync(); }
+        else if (e.Key == Key.Escape && !fromDate.IsDropDownOpen && !toDate.IsDropDownOpen &&
+                 !paymentFilter.IsDropDownOpen && !paper.IsDropDownOpen &&
+                 !printer.IsDropDownOpen && !printerPaper.IsDropDownOpen)
+        { e.Handled = true; Close(); }
+    }
 
     private async Task ApplyFilterAsync()
     {
         if (busy) return;
+        DateOnly? from = fromDate.SelectedDate is { } first ? DateOnly.FromDateTime(first) : null;
+        DateOnly? to = toDate.SelectedDate is { } last ? DateOnly.FromDateTime(last) : null;
+        if ((!string.IsNullOrWhiteSpace(fromDate.Text) && from is null) ||
+            (!string.IsNullOrWhiteSpace(toDate.Text) && to is null) ||
+            (from.HasValue && to.HasValue && from.Value > to.Value))
+        {
+            status.Text = "Enter a valid date range. From date must not be after To date.";
+            return;
+        }
         activeSearch = search.Text;
         activePayment = (paymentFilter.SelectedItem as ComboBoxItem)?.Content as string ?? "All";
-        await LoadAsync(long.MaxValue);
+        activeFrom = from;
+        activeTo = to;
+        await LatestAsync();
     }
 
     private async void SearchClick(object sender, RoutedEventArgs e) => await ApplyFilterAsync();
@@ -96,6 +145,7 @@ internal sealed partial class InvoiceHistoryWindow : Window
         if (busy) return;
         search.Clear();
         paymentFilter.SelectedIndex = 0;
+        fromDate.SelectedDate = toDate.SelectedDate = null;
         await ApplyFilterAsync();
     }
 
@@ -280,7 +330,8 @@ internal sealed partial class InvoiceHistoryWindow : Window
     private sealed record DisplayRow(OrderRegisterRow Source)
     {
         public string Number => Source.Number;
-        public string Date => Source.Date;
+        public string Date => DateOnly.TryParseExact(Source.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+            ? day.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture) : Source.Date;
         public string Customer => string.IsNullOrWhiteSpace(Source.Customer) ? "Walk-in customer" : Source.Customer;
         public string Total => ProductApplicationService.FormatPrice(Source.Total);
         public string Received => ProductApplicationService.FormatPrice(Source.Received);

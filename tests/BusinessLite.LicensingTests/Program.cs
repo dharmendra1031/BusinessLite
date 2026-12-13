@@ -187,6 +187,20 @@ try
         Check(session.ReadOrderRegister(scope, long.MaxValue, "", "Unpaid").Count == 0 &&
             session.ReadOrderRegister(scope, long.MaxValue, "not-found", "All").Rows.Count == 0,
             "Order register filters exclude nonmatches");
+        var orderDay = DateOnly.ParseExact(orders.Rows.Single().Date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        Check(session.ReadOrderRegister(scope, long.MaxValue, "", "All", orderDay, orderDay).Count == 1,
+            "Order register includes both business date boundaries");
+        Check(session.ReadOrderRegister(scope, long.MaxValue, "", "All", orderDay.AddDays(1)).Count == 0 &&
+            session.ReadOrderRegister(scope, long.MaxValue, "", "All", null, orderDay.AddDays(-1)).Count == 0,
+            "Order register excludes dates outside range");
+        try
+        {
+            session.ReadOrderRegister(scope, long.MaxValue, "", "All", orderDay.AddDays(1), orderDay);
+            throw new Exception("Reversed order date range accepted");
+        }
+        catch (ArgumentException) { Check(true, "Reversed date range rejected"); }
+        Check(session.ReadOrderRegister(scope, orders.Rows.Single().Id, "", "Paid").Rows.Count == 0,
+            "Order register cursor excludes already displayed invoice");
         var other = businesses.Single(x => x.BusinessId != scope.BusinessId);
         var otherScope = workspace.SelectOwnerBusiness(other.BusinessId, other.LocationId);
         Check(workspace.OwnerSession!.ReadOrderRegister(otherScope, long.MaxValue, "", "All").Count == 0,

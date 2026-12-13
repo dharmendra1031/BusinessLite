@@ -1,3 +1,4 @@
+using System.Globalization;
 using BusinessLite.Core.Database;
 using BusinessLite.Core.Products;
 using BusinessLite.Core.Security;
@@ -91,10 +92,11 @@ public sealed partial class OwnerPreviewSession
 
     // Original checkout settlement only. Later collections and returns require their
     // own authorized posting workflows; do not describe these as current balances.
-    internal OrderRegisterPage ReadOrderRegister(OwnerBusinessPreview expected, long before, string search, string payment)
+    internal OrderRegisterPage ReadOrderRegister(OwnerBusinessPreview expected, long before, string search, string payment, DateOnly? from = null, DateOnly? to = null)
     {
         search = search.Trim();
-        if (search.Length > 200 || before <= 0 || payment is not ("All" or "Paid" or "Partial" or "Unpaid"))
+        if (search.Length > 200 || before <= 0 || (from.HasValue && to.HasValue && from.Value > to.Value) ||
+            payment is not ("All" or "Paid" or "Partial" or "Unpaid"))
             throw new ArgumentException("Invalid order filter.");
         lock (gate)
         {
@@ -108,6 +110,8 @@ public sealed partial class OwnerPreviewSession
             cmd.Parameters.AddWithValue("$l", scope.LocationId);
             cmd.Parameters.AddWithValue("$search", search);
             cmd.Parameters.AddWithValue("$payment", payment);
+            cmd.Parameters.AddWithValue("$from", (object?)from?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$to", (object?)to?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? DBNull.Value);
             const string query = """
                 WITH orders AS (
                     SELECT d.Id,d.Series||'-'||d.Number AS InvoiceNo,d.BusinessDate,
@@ -118,6 +122,7 @@ public sealed partial class OwnerPreviewSession
                                 AND p.Purpose='Sale' AND p.Direction='IN' AND p.LocationId=d.LocationId),0) AS Received
                     FROM Documents d LEFT JOIN Parties party ON party.BusinessId=d.BusinessId AND party.Id=d.PartyId
                     WHERE d.BusinessId=$b AND d.LocationId=$l AND d.Type='Sale' AND d.State='Posted'
+                        AND ($from IS NULL OR d.BusinessDate >= $from) AND ($to IS NULL OR d.BusinessDate <= $to)
                         AND ($search='' OR instr(lower(d.Series||'-'||d.Number),lower($search))>0
                             OR instr(lower(COALESCE(d.PartyNameSnapshot,'')),lower($search))>0
                             OR instr(COALESCE(party.Phone,''),$search)>0)
