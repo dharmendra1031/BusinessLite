@@ -22,16 +22,20 @@
             <StackPanel x:Name="returnPanel" Visibility="Collapsed" Margin="0,0,0,8">
                 <TextBlock x:Name="returnSummary" TextWrapping="Wrap"/>
                 <TextBox x:Name="returnReason" MaxLength="200" Margin="0,4,0,4" AutomationProperties.Name="Full return reason"/>
-                <Button x:Name="returnSale" Content="Return entire invoice" Click="ReturnClick" HorizontalAlignment="Left"/>
+                <WrapPanel>
+                    <Button x:Name="returnLine" Content="Return selected item" Click="ReturnLineClick" Margin="0,0,8,0"/>
+                    <Button x:Name="returnSale" Content="Return all remaining items" Click="ReturnClick"/>
+                </WrapPanel>
                 <TextBlock x:Name="returnStatus" TextWrapping="Wrap"/>
             </StackPanel>
             <Button Content="Close" IsCancel="True" HorizontalAlignment="Right"/>
         </StackPanel>
         <TabControl>
             <TabItem Header="Items">
-                <DataGrid x:Name="items" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
+                <DataGrid x:Name="items" AutoGenerateColumns="False" SelectionMode="Single" IsReadOnly="True" CanUserAddRows="False">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*"/>
+                        <DataGridTextColumn Header="Return status" Binding="{Binding Status}" Width="*"/>
                         <DataGridTextColumn Header="Qty" Binding="{Binding Quantity}" Width="*"/>
                         <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="*"/>
                         <DataGridTextColumn Header="Rate" Binding="{Binding Rate}" Width="*"/>

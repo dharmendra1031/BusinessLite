@@ -6,7 +6,7 @@ using Microsoft.Data.Sqlite;
 namespace BusinessLite.Core.Setup;
 
 internal sealed record OrderPaymentEntry(long Id, string CreatedUtc, string Method, string Purpose, long Amount, bool Reversed);
-internal sealed record OrderPaymentHistory(long Total, long Received, IReadOnlyList<OrderPaymentEntry> Entries, bool Returned = false)
+internal sealed record OrderPaymentHistory(long Total, long Received, IReadOnlyList<OrderPaymentEntry> Entries, bool Returned, IReadOnlyList<int> ReturnedLines)
 {
     public long Outstanding => Total - Received;
     public string PaymentStatus => Returned ? "Returned" : new InvoiceBalance(Total, Received).PaymentStatus;
@@ -86,6 +86,14 @@ public sealed partial class OwnerPreviewSession
         }
         if (!new InvoiceBalance(total, received).IsValid)
             throw new InvalidOperationException("Payment balance requires reconciliation.");
-        return new(total, received, entries.AsReadOnly(), returned);
+        cmd.CommandText = """
+            SELECT ol.LineNo FROM DocumentLines ol WHERE ol.BusinessId=$b AND ol.DocumentId=$doc
+                AND EXISTS(SELECT 1 FROM DocumentLineLinks ll WHERE ll.BusinessId=ol.BusinessId
+                    AND ll.ToLineId=ol.Id AND ll.Kind='ReturnAgainstInvoice') ORDER BY ol.LineNo;
+            """;
+        var returnedLines = new List<int>();
+        using (var row = cmd.ExecuteReader())
+            while (row.Read()) returnedLines.Add(row.GetInt32(0));
+        return new(total, received, entries.AsReadOnly(), returned, returnedLines.AsReadOnly());
     }
 }

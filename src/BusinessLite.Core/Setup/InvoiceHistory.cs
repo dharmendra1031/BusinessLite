@@ -144,7 +144,7 @@ public sealed partial class OwnerPreviewSession
                         OR ($payment='Unpaid' AND Received=0 AND TotalPaise>0)
                 )
                 """;
-            cmd.CommandText = query + " SELECT COUNT(*),COALESCE(SUM(TotalPaise),0),COALESCE(SUM(Received),0),(SELECT COUNT(*) FROM orders WHERE Invalid<>0 OR Received>TotalPaise OR Received<0) FROM filtered;";
+            cmd.CommandText = query + " SELECT COUNT(*),COALESCE(SUM(TotalPaise),0),COALESCE(SUM(Received),0),(SELECT COUNT(*) FROM orders WHERE Invalid<>0 OR TotalPaise<0 OR Received>TotalPaise OR Received<0) FROM filtered;";
             long count, total, received;
             using (var reader = cmd.ExecuteReader())
             {

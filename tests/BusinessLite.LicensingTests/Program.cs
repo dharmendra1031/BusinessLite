@@ -345,6 +345,35 @@ try
             throw new Exception("Duplicate return accepted");
         }
         catch (InvalidOperationException) { Check(true, "Duplicate full return blocked"); }
+        long secondProduct = creditSession.CreateStagedProduct(otherScope.BusinessId, otherScope.LocationId, otherScope.SettingsRevision,
+            new("Credit biscuits", "PCS", 1000));
+        var secondItem = creditSession.ReadPosPreviewProduct(otherScope.BusinessId, otherScope.LocationId, secondProduct);
+        var mixedCart = new PosPreviewCart();
+        mixedCart.Add(creditItem.Select(creditItem.Units.Single().Id), 1);
+        mixedCart.Add(secondItem.Select(secondItem.Units.Single().Id), 1);
+        var mixedSale = creditSession.PostOperationalSale(otherScope, mixedCart.Lines, 2000, 500, 500, 500, true,
+            party, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)));
+        creditSession.AcknowledgePendingSale(otherScope, mixedSale);
+        long mixedDoc = mixedSale.Receipt!.Id;
+        creditSession.ReturnFullSale(otherScope, mixedDoc, 0, 0, "Return first item against credit", 1, 2000, 1000);
+        var partial = creditSession.ReadOrderPaymentHistory(otherScope, mixedDoc);
+        Check(!partial.Returned && partial.ReturnedLines.SequenceEqual(new[] { 1 }) && partial.Total == 1000 &&
+            partial.Received == 1000 && partial.Outstanding == 0 &&
+            creditSession.ReadOrderCollection(otherScope, mixedDoc).Balance == 0 &&
+            creditSession.ReadOrderRegister(otherScope, long.MaxValue, "", "Paid").Total == 1000,
+            "Partial item return adjusts debt without refund");
+        try
+        {
+            creditSession.ReturnFullSale(otherScope, mixedDoc, 500, 500, "Already returned", 1, 1000, 1000);
+            throw new Exception("Repeated item return accepted");
+        }
+        catch (InvalidOperationException) { Check(true, "Repeated item return denied"); }
+        creditSession.ReturnFullSale(otherScope, mixedDoc, 500, 500, "Return remaining item", null, 1000, 1000);
+        var fullyReturned = creditSession.ReadOrderPaymentHistory(otherScope, mixedDoc);
+        Check(fullyReturned.Returned && fullyReturned.ReturnedLines.Count == 2 && fullyReturned.Received == 0 &&
+            creditSession.ReadCashRegister(otherScope)!.Expected == 500 &&
+            creditSession.ReadPostedInvoice(otherScope, mixedDoc).Total == 2000,
+            "Remaining item return refunds mixed payments and preserves original invoice");
         scope = workspace.SelectOwnerBusiness(scope.BusinessId, scope.LocationId);
         session = workspace.OwnerSession!;
         try
@@ -367,9 +396,9 @@ try
         using var db = LocalDatabase.Open(databasePath);
         using var command = db.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM Documents WHERE State='Posted';";
-        Check(Convert.ToInt64(command.ExecuteScalar()) == 3, "Denied sale preserves posted invoices");
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 6, "Denied sale preserves posted invoices");
         command.CommandText = "SELECT COUNT(*) FROM Payments;";
-        Check(Convert.ToInt64(command.ExecuteScalar()) == 8, "Denied sale creates no extra payment");
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 12, "Denied sale creates no extra payment");
     }
     Check(new OfflineLicense(livePath, device, protector, keys).Check().Status == "Revoked",
         "Revoked business installation remains blocked after restart");

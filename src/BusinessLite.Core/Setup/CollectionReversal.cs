@@ -81,6 +81,11 @@ public sealed partial class OwnerPreviewSession
                 ("$b", scope.BusinessId), ("$key", key));
             if (Convert.ToInt64(cmd.ExecuteScalar()) != 0)
                 throw new InvalidOperationException("This collection has already been reversed. Refresh payment history.");
+            Set("""
+                SELECT EXISTS(SELECT 1 FROM DocumentLinks WHERE BusinessId=$b AND ToDocumentId=$doc AND Kind='ReturnAgainstInvoice');
+                """, ("$b", scope.BusinessId), ("$doc", documentId));
+            if (Convert.ToInt64(cmd.ExecuteScalar()) != 0)
+                throw new InvalidOperationException("Collection correction after a product return is not supported.");
             var invoice = PartyLedgerService.ReadInvoices(db, tx, current, party, documentId, salesOnly: true).Single();
             if (invoice.Balance.OutstandingPaise != expectedOutstanding || invoice.PaidPaise < amount)
                 throw new InvalidOperationException("Invoice balance changed. Reopen the order.");
