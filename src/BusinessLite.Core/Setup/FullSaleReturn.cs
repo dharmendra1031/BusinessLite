@@ -54,7 +54,7 @@ internal static class FullSaleReturn
             AND (l.FromDocumentId=d.Id OR l.ToDocumentId=d.Id)
             AND l.Kind IN ('ReturnAgainstInvoice','CreditOffset','Exchange','Reversal'))
         <> CASE WHEN d.Type='Sale' THEN (SELECT COUNT(*)
-        """ + " " + MatchingReturn + ") ELSE 0 END)";
+        """ + " " + MatchingReturn + ")+" + ExchangeCredit.IncomingLinkCount + " ELSE 0 END)";
     internal const string ValidRefund = """
         (p.Direction='OUT' AND p.Purpose='SaleRefund' AND EXISTS(SELECT 1
         """ + " " + MatchingReturn + " AND p.RequestKey='return-refund:'||r.Id||':'||p.Method))";
@@ -80,7 +80,7 @@ public sealed partial class OwnerPreviewSession
     // transaction; never commit or acknowledge an external refund inside this helper.
     internal static long ReturnSaleInTransaction(SqliteConnection db, SqliteTransaction tx, OwnerBusinessPreview scope,
         long documentId, long expectedCash, long expectedUpi, string reason, int? lineNumber = null,
-        long? expectedNet = null, long? expectedReceived = null, long? quantityTicks = null, long? expectedReturnedTicks = null)
+        long? expectedNet = null, long? expectedReceived = null, long? quantityTicks = null, long? expectedReturnedTicks = null, long exchangeCredit = 0)
     {
         reason = reason.Trim();
         if (documentId <= 0 || lineNumber is <= 0 || quantityTicks is <= 0 ||
@@ -94,6 +94,8 @@ public sealed partial class OwnerPreviewSession
             current.SettingsRevision != scope.SettingsRevision)
             throw new InvalidOperationException("Business settings changed.");
         var settlement = ReadOrderPaymentHistoryCore(db, tx, current, documentId);
+        if (settlement.HasExchange)
+            throw new InvalidOperationException("Further product returns on an exchanged invoice require separate exchange reconciliation.");
         if (settlement.Returned) throw new InvalidOperationException("Invoice already returned. Review history.");
         if ((expectedNet.HasValue && expectedNet != settlement.Total) || (expectedReceived.HasValue && expectedReceived != settlement.Received))
             throw new InvalidOperationException("Invoice balance changed. Reopen invoice.");
@@ -153,7 +155,9 @@ public sealed partial class OwnerPreviewSession
             throw new InvalidOperationException("Enable inventory before returning tracked goods.");
         long returnValue = lines.Sum(x => x.Net);
         long returnGross = lines.Sum(x => x.Gross);
-        long refund = Math.Max(0, returnValue - settlement.Outstanding);
+        long refundable = Math.Max(0, returnValue - settlement.Outstanding);
+        if (exchangeCredit < 0 || exchangeCredit > refundable) throw new ArgumentException("Invalid exchange credit.");
+        long refund = refundable - exchangeCredit;
         long cashAvailable = settlement.Entries.Where(x => x.Method == "Cash").Sum(x => x.Amount);
         long upiAvailable = settlement.Entries.Where(x => x.Method == "UPI").Sum(x => x.Amount);
         long cashRefund = Math.Min(cashAvailable, refund);
@@ -265,10 +269,13 @@ public sealed partial class OwnerPreviewSession
         }
         Refund("Cash", expectedCash);
         Refund("UPI", expectedUpi);
-        var after = ReadOrderPaymentHistoryCore(db, tx, current, documentId);
-        if (after.Total != settlement.Total - returnValue || after.Received != settlement.Received - refund ||
-            lines.Any(x => after.ReturnQuantities.Single(q => q.Number == x.Number).Returned != x.PriorQuantity + x.Quantity))
-            throw new InvalidOperationException("Return settlement did not reconcile.");
+        if (exchangeCredit == 0)
+        {
+            var after = ReadOrderPaymentHistoryCore(db, tx, current, documentId);
+            if (after.Total != settlement.Total - returnValue || after.Received != settlement.Received - refund ||
+                lines.Any(x => after.ReturnQuantities.Single(q => q.Number == x.Number).Returned != x.PriorQuantity + x.Quantity))
+                throw new InvalidOperationException("Return settlement did not reconcile.");
+        }
         Set("""
             INSERT INTO AuditEvents(BusinessId,ActorUserId,Action,Target,CreatedUtc,Summary)
             VALUES($b,$actor,'PostSaleReturn','Document',$utc,$summary);

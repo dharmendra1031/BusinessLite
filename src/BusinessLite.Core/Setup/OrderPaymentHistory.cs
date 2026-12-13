@@ -6,7 +6,7 @@ using Microsoft.Data.Sqlite;
 namespace BusinessLite.Core.Setup;
 
 internal sealed record OrderPaymentEntry(long Id, string CreatedUtc, string Method, string Purpose, long Amount, bool Reversed);
-internal sealed record OrderPaymentHistory(long Total, long Received, IReadOnlyList<OrderPaymentEntry> Entries, bool Returned, IReadOnlyList<int> ReturnedLines, IReadOnlyList<ReturnQuantityState> ReturnQuantities)
+internal sealed record OrderPaymentHistory(long Total, long Received, IReadOnlyList<OrderPaymentEntry> Entries, bool Returned, IReadOnlyList<int> ReturnedLines, IReadOnlyList<ReturnQuantityState> ReturnQuantities, bool HasExchange)
 {
     public long Outstanding => Total - Received;
     public string PaymentStatus => Returned ? "Returned" : new InvoiceBalance(Total, Received).PaymentStatus;
@@ -42,12 +42,14 @@ public sealed partial class OwnerPreviewSession
         cmd.Parameters.AddWithValue("$l", scope.LocationId);
         cmd.Parameters.AddWithValue("$doc", documentId);
         cmd.CommandText = $"""
-            SELECT {FullSaleReturn.NetTotal},d.Currency,{FullSaleReturn.InvalidLinks},{FullSaleReturn.Returned}
+            SELECT {FullSaleReturn.NetTotal},d.Currency,{FullSaleReturn.InvalidLinks},{FullSaleReturn.Returned},
+                {ExchangeCredit.Incoming},{ExchangeCredit.Outgoing},{ExchangeCredit.HasExchange}
             FROM Documents d WHERE d.BusinessId=$b AND d.LocationId=$l AND d.Id=$doc
                 AND d.Type='Sale' AND d.State='Posted';
             """;
         long total;
-        bool returned;
+        bool returned, hasExchange;
+        long incoming, outgoing;
         using (var row = cmd.ExecuteReader())
         {
             if (!row.Read()) throw new InvalidOperationException("Posted sale unavailable in this location.");
@@ -55,6 +57,9 @@ public sealed partial class OwnerPreviewSession
                 throw new InvalidOperationException("Order requires financial reconciliation.");
             total = row.GetInt64(0);
             returned = row.GetInt64(3) != 0;
+            incoming = row.GetInt64(4);
+            outgoing = row.GetInt64(5);
+            hasExchange = row.GetInt64(6) != 0;
         }
         cmd.CommandText = $"""
             SELECT p.Id,p.CreatedUtc,p.Method,CASE WHEN p.RequestKey LIKE 'return-refund:%' THEN 'ReturnRefund' ELSE p.Purpose END,
@@ -84,6 +89,9 @@ public sealed partial class OwnerPreviewSession
                 entries.Add(entry);
             }
         }
+        if (incoming > 0) entries.Add(new(0, "", "Credit", "ExchangeCredit", incoming, false));
+        if (outgoing > 0) entries.Add(new(0, "", "Credit", "ExchangeCredit", -outgoing, false));
+        received = checked(received + incoming - outgoing);
         if (!new InvoiceBalance(total, received).IsValid)
             throw new InvalidOperationException("Payment balance requires reconciliation.");
         cmd.CommandText = """
@@ -118,6 +126,6 @@ public sealed partial class OwnerPreviewSession
             returned != quantities.All(x => x.Remaining == 0))
             throw new InvalidOperationException("Return balance requires reconciliation.");
         var returnedLines = quantities.Where(x => x.Remaining == 0).Select(x => x.Number).ToArray();
-        return new(total, received, entries.AsReadOnly(), returned, returnedLines, quantities.AsReadOnly());
+        return new(total, received, entries.AsReadOnly(), returned, returnedLines, quantities.AsReadOnly(), hasExchange);
     }
 }

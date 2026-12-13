@@ -29,7 +29,7 @@ internal static class SaleWriter
     // Caller owns the immediate transaction and must enforce operational licence/session authorization.
     internal static SaleReceipt PostInTransaction(SqliteConnection db, SqliteTransaction tx, OwnerBusinessPreview identity,
         string requestKey, IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender,
-        bool upiConfirmed, long? customerId = null, DateOnly? dueDate = null)
+        bool upiConfirmed, long? customerId = null, DateOnly? dueDate = null, long exchangeCredit = 0)
     {
         ArgumentNullException.ThrowIfNull(lines);
         if (lines.Count is < 1 or > 200 || !Guid.TryParseExact(requestKey, "N", out _))
@@ -48,6 +48,9 @@ internal static class SaleWriter
             upiConfirmed,
             Lines = snapshot
         })));
+        if (exchangeCredit != 0)
+            hash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(hash + ":exchange:" +
+                exchangeCredit.ToString(CultureInfo.InvariantCulture))));
         if (customerId.HasValue)
             hash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(hash + ":customer:" +
                 customerId.Value.ToString(CultureInfo.InvariantCulture))));
@@ -92,7 +95,7 @@ internal static class SaleWriter
         if (scope.SettingsRevision != identity.SettingsRevision)
             throw new InvalidOperationException("Business settings changed; reload.");
         var payment = ProductRepository.ValidatePosPreviewCheckout(db, tx, scope, snapshot,
-            expectedTotal, cash, upi, tender, upiConfirmed, credit: dueDate.HasValue);
+            expectedTotal, cash, upi, tender, upiConfirmed, credit: dueDate.HasValue, exchangeCredit: exchangeCredit);
         string? customer = null;
         if (customerId.HasValue)
         {

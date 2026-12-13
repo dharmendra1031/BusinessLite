@@ -91,6 +91,7 @@ internal static class InvoiceRenderer
             var payment = new List<string>();
             if (invoice.Cash > 0) payment.Add("Cash: " + Money(invoice.Cash));
             if (invoice.Upi > 0) payment.Add("UPI: " + Money(invoice.Upi));
+            if (invoice.ExchangeCreditPaise > 0) payment.Add("Exchange credit: " + Money(invoice.ExchangeCreditPaise));
             if (invoice.Outstanding > 0)
             {
                 payment.Add("Udhar: " + Money(invoice.Outstanding));

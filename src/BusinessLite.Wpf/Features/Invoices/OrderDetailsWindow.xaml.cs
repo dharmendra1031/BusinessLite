@@ -24,13 +24,13 @@ internal sealed partial class OrderDetailsWindow : Window
         this.settlement = settlement;
         InitializeComponent();
         correctionPanel.Visibility = settlement.ReturnQuantities.All(x => x.Returned == 0) && scope.Modules.HasFlag(ShopModules.CustomerCredit) ? Visibility.Visible : Visibility.Collapsed;
-        returnPanel.Visibility = !settlement.Returned && scope.Modules.HasFlag(ShopModules.SalesReturn) ? Visibility.Visible : Visibility.Collapsed;
+        returnPanel.Visibility = !settlement.Returned && !settlement.HasExchange && scope.Modules.HasFlag(ShopModules.SalesReturn) ? Visibility.Visible : Visibility.Collapsed;
         returnSummary.Text = "Select an item and enter return quantity in its original unit, or return all remaining items.";
         heading.Text = "Invoice " + invoice.Number;
         customer.Text = (string.IsNullOrWhiteSpace(invoice.Customer) ? "Walk-in customer" : invoice.Customer) + " • " + invoice.Date;
         summary.Text = $"Original {Money(invoice.Total)}    |    Net sale {Money(settlement.Total)}    |    Received {Money(settlement.Received)}    |    Outstanding {Money(settlement.Outstanding)}    |    {settlement.PaymentStatus}";
         items.ItemsSource = invoice.Lines.Select(x => new ItemRow(x, Money(x.RatePaise), Money(x.TotalPaise), settlement.ReturnQuantities.Single(q => q.Number == x.Number))).ToArray();
-        payments.Text = $"Original billing: {Money(invoice.Cash + invoice.Upi)}    |    Net payments after billing: {Money(settlement.Received - invoice.Cash - invoice.Upi)}";
+        payments.Text = $"Original billing: {Money(invoice.Cash + invoice.Upi + invoice.ExchangeCreditPaise)}    |    Net payments after billing: {Money(settlement.Received - invoice.Cash - invoice.Upi - invoice.ExchangeCreditPaise)}";
         paymentHistory.ItemsSource = settlement.Entries.Select(x => new PaymentRow(x, Money(x.Amount))).ToArray();
         Closing += (_, e) => { if (busy) e.Cancel = true; };
     }
@@ -76,7 +76,7 @@ internal sealed partial class OrderDetailsWindow : Window
 
     private async Task ReturnAsync(ItemRow? item)
     {
-        if (busy || settlement.Returned || !scope.Modules.HasFlag(ShopModules.SalesReturn)) return;
+        if (busy || settlement.Returned || settlement.HasExchange || !scope.Modules.HasFlag(ShopModules.SalesReturn)) return;
         string memo = returnReason.Text.Trim();
         if (memo.Length == 0) { returnStatus.Text = "Enter return reason."; return; }
         long? quantity = null;
@@ -132,6 +132,7 @@ internal sealed partial class OrderDetailsWindow : Window
             "Sale" => "Billing",
             "SaleRefund" => "Correction",
             "ReturnRefund" => "Return refund",
+            "ExchangeCredit" => "Exchange credit",
             _ => Source.Reversed ? "Collection (reversed)" : "Collection"
         };
         public string Date => DateTimeOffset.TryParse(Source.CreatedUtc, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)

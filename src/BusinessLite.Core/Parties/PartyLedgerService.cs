@@ -175,7 +175,7 @@ internal static class PartyLedgerService
         cmd.Transaction = tx;
         cmd.CommandText = $"""
             SELECT d.Id,d.Type,d.Series,d.Number,d.BusinessDate,{FullSaleReturn.NetTotal},
-                COALESCE(SUM(CASE WHEN d.Type='Sale' AND p.Direction='OUT' THEN -a.AppliedPaise ELSE a.AppliedPaise END),0),
+                COALESCE(SUM(CASE WHEN d.Type='Sale' AND p.Direction='OUT' THEN -a.AppliedPaise ELSE a.AppliedPaise END),0)+CASE WHEN d.Type='Sale' THEN {ExchangeCredit.Net} ELSE 0 END,
                 MAX(CASE WHEN a.Id IS NOT NULL AND
                     (p.Id IS NULL OR p.PartyId IS NOT d.PartyId OR p.LocationId<>d.LocationId OR
                     p.Currency<>d.Currency OR a.AppliedPaise<>p.AmountPaise OR

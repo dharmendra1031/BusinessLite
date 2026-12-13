@@ -442,6 +442,31 @@ try
             verify.Parameters.AddWithValue("$key", provisionalKey);
             Check(Convert.ToInt64(verify.ExecuteScalar()) == 0, "Shared transaction rollback removes provisional sale and return");
         }
+        var exchangeCart = new PosPreviewCart();
+        exchangeCart.Add(secondItem.Select(secondItem.Units.Single().Id), 2);
+        var originalExchange = creditSession.PostOperationalSale(otherScope, exchangeCart.Lines, 2000, 0, 2000, 0, true);
+        creditSession.AcknowledgePendingSale(otherScope, originalExchange);
+        long originalId = originalExchange.Receipt!.Id;
+        var replacementCart = new PosPreviewCart();
+        replacementCart.Add(creditItem.Select(creditItem.Units.Single().Id), 3);
+        long drawerBefore = creditSession.ReadCashRegister(otherScope)!.Expected;
+        var exchange = creditSession.PostExchange(otherScope, Guid.NewGuid().ToString("N"), originalId, null, null, null,
+            2000, 2000, replacementCart.Lines, 3000, 1000, 0, false, "Synthetic exchange");
+        Check(exchange.Settlement.CreditToReplacement == 2000 && exchange.Settlement.AmountToCollect == 1000 &&
+            creditSession.ReadOrderPaymentHistory(otherScope, originalId).Returned &&
+            creditSession.ReadOrderPaymentHistory(otherScope, exchange.Replacement.Id).Outstanding == 0 &&
+            creditSession.ReadPostedInvoice(otherScope, exchange.Replacement.Id).ExchangeCreditPaise == 2000 &&
+            creditSession.ReadCashRegister(otherScope)!.Expected == drawerBefore + 1000,
+            "Exchange transfers non-cash credit and posts only real difference");
+        Check(creditSession.ReadOrderRegister(otherScope, long.MaxValue, "", "Paid").Total == 3000,
+            "Exchange register reconciles replacement invoice");
+        try
+        {
+            creditSession.PostExchange(otherScope, Guid.NewGuid().ToString("N"), originalId, null, null, null,
+                2000, 2000, replacementCart.Lines, 3000, 1000, 0, false, "Duplicate exchange");
+            throw new Exception("Duplicate exchange accepted");
+        }
+        catch (InvalidOperationException) { Check(true, "Duplicate exchange denied"); }
         scope = workspace.SelectOwnerBusiness(scope.BusinessId, scope.LocationId);
         session = workspace.OwnerSession!;
         try
@@ -464,9 +489,9 @@ try
         using var db = LocalDatabase.Open(databasePath);
         using var command = db.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM Documents WHERE State='Posted';";
-        Check(Convert.ToInt64(command.ExecuteScalar()) == 9, "Denied sale preserves posted invoices");
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 12, "Denied sale preserves posted invoices");
         command.CommandText = "SELECT COUNT(*) FROM Payments;";
-        Check(Convert.ToInt64(command.ExecuteScalar()) == 15, "Denied sale creates no extra payment");
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 17, "Denied sale creates no extra payment");
     }
     Check(new OfflineLicense(livePath, device, protector, keys).Check().Status == "Revoked",
         "Revoked business installation remains blocked after restart");

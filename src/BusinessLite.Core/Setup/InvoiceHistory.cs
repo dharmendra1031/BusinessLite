@@ -20,7 +20,7 @@ internal sealed record InvoiceLine(int Number, string Name, decimal Quantity, st
 internal sealed record InvoiceSnapshot(string Merchant, string Address, string Phone, string Number, string Date,
     string Currency, string Customer, string Layout, long Subtotal, long Discount, long Total,
     long Cash, long Upi, long Tender, long Change, long Outstanding, string DueDate,
-    IReadOnlyList<InvoiceLine> Lines);
+    IReadOnlyList<InvoiceLine> Lines, long ExchangeCreditPaise = 0);
 
 public sealed partial class OwnerPreviewSession
 {
@@ -120,7 +120,7 @@ public sealed partial class OwnerPreviewSession
                         COALESCE((SELECT SUM(CASE WHEN p.Direction='OUT' THEN -a.AppliedPaise ELSE a.AppliedPaise END)
                             FROM PaymentAllocations a JOIN Payments p ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
                             WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id
-                                ),0) AS Received,
+                                ),0)+{ExchangeCredit.Net} AS Received,
                         CASE WHEN {FullSaleReturn.InvalidLinks}
                         OR EXISTS(SELECT 1 FROM PaymentAllocations a LEFT JOIN Payments p
                             ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
@@ -185,15 +185,15 @@ public sealed partial class OwnerPreviewSession
             cmd.Parameters.AddWithValue("$b", scope.BusinessId);
             cmd.Parameters.AddWithValue("$l", scope.LocationId);
             cmd.Parameters.AddWithValue("$id", id);
-            cmd.CommandText = """
+            cmd.CommandText = $"""
                 SELECT r.MerchantName,COALESCE(r.Address,''),COALESCE(r.Phone,''),d.Series,d.Number,d.BusinessDate,
                     d.Currency,COALESCE(d.PartyNameSnapshot,''),r.Layout,d.SubtotalPaise,d.DiscountPaise,d.TotalPaise,
-                    COALESCE(d.CreditDueDate,''),d.RequestKey,d.RequestHash,d.PartyId
+                    COALESCE(d.CreditDueDate,''),d.RequestKey,d.RequestHash,d.PartyId,{ExchangeCredit.Incoming},{FullSaleReturn.InvalidLinks}
                 FROM Documents d JOIN ReceiptProfiles r ON r.BusinessId=d.BusinessId AND r.Id=d.ReceiptProfileId
                 WHERE d.BusinessId=$b AND d.LocationId=$l AND d.Id=$id AND d.Type='Sale' AND d.State='Posted';
                 """;
             string merchant, address, phone, number, date, currency, customer, layout, due, key, hash;
-            long subtotal, discount, total;
+            long subtotal, discount, total, exchangeCredit;
             long? party;
             using (var row = cmd.ExecuteReader())
             {
@@ -213,6 +213,9 @@ public sealed partial class OwnerPreviewSession
                 key = row.GetString(13);
                 hash = row.GetString(14);
                 party = row.IsDBNull(15) ? null : row.GetInt64(15);
+                exchangeCredit = row.GetInt64(16);
+                if (row.GetInt64(17) != 0 || exchangeCredit < 0 || exchangeCredit > total)
+                    throw new InvalidOperationException("Invoice links require reconciliation.");
             }
             cmd.Parameters.RemoveAt("$l");
             cmd.CommandText = """
@@ -264,11 +267,11 @@ public sealed partial class OwnerPreviewSession
                     else throw new InvalidOperationException("Duplicate or unsupported original payment.");
                 }
             }
-            var allocation = SaleSettlement.Calculate(total, cash, upi, tender, due.Length > 0, upi > 0);
+            var allocation = SaleSettlement.Calculate(total - exchangeCredit, cash, upi, tender, due.Length > 0, upi > 0);
             if (allocation.ChangePaise != change || (allocation.OutstandingPaise > 0 && customer.Length == 0))
                 throw new InvalidOperationException("Original settlement requires reconciliation.");
             return new(merchant, address, phone, number, date, currency, customer, layout, subtotal, discount,
-                total, cash, upi, tender, change, allocation.OutstandingPaise, due, lines.AsReadOnly());
+                total, cash, upi, tender, change, allocation.OutstandingPaise, due, lines.AsReadOnly(), exchangeCredit);
         }
     }
 }
