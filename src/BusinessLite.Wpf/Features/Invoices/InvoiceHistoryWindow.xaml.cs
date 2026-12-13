@@ -30,6 +30,7 @@ internal sealed partial class InvoiceHistoryWindow : Window
         this.workspace = workspace;
         this.scope = scope;
         InitializeComponent();
+        collectPayment.Visibility = scope.Modules.HasFlag(ShopModules.CustomerCredit) ? Visibility.Visible : Visibility.Collapsed;
         identity.Text = scope.BusinessName + " / " + scope.LocationName + " • " + scope.Currency;
         Loaded += async (_, _) =>
         {
@@ -47,7 +48,7 @@ internal sealed partial class InvoiceHistoryWindow : Window
         older.IsEnabled = !value && hasOlder;
         previous.IsEnabled = !value && pageHistory.Count > 0;
         fromDate.IsEnabled = toDate.IsEnabled = !value;
-        search.IsEnabled = paymentFilter.IsEnabled = applyFilter.IsEnabled = resetFilter.IsEnabled = viewOrder.IsEnabled = !value;
+        search.IsEnabled = paymentFilter.IsEnabled = applyFilter.IsEnabled = resetFilter.IsEnabled = viewOrder.IsEnabled = collectPayment.IsEnabled = !value;
     }
 
     private async Task<bool> LoadAsync(long before)
@@ -109,6 +110,7 @@ internal sealed partial class InvoiceHistoryWindow : Window
     {
         if (busy || Keyboard.Modifiers != ModifierKeys.None) return;
         if (e.Key == Key.F3) { e.Handled = true; search.Focus(); search.SelectAll(); }
+        else if (e.Key == Key.F4 && scope.Modules.HasFlag(ShopModules.CustomerCredit)) { e.Handled = true; await CollectAsync(); }
         else if (e.Key == Key.F5) { e.Handled = true; await LatestAsync(); }
         else if (e.Key == Key.Escape && !fromDate.IsDropDownOpen && !toDate.IsDropDownOpen &&
                  !paymentFilter.IsDropDownOpen && !paper.IsDropDownOpen &&
@@ -177,6 +179,28 @@ internal sealed partial class InvoiceHistoryWindow : Window
             new OrderDetailsWindow(invoice) { Owner = this }.ShowDialog();
         }
         finally { SetBusy(false); if (AccessDenied) Close(); }
+    }
+
+    private async void CollectClick(object sender, RoutedEventArgs e) => await CollectAsync();
+
+    private async Task CollectAsync()
+    {
+        if (busy || !scope.Modules.HasFlag(ShopModules.CustomerCredit) || register.SelectedItem is not DisplayRow selected) return;
+        if (selected.Source.Balance <= 0) { status.Text = "This invoice has no outstanding balance."; return; }
+        SetBusy(true);
+        try
+        {
+            var result = await workspace.ReadOrderCollectionAsync(scope, selected.Source.Id);
+            AccessDenied = result.Error == ProductOperationError.AccessDenied;
+            if (!result.Succeeded || result.Value is not { } state)
+            { status.Text = result.Message ?? "Invoice balance unavailable."; return; }
+            if (state.Balance <= 0) { status.Text = "This invoice is already paid. Refresh orders."; return; }
+            var dialog = new CollectOrderWindow(workspace, scope, state) { Owner = this };
+            dialog.ShowDialog();
+            AccessDenied = dialog.AccessDenied;
+        }
+        finally { SetBusy(false); if (AccessDenied) Close(); }
+        if (!AccessDenied) await LatestAsync();
     }
 
     private async Task LoadPrintersAsync()

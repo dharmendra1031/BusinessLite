@@ -3,6 +3,7 @@ using System.Text.Json;
 using BusinessLite.Licensing;
 using BusinessLite.Core.Database;
 using BusinessLite.Core.Products;
+using BusinessLite.Core.Parties;
 using BusinessLite.Core.Setup;
 using Dharmu.Security.Core.Licensing;
 using Dharmu.Security.Windows.Machine;
@@ -157,7 +158,7 @@ try
             "Actual signed licence activates fresh installation");
         Check(workspace.CompleteBusiness(shop, "owner", ownerPassword).Single().SetupComplete,
             "Valid signed licence permits first business completion");
-        long second = workspace.StageBusiness("Second shop", "Retail", ShopProfile.BillingOnly,
+        long second = workspace.StageBusiness("Second shop", "Retail", ShopProfile.BillingCredit,
             "owner", "", ownerPassword, true);
         Check(workspace.ListStagedBusinesses().Count == 2 && first != second,
             "Second business can be created after installation completion");
@@ -171,7 +172,8 @@ try
         var businesses = workspace.ListOwnerBusinesses();
         Check(businesses.Count == 2 && businesses.All(x => x.BusinessSetupComplete),
             "Owner can select both completed shops");
-        var scope = workspace.SelectOwnerBusiness(businesses[0].BusinessId, businesses[0].LocationId);
+        var billingShop = businesses.Single(x => !x.Modules.HasFlag(ShopModules.CustomerCredit));
+        var scope = workspace.SelectOwnerBusiness(billingShop.BusinessId, billingShop.LocationId);
         var session = workspace.OwnerSession!;
         long product = session.CreateStagedProduct(scope.BusinessId, scope.LocationId, scope.SettingsRevision,
             new("Tea", "CUP", 1000));
@@ -205,6 +207,39 @@ try
         var otherScope = workspace.SelectOwnerBusiness(other.BusinessId, other.LocationId);
         Check(workspace.OwnerSession!.ReadOrderRegister(otherScope, long.MaxValue, "", "All").Count == 0,
             "Order register isolates businesses");
+        var creditSession = workspace.OwnerSession!;
+        long creditProduct = creditSession.CreateStagedProduct(otherScope.BusinessId, otherScope.LocationId, otherScope.SettingsRevision,
+            new("Credit tea", "CUP", 1000));
+        long party = creditSession.CreateStagedParty(otherScope.BusinessId, otherScope.LocationId, otherScope.SettingsRevision,
+            new("Synthetic customer", PartyTradingRole.Customer));
+        var contact = creditSession.SearchStagedParties(otherScope.BusinessId, otherScope.LocationId, "Synthetic customer").Single();
+        creditSession.SetStagedCreditLimit(otherScope.BusinessId, otherScope.LocationId, otherScope.SettingsRevision,
+            party, contact.Revision, 10000, "Synthetic collection test");
+        var creditCart = new PosPreviewCart();
+        var creditItem = creditSession.ReadPosPreviewProduct(otherScope.BusinessId, otherScope.LocationId, creditProduct);
+        creditCart.Add(creditItem.Select(creditItem.Units.Single().Id), 2);
+        var creditSale = creditSession.PostOperationalSale(otherScope, creditCart.Lines, 2000, 500, 0, 500, false,
+            party, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)));
+        creditSession.AcknowledgePendingSale(otherScope, creditSale);
+        long doc = creditSale.Receipt!.Id;
+        var initial = creditSession.ReadOrderCollection(otherScope, doc);
+        Check(initial.Balance == 1500, "Original credit outstanding");
+        string collectionKey = Guid.NewGuid().ToString("N");
+        var receipt = creditSession.CollectOrderPayment(otherScope, party, doc, collectionKey, 1000, 1500, "Cash", false);
+        Check(creditSession.CollectOrderPayment(otherScope, party, doc, collectionKey, 1000, 1500, "Cash", false) == receipt,
+            "Identical collection replay returns original payment");
+        Check(creditSession.ReadOrderRegister(otherScope, long.MaxValue, "", "Partial").Balance == 500,
+            "Live register reflects partial collection");
+        try
+        {
+            creditSession.CollectOrderPayment(otherScope, party, doc, Guid.NewGuid().ToString("N"), 500, 1500, "Cash", false);
+            throw new Exception("Stale collection accepted");
+        }
+        catch (InvalidOperationException) { Check(true, "Stale outstanding denied"); }
+        creditSession.CollectOrderPayment(otherScope, party, doc, Guid.NewGuid().ToString("N"), 500, 500, "UPI", true);
+        Check(creditSession.ReadOrderRegister(otherScope, long.MaxValue, "", "Paid").Balance == 0,
+            "Full collection changes register to paid");
+        Check(creditSession.ReadPostedInvoice(otherScope, doc).Outstanding == 1500, "Original receipt remains unchanged");
         scope = workspace.SelectOwnerBusiness(scope.BusinessId, scope.LocationId);
         session = workspace.OwnerSession!;
         Check(liveLicence.Activate(Sign(2, 2, machine, start.AddHours(4), revoked: true)).Status == "Revoked",
@@ -221,9 +256,9 @@ try
         using var db = LocalDatabase.Open(databasePath);
         using var command = db.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM Documents WHERE State='Posted';";
-        Check(Convert.ToInt64(command.ExecuteScalar()) == 1, "Denied sale preserves original posted invoice");
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 2, "Denied sale preserves posted invoices");
         command.CommandText = "SELECT COUNT(*) FROM Payments;";
-        Check(Convert.ToInt64(command.ExecuteScalar()) == 1, "Denied sale creates no extra payment");
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 4, "Denied sale creates no extra payment");
     }
     Check(new OfflineLicense(livePath, device, protector, keys).Check().Status == "Revoked",
         "Revoked business installation remains blocked after restart");

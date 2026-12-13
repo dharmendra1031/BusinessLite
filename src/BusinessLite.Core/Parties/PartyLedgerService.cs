@@ -45,7 +45,7 @@ internal static class PartyLedgerService
     }
 
     internal static PartyPaymentReceipt Pay(string path, OwnerBusinessPreview identity, long partyId,
-        long documentId, string key, long amount, long expectedOutstanding, string method, bool upiConfirmed)
+        long documentId, string key, long amount, long expectedOutstanding, string method, bool upiConfirmed, bool salesOnly = false)
     {
         if (!Guid.TryParseExact(key, "N", out _) || amount <= 0 || expectedOutstanding < amount ||
             expectedOutstanding > QuantityConversion.MaximumLinePaise ||
@@ -67,6 +67,13 @@ internal static class PartyLedgerService
         using var tx = db.BeginTransaction(deferred: false);
         var scope = Authorize(db, tx, identity);
         RequireParty(db, tx, scope, partyId);
+        if (salesOnly)
+        {
+            if (!scope.Modules.HasFlag(ShopModules.Billing | ShopModules.CustomerCredit))
+                throw new InvalidOperationException("Enable billing and customer credit.");
+            if (ReadInvoices(db, tx, scope, partyId, documentId, salesOnly: true).Count != 1)
+                throw new InvalidOperationException("Customer sale invoice unavailable.");
+        }
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
         void Set(string sql, params (string Name, object? Value)[] args)
@@ -102,7 +109,7 @@ internal static class PartyLedgerService
         }
         if (scope.SettingsRevision != identity.SettingsRevision)
             throw new InvalidOperationException("Business settings changed; refresh the ledger.");
-        var invoice = ReadInvoices(db, tx, scope, partyId, documentId).SingleOrDefault()
+        var invoice = ReadInvoices(db, tx, scope, partyId, documentId, salesOnly: salesOnly).SingleOrDefault()
             ?? throw new InvalidOperationException("Invoice is not available for this party and location.");
         bool sale = invoice.Type == "Sale";
         if (!scope.Modules.HasFlag(sale ? ShopModules.CustomerCredit : ShopModules.SupplierPayables))

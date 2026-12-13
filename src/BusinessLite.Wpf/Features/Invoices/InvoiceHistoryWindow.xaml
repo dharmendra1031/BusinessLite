@@ -19,16 +19,16 @@
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
             <TextBlock Text="Order Management" FontSize="24" FontWeight="SemiBold" />
             <TextBlock x:Name="identity" TextWrapping="Wrap" />
-            <TextBlock Text="Posted sales • original checkout settlement" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,8" />
+            <TextBlock Text="Posted sales • original payments and later collections" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,8" />
             <UniformGrid Columns="4" Margin="0,0,0,10">
                 <Border Background="{StaticResource SurfaceBrush}" Padding="10" Margin="0,0,6,0"><StackPanel><TextBlock Text="Matching orders"/><TextBlock x:Name="count" FontSize="20" FontWeight="SemiBold"/></StackPanel></Border>
                 <Border Background="{StaticResource SurfaceBrush}" Padding="10" Margin="0,0,6,0"><StackPanel><TextBlock Text="Sales total"/><TextBlock x:Name="total" FontSize="20" FontWeight="SemiBold"/></StackPanel></Border>
-                <Border Background="{StaticResource SurfaceBrush}" Padding="10" Margin="0,0,6,0"><StackPanel><TextBlock Text="Received at billing"/><TextBlock x:Name="received" FontSize="20" FontWeight="SemiBold"/></StackPanel></Border>
-                <Border Background="{StaticResource SurfaceBrush}" Padding="10"><StackPanel><TextBlock Text="Due at billing"/><TextBlock x:Name="balance" FontSize="20" FontWeight="SemiBold"/></StackPanel></Border>
+                <Border Background="{StaticResource SurfaceBrush}" Padding="10" Margin="0,0,6,0"><StackPanel><TextBlock Text="Received"/><TextBlock x:Name="received" FontSize="20" FontWeight="SemiBold"/></StackPanel></Border>
+                <Border Background="{StaticResource SurfaceBrush}" Padding="10"><StackPanel><TextBlock Text="Outstanding"/><TextBlock x:Name="balance" FontSize="20" FontWeight="SemiBold"/></StackPanel></Border>
             </UniformGrid>
             <WrapPanel>
                 <StackPanel Margin="0,0,8,0"><TextBlock Text="Invoice / customer / mobile"/><TextBox x:Name="search" Width="245" MaxLength="200" AutomationProperties.Name="Search orders" KeyDown="SearchKey"/></StackPanel>
-                <StackPanel Margin="0,0,8,0"><TextBlock Text="Payment at billing"/><ComboBox x:Name="paymentFilter" Width="125" SelectedIndex="0"><ComboBoxItem Content="All"/><ComboBoxItem Content="Paid"/><ComboBoxItem Content="Partial"/><ComboBoxItem Content="Unpaid"/></ComboBox></StackPanel>
+                <StackPanel Margin="0,0,8,0"><TextBlock Text="Payment status"/><ComboBox x:Name="paymentFilter" Width="125" SelectedIndex="0"><ComboBoxItem Content="All"/><ComboBoxItem Content="Paid"/><ComboBoxItem Content="Partial"/><ComboBoxItem Content="Unpaid"/></ComboBox></StackPanel>
                 <StackPanel Margin="0,0,8,0"><TextBlock Text="From date"/><DatePicker x:Name="fromDate" Width="125" AutomationProperties.Name="From business date"/></StackPanel>
                 <StackPanel Margin="0,0,8,0"><TextBlock Text="To date"/><DatePicker x:Name="toDate" Width="125" AutomationProperties.Name="To business date"/></StackPanel>
                 <Button x:Name="applyFilter" Content="Search (F3)" Click="SearchClick" VerticalAlignment="Bottom" Style="{StaticResource CommonPrimaryButton}" Margin="0,0,6,0"/>
@@ -42,6 +42,7 @@
                     <TextBlock Text="Order actions" FontWeight="SemiBold" Margin="0,0,0,6" />
                     <WrapPanel>
                         <Button x:Name="viewOrder" Content="View details" Click="ViewClick" Margin="0,0,6,4" Style="{StaticResource CommonPrimaryButton}" />
+                        <Button x:Name="collectPayment" Content="Collect payment (F4)" Click="CollectClick" Margin="0,0,6,4" Style="{StaticResource CommonPrimaryButton}" />
                         <Button x:Name="refresh" Content="Latest (F5)" Click="RefreshClick" Margin="0,0,6,4" />
                         <Button x:Name="previous" Content="Previous" Click="PreviousClick" Margin="0,0,6,4" />
                         <Button x:Name="older" Content="Next" Click="OlderClick" Margin="0,0,6,4" />

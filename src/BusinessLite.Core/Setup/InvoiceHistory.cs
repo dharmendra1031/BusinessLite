@@ -90,8 +90,7 @@ public sealed partial class OwnerPreviewSession
         }
     }
 
-    // Original checkout settlement only. Later collections and returns require their
-    // own authorized posting workflows; do not describe these as current balances.
+    // Live receipt allocations; returns and reversals remain fail-closed until supported.
     internal OrderRegisterPage ReadOrderRegister(OwnerBusinessPreview expected, long before, string search, string payment, DateOnly? from = null, DateOnly? to = null)
     {
         search = search.Trim();
@@ -110,6 +109,7 @@ public sealed partial class OwnerPreviewSession
             cmd.Parameters.AddWithValue("$l", scope.LocationId);
             cmd.Parameters.AddWithValue("$search", search);
             cmd.Parameters.AddWithValue("$payment", payment);
+            cmd.Parameters.AddWithValue("$currency", scope.Currency);
             cmd.Parameters.AddWithValue("$from", (object?)from?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$to", (object?)to?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? DBNull.Value);
             const string query = """
@@ -119,7 +119,18 @@ public sealed partial class OwnerPreviewSession
                         COALESCE((SELECT SUM(a.AppliedPaise)
                             FROM PaymentAllocations a JOIN Payments p ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
                             WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id
-                                AND p.Purpose='Sale' AND p.Direction='IN' AND p.LocationId=d.LocationId),0) AS Received
+                                ),0) AS Received,
+                        CASE WHEN EXISTS(SELECT 1 FROM DocumentLinks l WHERE l.BusinessId=d.BusinessId
+                            AND (l.FromDocumentId=d.Id OR l.ToDocumentId=d.Id)
+                            AND l.Kind IN ('ReturnAgainstInvoice','CreditOffset','Exchange','Reversal'))
+                        OR EXISTS(SELECT 1 FROM PaymentAllocations a LEFT JOIN Payments p
+                            ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
+                            WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id AND
+                            (p.Id IS NULL OR p.PartyId IS NOT d.PartyId OR p.LocationId<>d.LocationId
+                            OR p.Currency<>d.Currency OR a.AppliedPaise<>p.AmountPaise
+                            OR p.Direction<>'IN' OR p.Purpose NOT IN ('Sale','Collection')
+                            OR (SELECT COUNT(*) FROM PaymentAllocations ax WHERE ax.BusinessId=p.BusinessId AND ax.PaymentId=p.Id)<>1))
+                        OR d.Currency<>$currency THEN 1 ELSE 0 END AS Invalid
                     FROM Documents d LEFT JOIN Parties party ON party.BusinessId=d.BusinessId AND party.Id=d.PartyId
                     WHERE d.BusinessId=$b AND d.LocationId=$l AND d.Type='Sale' AND d.State='Posted'
                         AND ($from IS NULL OR d.BusinessDate >= $from) AND ($to IS NULL OR d.BusinessDate <= $to)
@@ -133,7 +144,7 @@ public sealed partial class OwnerPreviewSession
                         OR ($payment='Unpaid' AND Received=0 AND TotalPaise>0)
                 )
                 """;
-            cmd.CommandText = query + " SELECT COUNT(*),COALESCE(SUM(TotalPaise),0),COALESCE(SUM(Received),0),COALESCE(SUM(CASE WHEN Received>TotalPaise OR Received<0 THEN 1 ELSE 0 END),0) FROM filtered;";
+            cmd.CommandText = query + " SELECT COUNT(*),COALESCE(SUM(TotalPaise),0),COALESCE(SUM(Received),0),(SELECT COUNT(*) FROM orders WHERE Invalid<>0 OR Received>TotalPaise OR Received<0) FROM filtered;";
             long count, total, received;
             using (var reader = cmd.ExecuteReader())
             {
