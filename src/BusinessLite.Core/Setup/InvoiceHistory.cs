@@ -7,10 +7,10 @@ using Microsoft.Data.Sqlite;
 namespace BusinessLite.Core.Setup;
 
 internal sealed record InvoiceListRow(long Id, string Number, string Date, string Customer, long TotalPaise);
-internal sealed record OrderRegisterRow(long Id, string Number, string Date, string Customer, long Total, long Received)
+internal sealed record OrderRegisterRow(long Id, string Number, string Date, string Customer, long Total, long Received, bool Returned = false)
 {
     public long Balance => Total - Received;
-    public string PaymentStatus => Balance == 0 ? "Paid" : Received == 0 ? "Unpaid" : "Partial";
+    public string PaymentStatus => Returned ? "Returned" : Balance == 0 ? "Paid" : Received == 0 ? "Unpaid" : "Partial";
 }
 internal sealed record OrderRegisterPage(IReadOnlyList<OrderRegisterRow> Rows, long Count, long Total, long Received)
 {
@@ -95,7 +95,7 @@ public sealed partial class OwnerPreviewSession
     {
         search = search.Trim();
         if (search.Length > 200 || before <= 0 || (from.HasValue && to.HasValue && from.Value > to.Value) ||
-            payment is not ("All" or "Paid" or "Partial" or "Unpaid"))
+            payment is not ("All" or "Paid" or "Partial" or "Unpaid" or "Returned"))
             throw new ArgumentException("Invalid order filter.");
         lock (gate)
         {
@@ -115,20 +115,19 @@ public sealed partial class OwnerPreviewSession
             string query = $"""
                 WITH orders AS (
                     SELECT d.Id,d.Series||'-'||d.Number AS InvoiceNo,d.BusinessDate,
-                        COALESCE(d.PartyNameSnapshot,'') AS Customer,d.TotalPaise,
+                        COALESCE(d.PartyNameSnapshot,'') AS Customer,{FullSaleReturn.NetTotal} AS TotalPaise,
+                        {FullSaleReturn.Returned} AS Returned,
                         COALESCE((SELECT SUM(CASE WHEN p.Direction='OUT' THEN -a.AppliedPaise ELSE a.AppliedPaise END)
                             FROM PaymentAllocations a JOIN Payments p ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
                             WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id
                                 ),0) AS Received,
-                        CASE WHEN EXISTS(SELECT 1 FROM DocumentLinks l WHERE l.BusinessId=d.BusinessId
-                            AND (l.FromDocumentId=d.Id OR l.ToDocumentId=d.Id)
-                            AND l.Kind IN ('ReturnAgainstInvoice','CreditOffset','Exchange','Reversal'))
+                        CASE WHEN {FullSaleReturn.InvalidLinks}
                         OR EXISTS(SELECT 1 FROM PaymentAllocations a LEFT JOIN Payments p
                             ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
                             WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id AND
                             (p.Id IS NULL OR p.PartyId IS NOT d.PartyId OR p.LocationId<>d.LocationId
                             OR p.Currency<>d.Currency OR a.AppliedPaise<>p.AmountPaise
-                            OR NOT {CollectionReversal.ValidSalePayment}
+                            OR NOT ({CollectionReversal.ValidSalePayment} OR {FullSaleReturn.ValidRefund})
                             OR (SELECT COUNT(*) FROM PaymentAllocations ax WHERE ax.BusinessId=p.BusinessId AND ax.PaymentId=p.Id)<>1))
                         OR d.Currency<>$currency THEN 1 ELSE 0 END AS Invalid
                     FROM Documents d LEFT JOIN Parties party ON party.BusinessId=d.BusinessId AND party.Id=d.PartyId
@@ -139,7 +138,8 @@ public sealed partial class OwnerPreviewSession
                             OR instr(COALESCE(party.Phone,''),$search)>0)
                 ), filtered AS (
                     SELECT * FROM orders WHERE $payment='All'
-                        OR ($payment='Paid' AND Received=TotalPaise)
+                        OR ($payment='Returned' AND Returned=1)
+                        OR ($payment='Paid' AND Returned=0 AND Received=TotalPaise)
                         OR ($payment='Partial' AND Received>0 AND Received<TotalPaise)
                         OR ($payment='Unpaid' AND Received=0 AND TotalPaise>0)
                 )
@@ -155,11 +155,11 @@ public sealed partial class OwnerPreviewSession
                 received = reader.GetInt64(2);
             }
             cmd.Parameters.AddWithValue("$before", before);
-            cmd.CommandText = query + " SELECT Id,InvoiceNo,BusinessDate,Customer,TotalPaise,Received FROM filtered WHERE Id<$before ORDER BY Id DESC LIMIT 51;";
+            cmd.CommandText = query + " SELECT Id,InvoiceNo,BusinessDate,Customer,TotalPaise,Received,Returned FROM filtered WHERE Id<$before ORDER BY Id DESC LIMIT 51;";
             var rows = new List<OrderRegisterRow>();
             using (var reader = cmd.ExecuteReader())
                 while (reader.Read())
-                    rows.Add(new(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetInt64(4), reader.GetInt64(5)));
+                    rows.Add(new(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetInt64(4), reader.GetInt64(5), reader.GetInt64(6) != 0));
             tx.Commit();
             return new(rows.AsReadOnly(), count, total, received);
         }

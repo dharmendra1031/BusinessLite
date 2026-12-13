@@ -181,6 +181,11 @@ public sealed class DevelopmentWorkspace : IDisposable
             (session, scope) => session.CollectOrderPayment(scope, partyId, documentId, key, amount, outstanding, method, confirmed),
             null, "Collection not confirmed. Check the refreshed balance before accepting another payment.");
 
+    internal Task<ProductOperationResult<long>> ReturnFullSaleAsync(OwnerBusinessPreview expected,
+        long documentId, long cash, long upi, string reason)
+        => RunScopedOperation(expected, (session, scope) => session.ReturnFullSale(scope, documentId, cash, upi, reason),
+            0L, "Return not confirmed. Reopen order and reconcile before retrying.");
+
     internal Task<ProductOperationResult<long>> ReverseOrderCollectionAsync(OwnerBusinessPreview expected,
         long documentId, long paymentId, long outstanding, string reason)
         => RunScopedOperation(expected, (session, scope) => session.ReverseOrderCollection(scope, documentId, paymentId, outstanding, reason),

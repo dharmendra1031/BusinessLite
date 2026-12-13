@@ -174,18 +174,16 @@ internal static class PartyLedgerService
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = $"""
-            SELECT d.Id,d.Type,d.Series,d.Number,d.BusinessDate,d.TotalPaise,
+            SELECT d.Id,d.Type,d.Series,d.Number,d.BusinessDate,{FullSaleReturn.NetTotal},
                 COALESCE(SUM(CASE WHEN d.Type='Sale' AND p.Direction='OUT' THEN -a.AppliedPaise ELSE a.AppliedPaise END),0),
                 MAX(CASE WHEN a.Id IS NOT NULL AND
                     (p.Id IS NULL OR p.PartyId IS NOT d.PartyId OR p.LocationId<>d.LocationId OR
                     p.Currency<>d.Currency OR a.AppliedPaise<>p.AmountPaise OR
                     (SELECT COUNT(*) FROM PaymentAllocations ax WHERE ax.BusinessId=p.BusinessId AND ax.PaymentId=p.Id)<>1 OR
-                    (d.Type='Sale' AND NOT {CollectionReversal.ValidSalePayment}) OR
+                    (d.Type='Sale' AND NOT ({CollectionReversal.ValidSalePayment} OR {FullSaleReturn.ValidRefund})) OR
                     (d.Type='PurchaseInvoice' AND (p.Direction<>'OUT' OR p.Purpose NOT IN ('Purchase','SupplierPayment'))))
                     THEN 1 ELSE 0 END),
-                EXISTS(SELECT 1 FROM DocumentLinks l WHERE l.BusinessId=d.BusinessId
-                    AND (l.FromDocumentId=d.Id OR l.ToDocumentId=d.Id)
-                    AND l.Kind IN ('ReturnAgainstInvoice','CreditOffset','Exchange','Reversal')),
+                {FullSaleReturn.InvalidLinks},
                 d.Currency,d.CreditDueDate
             FROM Documents d
             LEFT JOIN PaymentAllocations a ON a.BusinessId=d.BusinessId AND a.DocumentId=d.Id

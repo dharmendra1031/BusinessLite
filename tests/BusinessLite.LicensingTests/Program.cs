@@ -163,7 +163,7 @@ try
         Check(workspace.ListStagedBusinesses().Count == 2 && first != second,
             "Second business can be created after installation completion");
         var creditShop = workspace.ListStagedBusinesses().Single(x => x.Id == second);
-        workspace.SaveModulesAndRefresh(creditShop, creditShop.Modules | ShopModules.CashRegister, "owner", ownerPassword);
+        workspace.SaveModulesAndRefresh(creditShop, creditShop.Modules | ShopModules.CashRegister | ShopModules.SalesReturn, "owner", ownerPassword);
         Check(workspace.CompleteBusiness(workspace.ListStagedBusinesses().Single(x => x.Id == second),
             "owner", ownerPassword).All(x => x.SetupComplete), "One signed licence covers both businesses");
     }
@@ -324,6 +324,27 @@ try
             Check(pending.Receipt is null, "Rejected cash sale did not commit");
             creditSession.AcknowledgePendingSale(otherScope, pending);
         }
+        try
+        {
+            creditSession.ReturnFullSale(otherScope, doc, 1500, 500, "Closed drawer return");
+            throw new Exception("Cash refund with closed register accepted");
+        }
+        catch (InvalidOperationException) { Check(true, "Closed register blocks return and refund"); }
+        Check(creditSession.ReadOrderPaymentHistory(otherScope, doc).Received == 2000, "Rejected return preserves invoice");
+        creditSession.OpenCashRegister(otherScope, 2000);
+        long returnId = creditSession.ReturnFullSale(otherScope, doc, 1500, 500, "Synthetic full return");
+        var returned = creditSession.ReadOrderPaymentHistory(otherScope, doc);
+        Check(returnId > 0 && returned.Returned && returned.Received == 0 && returned.Outstanding == 0 &&
+            returned.Entries.Count(x => x.Purpose == "ReturnRefund") == 2 &&
+            creditSession.ReadOrderRegister(otherScope, long.MaxValue, "", "Returned").Count == 1 &&
+            creditSession.ReadOrderCollection(otherScope, doc).Balance == 0 &&
+            creditSession.ReadCashRegister(otherScope)!.Expected == 500, "Full mixed refund reconciles order, ledger and cash");
+        try
+        {
+            creditSession.ReturnFullSale(otherScope, doc, 1500, 500, "Duplicate return");
+            throw new Exception("Duplicate return accepted");
+        }
+        catch (InvalidOperationException) { Check(true, "Duplicate full return blocked"); }
         scope = workspace.SelectOwnerBusiness(scope.BusinessId, scope.LocationId);
         session = workspace.OwnerSession!;
         try
@@ -346,9 +367,9 @@ try
         using var db = LocalDatabase.Open(databasePath);
         using var command = db.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM Documents WHERE State='Posted';";
-        Check(Convert.ToInt64(command.ExecuteScalar()) == 2, "Denied sale preserves posted invoices");
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 3, "Denied sale preserves posted invoices");
         command.CommandText = "SELECT COUNT(*) FROM Payments;";
-        Check(Convert.ToInt64(command.ExecuteScalar()) == 6, "Denied sale creates no extra payment");
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 8, "Denied sale creates no extra payment");
     }
     Check(new OfflineLicense(livePath, device, protector, keys).Check().Status == "Revoked",
         "Revoked business installation remains blocked after restart");

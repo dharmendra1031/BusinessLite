@@ -19,16 +19,16 @@
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
             <TextBlock Text="Order Management" FontSize="24" FontWeight="SemiBold" />
             <TextBlock x:Name="identity" TextWrapping="Wrap" />
-            <TextBlock Text="Posted sales • original payments and later collections" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,8" />
+            <TextBlock Text="Posted sales • net of full returns and refunds" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,8" />
             <UniformGrid Columns="4" Margin="0,0,0,10">
                 <Border Background="{StaticResource SurfaceBrush}" Padding="10" Margin="0,0,6,0"><StackPanel><TextBlock Text="Matching orders"/><TextBlock x:Name="count" FontSize="20" FontWeight="SemiBold"/></StackPanel></Border>
-                <Border Background="{StaticResource SurfaceBrush}" Padding="10" Margin="0,0,6,0"><StackPanel><TextBlock Text="Sales total"/><TextBlock x:Name="total" FontSize="20" FontWeight="SemiBold"/></StackPanel></Border>
+                <Border Background="{StaticResource SurfaceBrush}" Padding="10" Margin="0,0,6,0"><StackPanel><TextBlock Text="Net sales"/><TextBlock x:Name="total" FontSize="20" FontWeight="SemiBold"/></StackPanel></Border>
                 <Border Background="{StaticResource SurfaceBrush}" Padding="10" Margin="0,0,6,0"><StackPanel><TextBlock Text="Received"/><TextBlock x:Name="received" FontSize="20" FontWeight="SemiBold"/></StackPanel></Border>
                 <Border Background="{StaticResource SurfaceBrush}" Padding="10"><StackPanel><TextBlock Text="Outstanding"/><TextBlock x:Name="balance" FontSize="20" FontWeight="SemiBold"/></StackPanel></Border>
             </UniformGrid>
             <WrapPanel>
                 <StackPanel Margin="0,0,8,0"><TextBlock Text="Invoice / customer / mobile"/><TextBox x:Name="search" Width="245" MaxLength="200" AutomationProperties.Name="Search orders" KeyDown="SearchKey"/></StackPanel>
-                <StackPanel Margin="0,0,8,0"><TextBlock Text="Payment status"/><ComboBox x:Name="paymentFilter" Width="125" SelectedIndex="0"><ComboBoxItem Content="All"/><ComboBoxItem Content="Paid"/><ComboBoxItem Content="Partial"/><ComboBoxItem Content="Unpaid"/></ComboBox></StackPanel>
+                <StackPanel Margin="0,0,8,0"><TextBlock Text="Payment status"/><ComboBox x:Name="paymentFilter" Width="125" SelectedIndex="0"><ComboBoxItem Content="All"/><ComboBoxItem Content="Paid"/><ComboBoxItem Content="Partial"/><ComboBoxItem Content="Unpaid"/><ComboBoxItem Content="Returned"/></ComboBox></StackPanel>
                 <StackPanel Margin="0,0,8,0"><TextBlock Text="From date"/><DatePicker x:Name="fromDate" Width="125" AutomationProperties.Name="From business date"/></StackPanel>
                 <StackPanel Margin="0,0,8,0"><TextBlock Text="To date"/><DatePicker x:Name="toDate" Width="125" AutomationProperties.Name="To business date"/></StackPanel>
                 <Button x:Name="applyFilter" Content="Search (F3)" Click="SearchClick" VerticalAlignment="Bottom" Style="{StaticResource CommonPrimaryButton}" Margin="0,0,6,0"/>
@@ -91,9 +91,9 @@
                 <DataGridTextColumn Header="Invoice" Binding="{Binding Number}" Width="*" />
                 <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="*" />
                 <DataGridTextColumn Header="Customer" Binding="{Binding Customer}" Width="2*" />
-                <DataGridTextColumn Header="Total" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Total}" Width="*" />
-                <DataGridTextColumn Header="Received at billing" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Received}" Width="*" />
-                <DataGridTextColumn Header="Due at billing" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Balance}" Width="*" />
+                <DataGridTextColumn Header="Net total" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Total}" Width="*" />
+                <DataGridTextColumn Header="Net received" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Received}" Width="*" />
+                <DataGridTextColumn Header="Outstanding" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Balance}" Width="*" />
                 <DataGridTextColumn Header="Payment" Binding="{Binding PaymentStatus}" Width="*" />
             </DataGrid.Columns>
         </DataGrid>
