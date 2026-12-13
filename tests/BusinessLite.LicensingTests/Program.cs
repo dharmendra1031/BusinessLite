@@ -266,6 +266,25 @@ try
             throw new Exception("Stale closing accepted");
         }
         catch (InvalidOperationException) { Check(true, "Stale cash closing denied"); }
+        string moveKey = Guid.NewGuid().ToString("N");
+        var deposited = creditSession.MoveCash(otherScope, drawer.Id, 2500, moveKey, 500, true, "Owner deposit");
+        Check(deposited.Expected == 3000, "Manual cash in adds to drawer");
+        Check(creditSession.MoveCash(otherScope, drawer.Id, 2500, moveKey, 500, true, "Owner deposit").Expected == 3000,
+            "Manual cash movement replay counted once");
+        try
+        {
+            creditSession.MoveCash(otherScope, drawer.Id, 3000, Guid.NewGuid().ToString("N"), 3001, false, "Excess withdrawal");
+            throw new Exception("Excess cash out accepted");
+        }
+        catch (InvalidOperationException) { Check(true, "Excess cash out denied"); }
+        try
+        {
+            creditSession.MoveCash(otherScope, drawer.Id, 2500, Guid.NewGuid().ToString("N"), 500, false, "Stale withdrawal");
+            throw new Exception("Stale cash movement accepted");
+        }
+        catch (InvalidOperationException) { Check(true, "Stale manual movement denied"); }
+        var withdrawn = creditSession.MoveCash(otherScope, drawer.Id, 3000, Guid.NewGuid().ToString("N"), 500, false, "Owner withdrawal");
+        Check(withdrawn.Expected == 2500, "Manual cash out reduces drawer");
         var closed = creditSession.CloseCashRegister(otherScope, drawer.Id, 2500, 2400);
         Check(!closed.IsOpen && closed.Difference == -100 && creditSession.ReadCashRegister(otherScope) == closed,
             "Closing stores expected, counted and shortage");

@@ -162,6 +162,12 @@ public sealed class DevelopmentWorkspace : IDisposable
     internal Task<ProductOperationResult<CashRegisterState?>> OpenCashRegisterAsync(OwnerBusinessPreview expected, long opening)
         => RunScopedOperation<CashRegisterState?>(expected, (session, scope) => session.OpenCashRegister(scope, opening), null, "Opening not confirmed. Refresh register.");
 
+    internal Task<ProductOperationResult<CashRegisterState?>> MoveCashAsync(OwnerBusinessPreview expected,
+        long id, long expectedCash, string key, long amount, bool cashIn, string reason)
+        => RunScopedOperation<CashRegisterState?>(expected,
+            (session, scope) => session.MoveCash(scope, id, expectedCash, key, amount, cashIn, reason),
+            null, "Cash movement not confirmed. Refresh and reconcile physical cash before retrying.");
+
     internal Task<ProductOperationResult<CashRegisterState?>> CloseCashRegisterAsync(OwnerBusinessPreview expected, long id, long cash, long counted)
         => RunScopedOperation<CashRegisterState?>(expected, (session, scope) => session.CloseCashRegister(scope, id, cash, counted), null, "Closing not confirmed. Refresh register.");
 

@@ -26,7 +26,7 @@ internal sealed partial class CollectOrderWindow : Window
         amount.Text = ProductApplicationService.FormatPrice(state.Balance);
         if (scope.Modules.HasFlag(ShopModules.CashRegister))
         {
-            status.Text = "Cash payments require an open cash register."
+            status.Text = "Cash payments require an open cash register.";
         }
         Loaded += (_, _) => { amount.Focus(); amount.SelectAll(); };
         Closing += (_, e) => { if (busy) e.Cancel = true; };

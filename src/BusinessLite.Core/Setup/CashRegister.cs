@@ -132,6 +132,56 @@ public sealed partial class OwnerPreviewSession
             return state with { IsOpen = false, Counted = counted };
         });
 
+    internal CashRegisterState MoveCash(OwnerBusinessPreview expected, long id, long expectedCash,
+        string key, long amount, bool cashIn, string reason)
+        => CashOperation(expected, true, (db, tx, scope) =>
+        {
+            reason = reason.Trim();
+            if (!Guid.TryParseExact(key, "N", out _) || amount is <= 0 or > CashRegisterPosting.Maximum ||
+                reason.Length is < 1 or > 200)
+                throw new ArgumentException("Enter a positive cash amount and a reason (maximum 200 characters).");
+            long delta = cashIn ? amount : -amount;
+            string requestKey = "manual:" + key;
+            using var cmd = db.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.Parameters.AddWithValue("$b", scope.BusinessId);
+            cmd.Parameters.AddWithValue("$key", requestKey);
+            cmd.CommandText = """
+                SELECT LocationId,SessionId,DeltaPaise,Kind,Reason,ActorUserId
+                FROM CashRegisterMovements WHERE BusinessId=$b AND RequestKey=$key;
+                """;
+            bool replay;
+            using (var row = cmd.ExecuteReader())
+            {
+                replay = row.Read();
+                if (replay && (row.GetInt64(0) != scope.LocationId || row.GetInt64(1) != id ||
+                    row.GetInt64(2) != delta || row.GetString(3) != (cashIn ? "CashIn" : "CashOut") ||
+                    row.GetString(4) != reason || row.GetInt64(5) != scope.OwnerId))
+                    throw new InvalidOperationException("Request belongs to another cash movement.");
+            }
+            var state = CashRegisterPosting.Read(db, tx, scope, true);
+            if (state is null || state.Id != id)
+                throw new InvalidOperationException("Register session changed. Refresh before moving cash.");
+            if (replay) return state;
+            if (state.Expected != expectedCash)
+                throw new InvalidOperationException("Cash balance changed. Refresh before moving cash.");
+            if (checked(state.Expected + delta) is < 0 or > CashRegisterPosting.Maximum)
+                throw new InvalidOperationException("Insufficient drawer cash or cash limit exceeded.");
+            cmd.CommandText = """
+                INSERT INTO CashRegisterMovements(BusinessId,LocationId,SessionId,DeltaPaise,Kind,Reason,CreatedUtc,ActorUserId,RequestKey)
+                VALUES($b,$l,$id,$delta,$kind,$reason,$utc,$actor,$key);
+                """;
+            cmd.Parameters.AddWithValue("$l", scope.LocationId);
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.Parameters.AddWithValue("$delta", delta);
+            cmd.Parameters.AddWithValue("$kind", cashIn ? "CashIn" : "CashOut");
+            cmd.Parameters.AddWithValue("$reason", reason);
+            cmd.Parameters.AddWithValue("$utc", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+            cmd.Parameters.AddWithValue("$actor", scope.OwnerId);
+            cmd.ExecuteNonQuery();
+            return CashRegisterPosting.Read(db, tx, scope, true)!;
+        });
+
     private T CashOperation<T>(OwnerBusinessPreview expected, bool write,
         Func<SqliteConnection, SqliteTransaction, OwnerBusinessPreview, T> action)
     {

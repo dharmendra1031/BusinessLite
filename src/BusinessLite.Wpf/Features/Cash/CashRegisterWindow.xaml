@@ -16,6 +16,17 @@
         <TextBlock x:Name="summary" FontSize="16" TextWrapping="Wrap" Margin="0,0,0,12"/>
         <TextBlock x:Name="amountLabel" Text="Opening cash"/>
         <TextBox x:Name="amount" MaxLength="20" Margin="0,4,0,10"/>
+        <StackPanel x:Name="manualPanel" Visibility="Collapsed" Margin="0,0,0,10">
+            <TextBlock Text="Manual cash movement (not a sale or invoice payment)" TextWrapping="Wrap" FontWeight="SemiBold"/>
+            <TextBlock Text="Amount" Margin="0,6,0,0"/>
+            <TextBox x:Name="moveAmount" MaxLength="20" Margin="0,4,0,6"/>
+            <TextBlock Text="Reason"/>
+            <TextBox x:Name="reason" MaxLength="200" Margin="0,4,0,6"/>
+            <WrapPanel>
+                <Button x:Name="cashIn" Content="Cash In" Click="CashInClick" Margin="0,0,6,0"/>
+                <Button x:Name="cashOut" Content="Cash Out" Click="CashOutClick"/>
+            </WrapPanel>
+        </StackPanel>
         <TextBlock x:Name="status" TextWrapping="Wrap" Margin="0,0,0,12"/>
         <WrapPanel HorizontalAlignment="Right">
             <Button x:Name="refresh" Content="Refresh" Click="RefreshClick" Margin="0,0,6,0"/>
