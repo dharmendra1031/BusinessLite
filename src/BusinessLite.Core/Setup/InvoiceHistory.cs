@@ -128,7 +128,7 @@ public sealed partial class OwnerPreviewSession
                             WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id AND
                             (p.Id IS NULL OR p.PartyId IS NOT d.PartyId OR p.LocationId<>d.LocationId
                             OR p.Currency<>d.Currency OR a.AppliedPaise<>p.AmountPaise
-                            OR NOT {{CollectionReversal.ValidSalePayment}}
+                            OR NOT {CollectionReversal.ValidSalePayment}
                             OR (SELECT COUNT(*) FROM PaymentAllocations ax WHERE ax.BusinessId=p.BusinessId AND ax.PaymentId=p.Id)<>1))
                         OR d.Currency<>$currency THEN 1 ELSE 0 END AS Invalid
                     FROM Documents d LEFT JOIN Parties party ON party.BusinessId=d.BusinessId AND party.Id=d.PartyId

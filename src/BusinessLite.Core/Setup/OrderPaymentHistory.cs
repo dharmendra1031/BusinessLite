@@ -51,7 +51,7 @@ public sealed partial class OwnerPreviewSession
                     CASE WHEN p.Direction='OUT' THEN -a.AppliedPaise ELSE a.AppliedPaise END,
                     CASE WHEN p.Id IS NULL OR p.PartyId IS NOT d.PartyId OR p.LocationId<>d.LocationId
                         OR p.Currency<>d.Currency OR p.AmountPaise<>a.AppliedPaise
-                        OR NOT {{CollectionReversal.ValidSalePayment}}
+                        OR NOT {CollectionReversal.ValidSalePayment}
                         OR (SELECT COUNT(*) FROM PaymentAllocations ax WHERE ax.BusinessId=p.BusinessId AND ax.PaymentId=p.Id)<>1
                         THEN 1 ELSE 0 END,
                     EXISTS(SELECT 1 FROM Payments r WHERE r.BusinessId=p.BusinessId AND r.RequestKey='collection-reversal:'||p.Id)

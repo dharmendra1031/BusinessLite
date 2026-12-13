@@ -69,7 +69,9 @@ internal sealed partial class OrderDetailsWindow : Window
         public string Method => Source.Method;
         public string Type => Source.Purpose switch
         {
-            "Sale" => "Billing", "SaleRefund" => "Correction", _ => Source.Reversed ? "Collection (reversed)" : "Collection"
+            "Sale" => "Billing",
+            "SaleRefund" => "Correction",
+            _ => Source.Reversed ? "Collection (reversed)" : "Collection"
         };
         public string Date => DateTimeOffset.TryParse(Source.CreatedUtc, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
             ? at.UtcDateTime.ToString("dd-MM-yyyy HH:mm:ss", CultureInfo.InvariantCulture) : Source.CreatedUtc;

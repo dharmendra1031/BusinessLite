@@ -180,7 +180,7 @@ internal static class PartyLedgerService
                     (p.Id IS NULL OR p.PartyId IS NOT d.PartyId OR p.LocationId<>d.LocationId OR
                     p.Currency<>d.Currency OR a.AppliedPaise<>p.AmountPaise OR
                     (SELECT COUNT(*) FROM PaymentAllocations ax WHERE ax.BusinessId=p.BusinessId AND ax.PaymentId=p.Id)<>1 OR
-                    (d.Type='Sale' AND NOT {{CollectionReversal.ValidSalePayment}}) OR
+                    (d.Type='Sale' AND NOT {CollectionReversal.ValidSalePayment}) OR
                     (d.Type='PurchaseInvoice' AND (p.Direction<>'OUT' OR p.Purpose NOT IN ('Purchase','SupplierPayment'))))
                     THEN 1 ELSE 0 END),
                 EXISTS(SELECT 1 FROM DocumentLinks l WHERE l.BusinessId=d.BusinessId

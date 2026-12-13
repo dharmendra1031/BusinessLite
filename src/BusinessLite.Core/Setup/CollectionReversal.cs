@@ -87,7 +87,15 @@ public sealed partial class OwnerPreviewSession
             string utc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
             string hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
             {
-                scope.BusinessId, scope.LocationId, scope.OwnerId, documentId, paymentId, party, method, amount, reason
+                scope.BusinessId,
+                scope.LocationId,
+                scope.OwnerId,
+                documentId,
+                paymentId,
+                party,
+                method,
+                amount,
+                reason
             })));
             Set("""
                 INSERT INTO Payments(BusinessId,LocationId,PartyId,Direction,Method,Purpose,AmountPaise,
