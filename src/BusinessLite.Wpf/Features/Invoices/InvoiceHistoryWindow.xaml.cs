@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using BusinessLite.Core.Products;
 using BusinessLite.Core.Setup;
 using Microsoft.Win32;
@@ -14,6 +15,8 @@ internal sealed partial class InvoiceHistoryWindow : Window
     private bool busy;
     private long cursor = long.MaxValue;
     private bool hasOlder;
+    private string activeSearch = "";
+    private string activePayment = "All";
     internal bool AccessDenied { get; private set; }
     internal sealed record PrintChoice(string Printer, string Layout, InvoicePrinter.PaperChoice Paper);
     internal PrintChoice? AutoPrintChoice { get; private set; }
@@ -38,6 +41,7 @@ internal sealed partial class InvoiceHistoryWindow : Window
         refresh.IsEnabled = export.IsEnabled = register.IsEnabled = paper.IsEnabled =
             printer.IsEnabled = printerPaper.IsEnabled = refreshPrinters.IsEnabled = print.IsEnabled = useAutoPrint.IsEnabled = !value;
         older.IsEnabled = !value && hasOlder;
+        search.IsEnabled = paymentFilter.IsEnabled = applyFilter.IsEnabled = resetFilter.IsEnabled = viewOrder.IsEnabled = !value;
     }
 
     private async Task LoadAsync(long before)
@@ -46,22 +50,84 @@ internal sealed partial class InvoiceHistoryWindow : Window
         SetBusy(true);
         try
         {
-            var result = await workspace.ReadInvoiceHistoryAsync(scope, before);
+            var result = await workspace.ReadOrderRegisterAsync(scope, before, activeSearch, activePayment);
             AccessDenied = result.Error == BusinessLite.Core.Products.ProductOperationError.AccessDenied;
-            if (!result.Succeeded) { status.Text = result.Message ?? "Invoice history unavailable."; return; }
-            hasOlder = result.Value.Count > 50;
-            var rows = result.Value.Take(50).ToArray();
+            if (!result.Succeeded || result.Value is not { } page)
+            {
+                register.ItemsSource = null;
+                count.Text = total.Text = received.Text = balance.Text = "—";
+                hasOlder = false;
+                status.Text = result.Message ?? "Order register unavailable.";
+                return;
+            }
+            count.Text = page.Count.ToString();
+            total.Text = ProductApplicationService.FormatPrice(page.Total);
+            received.Text = ProductApplicationService.FormatPrice(page.Received);
+            balance.Text = ProductApplicationService.FormatPrice(page.Balance);
+            hasOlder = page.Rows.Count > 50;
+            var rows = page.Rows.Take(50).ToArray();
             cursor = rows.LastOrDefault()?.Id ?? long.MaxValue;
             register.ItemsSource = rows.Select(x => new DisplayRow(x)).ToArray();
             register.SelectedIndex = rows.Length > 0 ? 0 : -1;
             status.Text = rows.Length == 0 ? "No invoices on this page." :
-                rows.Length + " invoices. Select an invoice to export its original receipt.";
+                rows.Length + " shown of " + page.Count + " matching orders. Double-click or press Enter for details.";
         }
         finally { SetBusy(false); if (AccessDenied) Close(); }
     }
 
     private async void RefreshClick(object sender, RoutedEventArgs e) => await LoadAsync(long.MaxValue);
     private async void OlderClick(object sender, RoutedEventArgs e) => await LoadAsync(cursor);
+
+    private async Task ApplyFilterAsync()
+    {
+        if (busy) return;
+        activeSearch = search.Text;
+        activePayment = (paymentFilter.SelectedItem as ComboBoxItem)?.Content as string ?? "All";
+        await LoadAsync(long.MaxValue);
+    }
+
+    private async void SearchClick(object sender, RoutedEventArgs e) => await ApplyFilterAsync();
+    private async void SearchKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { e.Handled = true; await ApplyFilterAsync(); }
+    }
+    private async void ResetClick(object sender, RoutedEventArgs e)
+    {
+        if (busy) return;
+        search.Clear();
+        paymentFilter.SelectedIndex = 0;
+        await ApplyFilterAsync();
+    }
+
+    private async void ViewClick(object sender, RoutedEventArgs e) => await ViewOrderAsync();
+    private async void RegisterDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source &&
+            System.Windows.Controls.ItemsControl.ContainerFromElement(register, source) is DataGridRow)
+            await ViewOrderAsync();
+    }
+    private async void RegisterKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { e.Handled = true; await ViewOrderAsync(); }
+    }
+
+    private async Task ViewOrderAsync()
+    {
+        if (busy || register.SelectedItem is not DisplayRow selected) return;
+        SetBusy(true);
+        try
+        {
+            var result = await workspace.ReadPostedInvoiceAsync(scope, selected.Source.Id);
+            AccessDenied = result.Error == ProductOperationError.AccessDenied;
+            if (!result.Succeeded || result.Value is not { } invoice)
+            {
+                status.Text = result.Message ?? "Order details unavailable.";
+                return;
+            }
+            new OrderDetailsWindow(invoice) { Owner = this }.ShowDialog();
+        }
+        finally { SetBusy(false); if (AccessDenied) Close(); }
+    }
 
     private async Task LoadPrintersAsync()
     {
@@ -211,11 +277,14 @@ internal sealed partial class InvoiceHistoryWindow : Window
 
     private void CloseClick(object sender, RoutedEventArgs e) { if (!busy) Close(); }
 
-    private sealed record DisplayRow(InvoiceListRow Source)
+    private sealed record DisplayRow(OrderRegisterRow Source)
     {
         public string Number => Source.Number;
         public string Date => Source.Date;
-        public string Customer => Source.Customer;
-        public string Total => ProductApplicationService.FormatPrice(Source.TotalPaise);
+        public string Customer => string.IsNullOrWhiteSpace(Source.Customer) ? "Walk-in customer" : Source.Customer;
+        public string Total => ProductApplicationService.FormatPrice(Source.Total);
+        public string Received => ProductApplicationService.FormatPrice(Source.Received);
+        public string Balance => ProductApplicationService.FormatPrice(Source.Balance);
+        public string PaymentStatus => Source.PaymentStatus;
     }
 }

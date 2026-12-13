@@ -519,7 +519,7 @@ internal sealed partial class PosPreviewWindow : Window
                 BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave, ex);
             autoPrint.IsChecked = false;
             printChoice = null;
-            autoPrint.Content = "Auto-print off (configure in Invoice history)";
+            autoPrint.Content = "Auto-print off (configure in Order Management)";
             settlement.Text = savedMessage + " Printing failed or is uncertain. Check printer; reprint from history.";
             ActionFeedback.Notify(this, settlement.Text, "Invoice saved — print not confirmed", false);
         }

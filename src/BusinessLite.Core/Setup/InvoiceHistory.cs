@@ -6,6 +6,15 @@ using Microsoft.Data.Sqlite;
 namespace BusinessLite.Core.Setup;
 
 internal sealed record InvoiceListRow(long Id, string Number, string Date, string Customer, long TotalPaise);
+internal sealed record OrderRegisterRow(long Id, string Number, string Date, string Customer, long Total, long Received)
+{
+    public long Balance => Total - Received;
+    public string PaymentStatus => Balance == 0 ? "Paid" : Received == 0 ? "Unpaid" : "Partial";
+}
+internal sealed record OrderRegisterPage(IReadOnlyList<OrderRegisterRow> Rows, long Count, long Total, long Received)
+{
+    public long Balance => Total - Received;
+}
 internal sealed record InvoiceLine(int Number, string Name, decimal Quantity, string Unit, long RatePaise, long TotalPaise);
 internal sealed record InvoiceSnapshot(string Merchant, string Address, string Phone, string Number, string Date,
     string Currency, string Customer, string Layout, long Subtotal, long Discount, long Total,
@@ -77,6 +86,66 @@ public sealed partial class OwnerPreviewSession
                 list.Add(new(row.GetInt64(0), row.GetString(1) + "-" + row.GetInt64(2), row.GetString(3),
                     row.GetString(4), row.GetInt64(5)));
             return list.AsReadOnly();
+        }
+    }
+
+    // Original checkout settlement only. Later collections and returns require their
+    // own authorized posting workflows; do not describe these as current balances.
+    internal OrderRegisterPage ReadOrderRegister(OwnerBusinessPreview expected, long before, string search, string payment)
+    {
+        search = search.Trim();
+        if (search.Length > 200 || before <= 0 || payment is not ("All" or "Paid" or "Partial" or "Unpaid"))
+            throw new ArgumentException("Invalid order filter.");
+        lock (gate)
+        {
+            var scope = OperationalScope(expected);
+            using var db = LocalDatabase.Open(path);
+            using var tx = db.BeginTransaction(deferred: true);
+            RequireInvoiceScope(db, tx, scope);
+            using var cmd = db.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.Parameters.AddWithValue("$b", scope.BusinessId);
+            cmd.Parameters.AddWithValue("$l", scope.LocationId);
+            cmd.Parameters.AddWithValue("$search", search);
+            cmd.Parameters.AddWithValue("$payment", payment);
+            const string query = """
+                WITH orders AS (
+                    SELECT d.Id,d.Series||'-'||d.Number AS InvoiceNo,d.BusinessDate,
+                        COALESCE(d.PartyNameSnapshot,'') AS Customer,d.TotalPaise,
+                        COALESCE((SELECT SUM(a.AppliedPaise)
+                            FROM PaymentAllocations a JOIN Payments p ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
+                            WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id
+                                AND p.Purpose='Sale' AND p.Direction='IN' AND p.LocationId=d.LocationId),0) AS Received
+                    FROM Documents d LEFT JOIN Parties party ON party.BusinessId=d.BusinessId AND party.Id=d.PartyId
+                    WHERE d.BusinessId=$b AND d.LocationId=$l AND d.Type='Sale' AND d.State='Posted'
+                        AND ($search='' OR instr(lower(d.Series||'-'||d.Number),lower($search))>0
+                            OR instr(lower(COALESCE(d.PartyNameSnapshot,'')),lower($search))>0
+                            OR instr(COALESCE(party.Phone,''),$search)>0)
+                ), filtered AS (
+                    SELECT * FROM orders WHERE $payment='All'
+                        OR ($payment='Paid' AND Received=TotalPaise)
+                        OR ($payment='Partial' AND Received>0 AND Received<TotalPaise)
+                        OR ($payment='Unpaid' AND Received=0 AND TotalPaise>0)
+                )
+                """;
+            cmd.CommandText = query + " SELECT COUNT(*),COALESCE(SUM(TotalPaise),0),COALESCE(SUM(Received),0),COALESCE(SUM(CASE WHEN Received>TotalPaise OR Received<0 THEN 1 ELSE 0 END),0) FROM filtered;";
+            long count, total, received;
+            using (var reader = cmd.ExecuteReader())
+            {
+                if (!reader.Read() || reader.GetInt64(3) != 0)
+                    throw new InvalidOperationException("Order totals require reconciliation.");
+                count = reader.GetInt64(0);
+                total = reader.GetInt64(1);
+                received = reader.GetInt64(2);
+            }
+            cmd.Parameters.AddWithValue("$before", before);
+            cmd.CommandText = query + " SELECT Id,InvoiceNo,BusinessDate,Customer,TotalPaise,Received FROM filtered WHERE Id<$before ORDER BY Id DESC LIMIT 51;";
+            var rows = new List<OrderRegisterRow>();
+            using (var reader = cmd.ExecuteReader())
+                while (reader.Read())
+                    rows.Add(new(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetInt64(4), reader.GetInt64(5)));
+            tx.Commit();
+            return new(rows.AsReadOnly(), count, total, received);
         }
     }
 

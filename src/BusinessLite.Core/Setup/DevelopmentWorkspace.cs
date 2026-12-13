@@ -152,6 +152,10 @@ public sealed class DevelopmentWorkspace : IDisposable
         => RunScopedOperation(expected, (session, scope) => session.ReadInvoiceHistory(scope, beforeId),
             (IReadOnlyList<InvoiceListRow>)Array.Empty<InvoiceListRow>(), "Invoice history unavailable. Try again.");
 
+    internal Task<ProductOperationResult<OrderRegisterPage?>> ReadOrderRegisterAsync(OwnerBusinessPreview expected, long before, string search, string payment)
+        => RunScopedOperation<OrderRegisterPage?>(expected, (session, scope) => session.ReadOrderRegister(scope, before, search, payment),
+            null, "Order register unavailable. Try again.");
+
     internal Task<ProductOperationResult<InvoiceSnapshot?>> ReadPostedInvoiceAsync(OwnerBusinessPreview expected, long id)
         => RunScopedOperation<InvoiceSnapshot?>(expected, (session, scope) => session.ReadPostedInvoice(scope, id),
             null, "Invoice unavailable. Try again.");

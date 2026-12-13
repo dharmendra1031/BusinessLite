@@ -181,6 +181,18 @@ try
         var outcome = session.PostOperationalSale(scope, cart.Lines, 2000, 2000, 0, 2000, false);
         Check(outcome.Receipt is { Number: 1, TotalPaise: 2000 }, "Signed licence permits actual invoice posting");
         session.AcknowledgePendingSale(scope, outcome);
+        var orders = session.ReadOrderRegister(scope, long.MaxValue, "S-1", "Paid");
+        Check(orders.Count == 1 && orders.Total == 2000 && orders.Received == 2000 && orders.Balance == 0 &&
+            orders.Rows.Single().PaymentStatus == "Paid", "Order register search and original settlement");
+        Check(session.ReadOrderRegister(scope, long.MaxValue, "", "Unpaid").Count == 0 &&
+            session.ReadOrderRegister(scope, long.MaxValue, "not-found", "All").Rows.Count == 0,
+            "Order register filters exclude nonmatches");
+        var other = businesses.Single(x => x.BusinessId != scope.BusinessId);
+        var otherScope = workspace.SelectOwnerBusiness(other.BusinessId, other.LocationId);
+        Check(workspace.OwnerSession!.ReadOrderRegister(otherScope, long.MaxValue, "", "All").Count == 0,
+            "Order register isolates businesses");
+        scope = workspace.SelectOwnerBusiness(scope.BusinessId, scope.LocationId);
+        session = workspace.OwnerSession!;
         Check(liveLicence.Activate(Sign(2, 2, machine, start.AddHours(4), revoked: true)).Status == "Revoked",
             "Signed revocation imported while owner session remains open");
         try
