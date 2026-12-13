@@ -374,6 +374,33 @@ try
             creditSession.ReadCashRegister(otherScope)!.Expected == 500 &&
             creditSession.ReadPostedInvoice(otherScope, mixedDoc).Total == 2000,
             "Remaining item return refunds mixed payments and preserves original invoice");
+        var quantityCart = new PosPreviewCart();
+        quantityCart.Add(secondItem.Select(secondItem.Units.Single().Id), 3);
+        var quantitySale = creditSession.PostOperationalSale(otherScope, quantityCart.Lines, 3000, 0, 3000, 0, true);
+        creditSession.AcknowledgePendingSale(otherScope, quantitySale);
+        long quantityDoc = quantitySale.Receipt!.Id;
+        var q = creditSession.ReadOrderPaymentHistory(otherScope, quantityDoc).ReturnQuantities.Single();
+        creditSession.ReturnFullSale(otherScope, quantityDoc, 0, 1000, "First of three pieces", 1, 3000, 3000, q.Scale, 0);
+        var firstPart = creditSession.ReadOrderPaymentHistory(otherScope, quantityDoc);
+        Check(firstPart.ReturnQuantities.Single().Remaining == 2L * q.Scale && firstPart.Total == 2000 && firstPart.Received == 2000,
+            "Quantity return preserves remaining pieces and payments");
+        try
+        {
+            creditSession.ReturnFullSale(otherScope, quantityDoc, 0, 1000, "Stale quantity", 1, 2000, 2000, q.Scale, 0);
+            throw new Exception("Stale return quantity accepted");
+        }
+        catch (InvalidOperationException) { Check(true, "Stale return quantity denied"); }
+        try
+        {
+            creditSession.ReturnFullSale(otherScope, quantityDoc, 0, 3000, "Too many pieces", 1, 2000, 2000, 3L * q.Scale, q.Scale);
+            throw new Exception("Excess return quantity accepted");
+        }
+        catch (ArgumentException) { Check(true, "Excess return quantity denied"); }
+        creditSession.ReturnFullSale(otherScope, quantityDoc, 0, 2000, "Return remaining pieces", null, 2000, 2000);
+        Check(creditSession.ReadOrderPaymentHistory(otherScope, quantityDoc).Returned &&
+            creditSession.ReadPostedInvoice(otherScope, quantityDoc).Total == 3000, "Quantity return completes original invoice");
+        Check(ReturnQuantityState.Portion(100, 3, 0, 1) + ReturnQuantityState.Portion(100, 3, 1, 1) +
+            ReturnQuantityState.Portion(100, 3, 2, 1) == 100, "Cumulative rounding restores exact original amount");
         scope = workspace.SelectOwnerBusiness(scope.BusinessId, scope.LocationId);
         session = workspace.OwnerSession!;
         try
@@ -396,9 +423,9 @@ try
         using var db = LocalDatabase.Open(databasePath);
         using var command = db.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM Documents WHERE State='Posted';";
-        Check(Convert.ToInt64(command.ExecuteScalar()) == 6, "Denied sale preserves posted invoices");
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 9, "Denied sale preserves posted invoices");
         command.CommandText = "SELECT COUNT(*) FROM Payments;";
-        Check(Convert.ToInt64(command.ExecuteScalar()) == 12, "Denied sale creates no extra payment");
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 15, "Denied sale creates no extra payment");
     }
     Check(new OfflineLicense(livePath, device, protector, keys).Check().Status == "Revoked",
         "Revoked business installation remains blocked after restart");

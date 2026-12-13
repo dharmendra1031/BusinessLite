@@ -7,7 +7,7 @@ using BusinessLite.Core.Security;
 
 namespace BusinessLite.Core.Setup;
 
-// Return documents contain complete copies of selected original invoice lines.
+// Return documents contain original invoice line snapshots with allocated quantities and amounts.
 // Validate the linked line quantities and monetary snapshots before using their totals.
 internal static class FullSaleReturn
 {
@@ -25,12 +25,19 @@ internal static class FullSaleReturn
                     ON ol.BusinessId=ll.BusinessId AND ol.Id=ll.ToLineId
                     WHERE ll.BusinessId=rl.BusinessId AND ll.FromLineId=rl.Id AND ll.Kind='ReturnAgainstInvoice'
                         AND ol.DocumentId=d.Id AND ol.LineNo=rl.LineNo AND ol.BusinessProductId=rl.BusinessProductId
-                        AND ol.ProductUnitId=rl.ProductUnitId AND ol.QuantityTicks=rl.QuantityTicks
-                        AND ol.BaseQuantityTicks=rl.BaseQuantityTicks AND ol.NetPaise=rl.NetPaise AND ol.GrossPaise=rl.GrossPaise
-                        AND ol.CostPaise IS rl.CostPaise AND ol.StockApplicable=rl.StockApplicable
-                        AND ll.AppliedBaseTicks=ol.BaseQuantityTicks AND ll.AppliedPaise=ol.NetPaise
-                        AND (SELECT COUNT(*) FROM DocumentLineLinks lx WHERE lx.BusinessId=ol.BusinessId
-                            AND lx.ToLineId=ol.Id AND lx.Kind='ReturnAgainstInvoice')=1
+                        AND ol.ProductUnitId=rl.ProductUnitId AND rl.QuantityTicks<=ol.QuantityTicks
+                        AND rl.BaseQuantityTicks<=ol.BaseQuantityTicks AND rl.NetPaise<=ol.NetPaise AND rl.GrossPaise<=ol.GrossPaise
+                        AND (rl.CostPaise<=ol.CostPaise OR (rl.CostPaise IS NULL AND ol.CostPaise IS NULL))
+                        AND ol.StockApplicable=rl.StockApplicable AND ol.RatePaise=rl.RatePaise
+                        AND ol.ConversionNumerator=rl.ConversionNumerator AND ol.ConversionDenominator=rl.ConversionDenominator
+                        AND ll.AppliedBaseTicks=rl.BaseQuantityTicks AND ll.AppliedPaise=rl.NetPaise
+                        AND (SELECT SUM(q.QuantityTicks) FROM DocumentLineLinks lx JOIN DocumentLines q
+                            ON q.BusinessId=lx.BusinessId AND q.Id=lx.FromLineId
+                            WHERE lx.BusinessId=ol.BusinessId AND lx.ToLineId=ol.Id AND lx.Kind='ReturnAgainstInvoice')<=ol.QuantityTicks
+                        AND (SELECT SUM(lx.AppliedBaseTicks) FROM DocumentLineLinks lx WHERE lx.BusinessId=ol.BusinessId
+                            AND lx.ToLineId=ol.Id AND lx.Kind='ReturnAgainstInvoice')<=ol.BaseQuantityTicks
+                        AND (SELECT SUM(lx.AppliedPaise) FROM DocumentLineLinks lx WHERE lx.BusinessId=ol.BusinessId
+                            AND lx.ToLineId=ol.Id AND lx.Kind='ReturnAgainstInvoice')<=ol.NetPaise
                         AND (SELECT COUNT(*) FROM DocumentLineLinks lx WHERE lx.BusinessId=rl.BusinessId
                             AND lx.FromLineId=rl.Id AND lx.Kind='ReturnAgainstInvoice')=1))
         """;
@@ -38,8 +45,8 @@ internal static class FullSaleReturn
     internal const string Returned = """
         (EXISTS(SELECT 1 FROM DocumentLines ol WHERE ol.BusinessId=d.BusinessId AND ol.DocumentId=d.Id)
         AND NOT EXISTS(SELECT 1 FROM DocumentLines ol WHERE ol.BusinessId=d.BusinessId AND ol.DocumentId=d.Id
-            AND NOT EXISTS(SELECT 1 FROM DocumentLineLinks ll WHERE ll.BusinessId=ol.BusinessId
-                AND ll.ToLineId=ol.Id AND ll.Kind='ReturnAgainstInvoice')))
+            AND COALESCE((SELECT SUM(ll.AppliedBaseTicks) FROM DocumentLineLinks ll WHERE ll.BusinessId=ol.BusinessId
+                AND ll.ToLineId=ol.Id AND ll.Kind='ReturnAgainstInvoice'),0)<>ol.BaseQuantityTicks))
         """;
     internal const string InvalidLinks = """
         ((SELECT COUNT(*) FROM DocumentLinks l WHERE l.BusinessId=d.BusinessId
@@ -54,10 +61,10 @@ internal static class FullSaleReturn
 
 public sealed partial class OwnerPreviewSession
 {
-    internal long ReturnFullSale(OwnerBusinessPreview expected, long documentId, long expectedCash, long expectedUpi, string reason, int? lineNumber = null, long? expectedNet = null, long? expectedReceived = null)
+    internal long ReturnFullSale(OwnerBusinessPreview expected, long documentId, long expectedCash, long expectedUpi, string reason, int? lineNumber = null, long? expectedNet = null, long? expectedReceived = null, long? quantityTicks = null, long? expectedReturnedTicks = null)
     {
         reason = reason.Trim();
-        if (documentId <= 0 || lineNumber is <= 0 || expectedCash < 0 || expectedUpi < 0 || reason.Length is < 1 or > 200)
+        if (documentId <= 0 || lineNumber is <= 0 || quantityTicks is <= 0 || (quantityTicks.HasValue && (!lineNumber.HasValue || !expectedReturnedTicks.HasValue)) || expectedCash < 0 || expectedUpi < 0 || reason.Length is < 1 or > 200)
             throw new ArgumentException("Select an invoice and enter a return reason.");
         lock (gate)
         {
@@ -99,21 +106,33 @@ public sealed partial class OwnerPreviewSession
             }
             Set("""
                 SELECT ol.Id,ol.BusinessProductId,ol.BaseQuantityTicks,ol.NetPaise,ol.GrossPaise,ol.StockApplicable,ol.CostPaise,ol.LineNo
-                FROM DocumentLines ol WHERE ol.BusinessId=$b AND ol.DocumentId=$doc
-                    AND NOT EXISTS(SELECT 1 FROM DocumentLineLinks ll WHERE ll.BusinessId=ol.BusinessId
-                        AND ll.ToLineId=ol.Id AND ll.Kind='ReturnAgainstInvoice') ORDER BY ol.LineNo;
+                FROM DocumentLines ol WHERE ol.BusinessId=$b AND ol.DocumentId=$doc ORDER BY ol.LineNo;
                 """, ("$b", scope.BusinessId), ("$doc", documentId));
-            var lines = new List<(long Id, long Product, long Ticks, long Net, long Gross, bool Tracked, long? Cost, int Number)>();
+            var originals = new List<(long Id, long Product, long Ticks, long Net, long Gross, bool Tracked, long? Cost, int Number)>();
             using (var row = cmd.ExecuteReader())
                 while (row.Read())
-                    lines.Add((row.GetInt64(0), row.GetInt64(1), row.GetInt64(2), row.GetInt64(3), row.GetInt64(4),
+                    originals.Add((row.GetInt64(0), row.GetInt64(1), row.GetInt64(2), row.GetInt64(3), row.GetInt64(4),
                         row.GetInt64(5) != 0, row.IsDBNull(6) ? null : row.GetInt64(6), row.GetInt32(7)));
-            if (lines.Count is < 1 or > 200 || lines.Sum(x => x.Net) != settlement.Total ||
-                subtotal - discount < settlement.Total || (!tracked && lines.Any(x => x.Tracked)))
+            if (originals.Count is < 1 or > 200 || originals.Sum(x => x.Net) != subtotal - discount ||
+                originals.Sum(x => x.Gross) != subtotal || tracked != originals.Any(x => x.Tracked))
                 throw new InvalidOperationException("Original lines require reconciliation.");
-            if (lineNumber.HasValue)
-                lines = lines.Where(x => x.Number == lineNumber.Value).ToList();
+            var lines = new List<(long Id, long Product, long Ticks, long Net, long Gross, bool Tracked, long? Cost, int Number,
+                long Quantity, long OriginalTicks, long? OriginalCost, long PriorQuantity)>();
+            foreach (var original in originals)
+            {
+                var state = settlement.ReturnQuantities.Single(x => x.Number == original.Number);
+                if (state.Remaining == 0 || (lineNumber.HasValue && original.Number != lineNumber.Value)) continue;
+                if (expectedReturnedTicks.HasValue && expectedReturnedTicks.Value != state.Returned)
+                    throw new InvalidOperationException("Returned quantity changed. Reopen invoice.");
+                long quantity = quantityTicks ?? state.Remaining;
+                var part = state.Quote(quantity);
+                long? cost = original.Cost.HasValue ? ReturnQuantityState.Portion(original.Cost.Value, state.Original, state.Returned, quantity) : null;
+                lines.Add((original.Id, original.Product, part.BaseTicks, part.Net, part.Gross, original.Tracked, cost,
+                    original.Number, quantity, original.Ticks, original.Cost, state.Returned));
+            }
             if (lines.Count == 0) throw new InvalidOperationException("Selected item has already been returned.");
+            if (settlement.ReturnQuantities.Sum(x => x.RemainingNet) != settlement.Total)
+                throw new InvalidOperationException("Return value requires reconciliation.");
             if (lines.Any(x => x.Tracked) && !current.Modules.HasFlag(ShopModules.Inventory))
                 throw new InvalidOperationException("Enable inventory before returning tracked goods.");
             long returnValue = lines.Sum(x => x.Net);
@@ -130,12 +149,14 @@ public sealed partial class OwnerPreviewSession
             string date = BusinessDate.FromUtc(now, BusinessDate.ReadTimeZone(db, tx, scope.BusinessId))
                 .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             string key = lineNumber.HasValue
-                ? "line-return:" + documentId.ToString(CultureInfo.InvariantCulture) + ":" + lineNumber.Value.ToString(CultureInfo.InvariantCulture)
+                ? "line-return:" + documentId.ToString(CultureInfo.InvariantCulture) + ":" + lineNumber.Value.ToString(CultureInfo.InvariantCulture) + ":" + lines.Single().PriorQuantity.ToString(CultureInfo.InvariantCulture)
                 : "full-return:" + documentId.ToString(CultureInfo.InvariantCulture);
             string hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
             {
                 documentId,
                 lineNumber,
+                quantityTicks,
+                expectedReturnedTicks,
                 expectedCash,
                 expectedUpi,
                 reason
@@ -166,10 +187,12 @@ public sealed partial class OwnerPreviewSession
                         UnitCodeSnapshot,QuantityTicks,BaseQuantityTicks,ConversionNumerator,ConversionDenominator,RatePaise,
                         GrossPaise,DiscountPaise,NetPaise,CostPaise,StockApplicable)
                     SELECT BusinessId,$return,LineNo,BusinessProductId,ProductUnitId,ProductNameSnapshot,
-                        UnitCodeSnapshot,QuantityTicks,BaseQuantityTicks,ConversionNumerator,ConversionDenominator,RatePaise,
-                        GrossPaise,DiscountPaise,NetPaise,CostPaise,StockApplicable
+                        UnitCodeSnapshot,$quantity,$base,ConversionNumerator,ConversionDenominator,RatePaise,
+                        $gross,$discount,$net,$cost,StockApplicable
                     FROM DocumentLines WHERE BusinessId=$b AND Id=$line RETURNING Id;
-                    """, ("$return", returned), ("$b", scope.BusinessId), ("$line", line.Id));
+                    """, ("$return", returned), ("$b", scope.BusinessId), ("$line", line.Id),
+                    ("$quantity", line.Quantity), ("$base", line.Ticks), ("$gross", line.Gross),
+                    ("$discount", line.Gross - line.Net), ("$net", line.Net), ("$cost", line.Cost));
                 long newLine = Convert.ToInt64(cmd.ExecuteScalar() ?? throw new InvalidOperationException("Return line failed."));
                 Set("""
                     INSERT INTO DocumentLineLinks(BusinessId,FromLineId,ToLineId,Kind,AppliedBaseTicks,AppliedPaise)
@@ -185,8 +208,8 @@ public sealed partial class OwnerPreviewSession
                     long epoch;
                     using (var row = cmd.ExecuteReader())
                     {
-                        if (!row.Read() || row.GetInt64(1) != -line.Ticks ||
-                            (row.IsDBNull(2) ? (long?)null : row.GetInt64(2)) != -line.Cost)
+                        if (!row.Read() || row.GetInt64(1) != -line.OriginalTicks ||
+                            (row.IsDBNull(2) ? (long?)null : row.GetInt64(2)) != -line.OriginalCost)
                             throw new InvalidOperationException("Original stock movement requires reconciliation.");
                         epoch = row.GetInt64(0);
                     }
@@ -228,7 +251,7 @@ public sealed partial class OwnerPreviewSession
             Refund("UPI", expectedUpi);
             var after = ReadOrderPaymentHistoryCore(db, tx, current, documentId);
             if (after.Total != settlement.Total - returnValue || after.Received != settlement.Received - refund ||
-                lines.Any(x => !after.ReturnedLines.Contains(x.Number)))
+                lines.Any(x => after.ReturnQuantities.Single(q => q.Number == x.Number).Returned != x.PriorQuantity + x.Quantity))
                 throw new InvalidOperationException("Return settlement did not reconcile.");
             Set("""
                 INSERT INTO AuditEvents(BusinessId,ActorUserId,Action,Target,CreatedUtc,Summary)

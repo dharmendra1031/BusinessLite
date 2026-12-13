@@ -23,13 +23,13 @@ internal sealed partial class OrderDetailsWindow : Window
         this.documentId = documentId;
         this.settlement = settlement;
         InitializeComponent();
-        correctionPanel.Visibility = settlement.ReturnedLines.Count == 0 && scope.Modules.HasFlag(ShopModules.CustomerCredit) ? Visibility.Visible : Visibility.Collapsed;
+        correctionPanel.Visibility = settlement.ReturnQuantities.All(x => x.Returned == 0) && scope.Modules.HasFlag(ShopModules.CustomerCredit) ? Visibility.Visible : Visibility.Collapsed;
         returnPanel.Visibility = !settlement.Returned && scope.Modules.HasFlag(ShopModules.SalesReturn) ? Visibility.Visible : Visibility.Collapsed;
-        returnSummary.Text = "Select an original item row to return its entire quantity, or return all remaining items. Enter reason.";
+        returnSummary.Text = "Select an item and enter return quantity in its original unit, or return all remaining items.";
         heading.Text = "Invoice " + invoice.Number;
         customer.Text = (string.IsNullOrWhiteSpace(invoice.Customer) ? "Walk-in customer" : invoice.Customer) + " • " + invoice.Date;
         summary.Text = $"Original {Money(invoice.Total)}    |    Net sale {Money(settlement.Total)}    |    Received {Money(settlement.Received)}    |    Outstanding {Money(settlement.Outstanding)}    |    {settlement.PaymentStatus}";
-        items.ItemsSource = invoice.Lines.Select(x => new ItemRow(x, Money(x.RatePaise), Money(x.TotalPaise), settlement.ReturnedLines.Contains(x.Number))).ToArray();
+        items.ItemsSource = invoice.Lines.Select(x => new ItemRow(x, Money(x.RatePaise), Money(x.TotalPaise), settlement.ReturnQuantities.Single(q => q.Number == x.Number))).ToArray();
         payments.Text = $"Original billing: {Money(invoice.Cash + invoice.Upi)}    |    Net payments after billing: {Money(settlement.Received - invoice.Cash - invoice.Upi)}";
         paymentHistory.ItemsSource = settlement.Entries.Select(x => new PaymentRow(x, Money(x.Amount))).ToArray();
         Closing += (_, e) => { if (busy) e.Cancel = true; };
@@ -44,7 +44,7 @@ internal sealed partial class OrderDetailsWindow : Window
 
     private async void ReverseClick(object sender, RoutedEventArgs e)
     {
-        if (busy || settlement.ReturnedLines.Count != 0 || paymentHistory.SelectedItem is not PaymentRow { Source: { Purpose: "Collection", Reversed: false } } row) return;
+        if (busy || settlement.ReturnQuantities.Any(x => x.Returned != 0) || paymentHistory.SelectedItem is not PaymentRow { Source: { Purpose: "Collection", Reversed: false } } row) return;
         string memo = reason.Text.Trim();
         if (memo.Length == 0) { correctionStatus.Text = "Enter the reason for this correction."; return; }
         if (!ActionFeedback.Confirm(this, "Reverse " + Money(row.Source.Amount) + " (" + row.Source.Method +
@@ -79,11 +79,22 @@ internal sealed partial class OrderDetailsWindow : Window
         if (busy || settlement.Returned || !scope.Modules.HasFlag(ShopModules.SalesReturn)) return;
         string memo = returnReason.Text.Trim();
         if (memo.Length == 0) { returnStatus.Text = "Enter return reason."; return; }
-        long value = item?.Source.TotalPaise ?? settlement.Total;
+        long? quantity = null;
+        long value = settlement.Total;
+        if (item is not null)
+        {
+            try
+            {
+                quantity = string.IsNullOrWhiteSpace(returnQuantity.Text) ? item.State.Remaining :
+                    QuantityConversion.ParseScaled(returnQuantity.Text, item.State.Scale, QuantityConversion.MaximumQuantityTicks);
+                value = item.State.Quote(quantity.Value).Net;
+            }
+            catch (ArgumentException ex) { returnStatus.Text = ex.Message; return; }
+        }
         long refund = Math.Max(0, value - settlement.Outstanding);
         long cash = Math.Min(refund, settlement.Entries.Where(x => x.Method == "Cash").Sum(x => x.Amount));
         long upi = refund - cash;
-        if (!ActionFeedback.Confirm(this, (item is null ? "Return all remaining items" : "Return " + item.Name + " (" + item.Quantity + " " + item.Unit + ")") +
+        if (!ActionFeedback.Confirm(this, (item is null ? "Return all remaining items" : "Return " + item.Name + " (" + QuantityConversion.FormatQuantity((decimal)quantity!.Value / item.State.Scale) + " " + item.Unit + ")") +
             " to sellable stock where tracked? Return value " + Money(value) + ", debt adjustment " + Money(value - refund) +
             ", cash refund " + Money(cash) + ", UPI refund " + Money(upi) + ". Confirm actual goods and refund; no bank transfer is initiated.",
             "Confirm sales return")) return;
@@ -93,7 +104,7 @@ internal sealed partial class OrderDetailsWindow : Window
         try
         {
             var result = await workspace.ReturnFullSaleAsync(scope, documentId, cash, upi, memo,
-                item?.Source.Number, settlement.Total, settlement.Received);
+                item?.Source.Number, settlement.Total, settlement.Received, quantity, item?.State.Returned);
             AccessDenied = result.Error == ProductOperationError.AccessDenied;
             done = result.Succeeded && result.Value > 0;
             if (!done) returnStatus.Text = (result.Message ?? "Return not confirmed.") + " Reopen order before retrying.";
@@ -103,12 +114,13 @@ internal sealed partial class OrderDetailsWindow : Window
         else if (AccessDenied) Close();
     }
 
-    private sealed record ItemRow(InvoiceLine Source, string Rate, string Amount, bool Returned)
+    private sealed record ItemRow(InvoiceLine Source, string Rate, string Amount, ReturnQuantityState State)
     {
         public string Name => Source.Name;
         public decimal Quantity => Source.Quantity;
         public string Unit => Source.Unit;
-        public string Status => Returned ? "Returned" : "Available";
+        public bool Returned => State.Remaining == 0;
+        public string Remaining => QuantityConversion.FormatQuantity((decimal)State.Remaining / State.Scale);
     }
 
     private sealed record PaymentRow(OrderPaymentEntry Source, string Amount)

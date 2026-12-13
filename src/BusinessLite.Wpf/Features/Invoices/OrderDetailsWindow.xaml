@@ -21,6 +21,9 @@
         <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <StackPanel x:Name="returnPanel" Visibility="Collapsed" Margin="0,0,0,8">
                 <TextBlock x:Name="returnSummary" TextWrapping="Wrap"/>
+                <TextBlock Text="Selected item return quantity (original unit; blank = remaining quantity)"/>
+                <TextBox x:Name="returnQuantity" MaxLength="20" Width="120" HorizontalAlignment="Left" Margin="0,4,0,4" AutomationProperties.Name="Return quantity"/>
+                <TextBlock Text="Return reason"/>
                 <TextBox x:Name="returnReason" MaxLength="200" Margin="0,4,0,4" AutomationProperties.Name="Full return reason"/>
                 <WrapPanel>
                     <Button x:Name="returnLine" Content="Return selected item" Click="ReturnLineClick" Margin="0,0,8,0"/>
@@ -35,8 +38,8 @@
                 <DataGrid x:Name="items" AutoGenerateColumns="False" SelectionMode="Single" IsReadOnly="True" CanUserAddRows="False">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*"/>
-                        <DataGridTextColumn Header="Return status" Binding="{Binding Status}" Width="*"/>
-                        <DataGridTextColumn Header="Qty" Binding="{Binding Quantity}" Width="*"/>
+                        <DataGridTextColumn Header="Remaining" Binding="{Binding Remaining}" Width="*"/>
+                        <DataGridTextColumn Header="Sold qty" Binding="{Binding Quantity}" Width="*"/>
                         <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="*"/>
                         <DataGridTextColumn Header="Rate" Binding="{Binding Rate}" Width="*"/>
                         <DataGridTextColumn Header="Amount" Binding="{Binding Amount}" Width="*"/>

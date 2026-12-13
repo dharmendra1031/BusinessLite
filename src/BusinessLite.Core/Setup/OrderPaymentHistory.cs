@@ -6,7 +6,7 @@ using Microsoft.Data.Sqlite;
 namespace BusinessLite.Core.Setup;
 
 internal sealed record OrderPaymentEntry(long Id, string CreatedUtc, string Method, string Purpose, long Amount, bool Reversed);
-internal sealed record OrderPaymentHistory(long Total, long Received, IReadOnlyList<OrderPaymentEntry> Entries, bool Returned, IReadOnlyList<int> ReturnedLines)
+internal sealed record OrderPaymentHistory(long Total, long Received, IReadOnlyList<OrderPaymentEntry> Entries, bool Returned, IReadOnlyList<int> ReturnedLines, IReadOnlyList<ReturnQuantityState> ReturnQuantities)
 {
     public long Outstanding => Total - Received;
     public string PaymentStatus => Returned ? "Returned" : new InvoiceBalance(Total, Received).PaymentStatus;
@@ -87,13 +87,37 @@ public sealed partial class OwnerPreviewSession
         if (!new InvoiceBalance(total, received).IsValid)
             throw new InvalidOperationException("Payment balance requires reconciliation.");
         cmd.CommandText = """
-            SELECT ol.LineNo FROM DocumentLines ol WHERE ol.BusinessId=$b AND ol.DocumentId=$doc
-                AND EXISTS(SELECT 1 FROM DocumentLineLinks ll WHERE ll.BusinessId=ol.BusinessId
-                    AND ll.ToLineId=ol.Id AND ll.Kind='ReturnAgainstInvoice') ORDER BY ol.LineNo;
+            SELECT ol.LineNo,ol.QuantityTicks,ol.BaseQuantityTicks,ol.NetPaise,ol.GrossPaise,u.TicksPerUnit,
+                COALESCE(SUM(rl.QuantityTicks),0),COALESCE(SUM(ll.AppliedBaseTicks),0),COALESCE(SUM(ll.AppliedPaise),0),
+                COALESCE(SUM(rl.GrossPaise),0),ol.CostPaise,SUM(rl.CostPaise)
+            FROM DocumentLines ol JOIN ProductUnits pu ON pu.BusinessId=ol.BusinessId
+                AND pu.BusinessProductId=ol.BusinessProductId AND pu.Id=ol.ProductUnitId
+            JOIN Units u ON u.Id=pu.UnitId
+            LEFT JOIN DocumentLineLinks ll ON ll.BusinessId=ol.BusinessId AND ll.ToLineId=ol.Id AND ll.Kind='ReturnAgainstInvoice'
+            LEFT JOIN DocumentLines rl ON rl.BusinessId=ll.BusinessId AND rl.Id=ll.FromLineId
+            WHERE ol.BusinessId=$b AND ol.DocumentId=$doc GROUP BY ol.Id ORDER BY ol.LineNo;
             """;
-        var returnedLines = new List<int>();
+        var quantities = new List<ReturnQuantityState>();
         using (var row = cmd.ExecuteReader())
-            while (row.Read()) returnedLines.Add(row.GetInt32(0));
-        return new(total, received, entries.AsReadOnly(), returned, returnedLines.AsReadOnly());
+        {
+            while (row.Read())
+            {
+                var q = new ReturnQuantityState(row.GetInt32(0), row.GetInt64(1), row.GetInt64(2), row.GetInt64(3),
+                    row.GetInt64(4), row.GetInt32(5), row.GetInt64(6));
+                if (q.Returned < 0 || q.Returned > q.Original ||
+                    q.CumulativeBase(q.Returned) != row.GetInt64(7) ||
+                    ReturnQuantityState.Portion(q.Net, q.Original, 0, q.Returned) != row.GetInt64(8) ||
+                    ReturnQuantityState.Portion(q.Gross, q.Original, 0, q.Returned) != row.GetInt64(9) ||
+                    (!row.IsDBNull(10) && ReturnQuantityState.Portion(row.GetInt64(10), q.Original, 0, q.Returned) !=
+                        (row.IsDBNull(11) ? 0 : row.GetInt64(11))))
+                    throw new InvalidOperationException("Returned quantities or value require reconciliation.");
+                quantities.Add(q);
+            }
+        }
+        if (quantities.Count == 0 || quantities.Sum(x => x.RemainingNet) != total ||
+            returned != quantities.All(x => x.Remaining == 0))
+            throw new InvalidOperationException("Return balance requires reconciliation.");
+        var returnedLines = quantities.Where(x => x.Remaining == 0).Select(x => x.Number).ToArray();
+        return new(total, received, entries.AsReadOnly(), returned, returnedLines, quantities.AsReadOnly());
     }
 }
