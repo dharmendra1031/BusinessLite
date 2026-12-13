@@ -156,6 +156,15 @@ public sealed class DevelopmentWorkspace : IDisposable
         => RunScopedOperation<OrderRegisterPage?>(expected, (session, scope) => session.ReadOrderRegister(scope, before, search, payment, from, to),
             null, "Order register unavailable. Try again.");
 
+    internal Task<ProductOperationResult<CashRegisterState?>> ReadCashRegisterAsync(OwnerBusinessPreview expected)
+        => RunScopedOperation<CashRegisterState?>(expected, (session, scope) => session.ReadCashRegister(scope), null, "Cash register unavailable.");
+
+    internal Task<ProductOperationResult<CashRegisterState?>> OpenCashRegisterAsync(OwnerBusinessPreview expected, long opening)
+        => RunScopedOperation<CashRegisterState?>(expected, (session, scope) => session.OpenCashRegister(scope, opening), null, "Opening not confirmed. Refresh register.");
+
+    internal Task<ProductOperationResult<CashRegisterState?>> CloseCashRegisterAsync(OwnerBusinessPreview expected, long id, long cash, long counted)
+        => RunScopedOperation<CashRegisterState?>(expected, (session, scope) => session.CloseCashRegister(scope, id, cash, counted), null, "Closing not confirmed. Refresh register.");
+
     internal Task<ProductOperationResult<OrderCollectionState?>> ReadOrderCollectionAsync(OwnerBusinessPreview expected, long documentId)
         => RunScopedOperation<OrderCollectionState?>(expected, (session, scope) => session.ReadOrderCollection(scope, documentId),
             null, "Customer invoice unavailable or requires reconciliation.");

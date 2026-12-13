@@ -11,7 +11,7 @@ internal static class SidebarView
     internal static void Render(StackPanel navigation,
         SetupPage page, bool developerSignedIn, bool isOwnerMode, OwnerBusinessPreview? preview,
         Button newShop, Button listShops, Button licencePage, Button logout,
-        Button productsNav, Button ownerSwitch, Button ownerBack, Button databaseStudio, Button dashboardNav, Button posPreview, Button partiesNav, Button purchaseNav, Button inventoryNav, Button developerDashboardNav)
+        Button productsNav, Button ownerSwitch, Button ownerBack, Button databaseStudio, Button dashboardNav, Button posPreview, Button partiesNav, Button purchaseNav, Button inventoryNav, Button developerDashboardNav, Button cashNav)
     {
         bool signedOutPage = page is SetupPage.Commission or SetupPage.DeveloperLogin or SetupPage.OwnerLogin;
         var kind = signedOutPage ? SetupWorkspaceKind.SignedOut :
@@ -47,7 +47,7 @@ internal static class SidebarView
                 };
                 navigation.Children.Add(identity);
                 NavButton(navigation, dashboardNav, page == SetupPage.Dashboard);
-                if ((preview.Modules & (ShopModules.Billing | ShopModules.Purchase | ShopModules.Inventory)) != 0)
+                if ((preview.Modules & (ShopModules.Billing | ShopModules.Purchase | ShopModules.Inventory | ShopModules.CashRegister)) != 0)
                     Section(navigation, "DAILY WORK");
                 if (preview.Modules.HasFlag(ShopModules.Billing))
                     NavButton(navigation, posPreview, false);
@@ -55,6 +55,8 @@ internal static class SidebarView
                     NavButton(navigation, purchaseNav, false);
                 if (preview.Modules.HasFlag(ShopModules.Inventory))
                     NavButton(navigation, inventoryNav, false);
+                if (preview.Modules.HasFlag(ShopModules.CashRegister))
+                    NavButton(navigation, cashNav, false);
                 Section(navigation, "MASTERS");
                 NavButton(navigation, productsNav, SetupNavigation.IsProductPage(page));
                 if ((preview.Modules & (ShopModules.Customer | ShopModules.Supplier)) != 0)

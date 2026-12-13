@@ -85,8 +85,6 @@ internal static class SaleWriter
             throw new InvalidOperationException("Billing is disabled for this business.");
         if (scope.SettingsRevision != identity.SettingsRevision)
             throw new InvalidOperationException("Business settings changed; reload.");
-        if (scope.Modules.HasFlag(ShopModules.CashRegister))
-            throw new InvalidOperationException("Cash-register posting is not implemented by this writer.");
         var payment = ProductRepository.ValidatePosPreviewCheckout(db, tx, scope, snapshot,
             expectedTotal, cash, upi, tender, upiConfirmed, credit: dueDate.HasValue);
         string? customer = null;
@@ -166,6 +164,7 @@ internal static class SaleWriter
                 ("$key", requestKey + ":" + method), ("$hash", hash), ("$tender", cashTender), ("$change", change),
                 ("$party", customerId));
             long paymentId = Convert.ToInt64(cmd.ExecuteScalar());
+            CashRegisterPosting.RecordPayment(db, tx, scope, paymentId);
             Set("""
                 INSERT INTO PaymentAllocations(BusinessId,PaymentId,DocumentId,Currency,AppliedPaise)
                 VALUES($b,$pay,$doc,$currency,$amount);

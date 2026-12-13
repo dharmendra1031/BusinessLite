@@ -26,9 +26,7 @@ internal sealed partial class CollectOrderWindow : Window
         amount.Text = ProductApplicationService.FormatPrice(state.Balance);
         if (scope.Modules.HasFlag(ShopModules.CashRegister))
         {
-            ((ComboBoxItem)method.Items[0]).IsEnabled = false;
-            method.SelectedIndex = 1;
-            status.Text = "Cash collection is unavailable until cash-register integration is completed.";
+            status.Text = "Cash payments require an open cash register."
         }
         Loaded += (_, _) => { amount.Focus(); amount.SelectAll(); };
         Closing += (_, e) => { if (busy) e.Cancel = true; };

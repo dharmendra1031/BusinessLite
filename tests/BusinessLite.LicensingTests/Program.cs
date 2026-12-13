@@ -162,6 +162,8 @@ try
             "owner", "", ownerPassword, true);
         Check(workspace.ListStagedBusinesses().Count == 2 && first != second,
             "Second business can be created after installation completion");
+        var creditShop = workspace.ListStagedBusinesses().Single(x => x.Id == second);
+        workspace.SaveModulesAndRefresh(creditShop, creditShop.Modules | ShopModules.CashRegister, "owner", ownerPassword);
         Check(workspace.CompleteBusiness(workspace.ListStagedBusinesses().Single(x => x.Id == second),
             "owner", ownerPassword).All(x => x.SetupComplete), "One signed licence covers both businesses");
     }
@@ -218,6 +220,14 @@ try
         var creditCart = new PosPreviewCart();
         var creditItem = creditSession.ReadPosPreviewProduct(otherScope.BusinessId, otherScope.LocationId, creditProduct);
         creditCart.Add(creditItem.Select(creditItem.Units.Single().Id), 2);
+        Check(creditSession.ReadCashRegister(otherScope) is null, "No implicit cash session");
+        var drawer = creditSession.OpenCashRegister(otherScope, 1000);
+        try
+        {
+            creditSession.OpenCashRegister(otherScope, 2000);
+            throw new Exception("Duplicate cash session accepted");
+        }
+        catch (InvalidOperationException) { Check(true, "Duplicate opening denied"); }
         var creditSale = creditSession.PostOperationalSale(otherScope, creditCart.Lines, 2000, 500, 0, 500, false,
             party, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)));
         creditSession.AcknowledgePendingSale(otherScope, creditSale);
@@ -247,6 +257,30 @@ try
             history.Entries[2].Method == "UPI" && history.Entries[2].Amount == 500,
             "History includes each collection without duplicate replay");
         Check(creditSession.ReadPostedInvoice(otherScope, doc).Outstanding == 1500, "Original receipt remains unchanged");
+        var liveDrawer = creditSession.ReadCashRegister(otherScope)!;
+        Check(liveDrawer.Expected == 2500 && liveDrawer.CashIn == 1500 && liveDrawer.CashOut == 0,
+            "Cash sale and collection counted once; UPI excluded");
+        try
+        {
+            creditSession.CloseCashRegister(otherScope, drawer.Id, 1000, 2400);
+            throw new Exception("Stale closing accepted");
+        }
+        catch (InvalidOperationException) { Check(true, "Stale cash closing denied"); }
+        var closed = creditSession.CloseCashRegister(otherScope, drawer.Id, 2500, 2400);
+        Check(!closed.IsOpen && closed.Difference == -100 && creditSession.ReadCashRegister(otherScope) == closed,
+            "Closing stores expected, counted and shortage");
+        try
+        {
+            creditSession.PostOperationalSale(otherScope, creditCart.Lines, 2000, 2000, 0, 2000, false);
+            throw new Exception("Cash sale without open drawer accepted");
+        }
+        catch (InvalidOperationException) { Check(true, "Closed drawer blocks cash sale"); }
+        var pending = creditSession.ResolvePendingSale(otherScope);
+        if (pending is not null)
+        {
+            Check(pending.Receipt is null, "Rejected cash sale did not commit");
+            creditSession.AcknowledgePendingSale(otherScope, pending);
+        }
         scope = workspace.SelectOwnerBusiness(scope.BusinessId, scope.LocationId);
         session = workspace.OwnerSession!;
         try

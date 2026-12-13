@@ -95,8 +95,6 @@ internal static class IncomingStockWriter
         if (scope.SettingsRevision != identity.SettingsRevision ||
             !scope.Modules.HasFlag(opening ? ShopModules.Inventory : ShopModules.Purchase))
             throw new InvalidOperationException("Required module is disabled or settings changed.");
-        if (!opening && scope.Modules.HasFlag(ShopModules.CashRegister) && cash > 0)
-            throw new InvalidOperationException("Purchase drawer posting is not yet supported.");
         string? supplier = null;
         if (supplierId.HasValue)
         {
@@ -224,6 +222,7 @@ internal static class IncomingStockWriter
                 ("$method", method), ("$amount", amount), ("$currency", scope.Currency),
                 ("$utc", utc), ("$actor", scope.OwnerId), ("$key", key + ":" + method), ("$hash", hash));
             long payment = Convert.ToInt64(cmd.ExecuteScalar());
+            CashRegisterPosting.RecordPayment(db, tx, scope, payment);
             Set("""
                 INSERT INTO PaymentAllocations(BusinessId,PaymentId,DocumentId,Currency,AppliedPaise)
                 VALUES($b,$pay,$doc,$currency,$amount);

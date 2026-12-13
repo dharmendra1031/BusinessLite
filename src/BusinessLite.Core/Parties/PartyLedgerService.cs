@@ -114,8 +114,6 @@ internal static class PartyLedgerService
         bool sale = invoice.Type == "Sale";
         if (!scope.Modules.HasFlag(sale ? ShopModules.CustomerCredit : ShopModules.SupplierPayables))
             throw new InvalidOperationException("Required credit module is disabled.");
-        if (method == "Cash" && scope.Modules.HasFlag(ShopModules.CashRegister))
-            throw new InvalidOperationException("Cash register settlement is not implemented.");
         if (!invoice.Balance.CanCollect(amount, expectedOutstanding))
             throw new InvalidOperationException("Outstanding changed or payment exceeds the balance.");
         string utc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
@@ -130,6 +128,7 @@ internal static class PartyLedgerService
             ("$currency", scope.Currency), ("$utc", utc), ("$actor", scope.OwnerId),
             ("$key", key + ":ledger"), ("$hash", hash));
         long paymentId = Convert.ToInt64(cmd.ExecuteScalar());
+        CashRegisterPosting.RecordPayment(db, tx, scope, paymentId);
         Set("""
             INSERT INTO PaymentAllocations(BusinessId,PaymentId,DocumentId,Currency,AppliedPaise)
             VALUES($b,$pay,$doc,$currency,$amount);

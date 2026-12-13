@@ -119,8 +119,6 @@ internal static class KhataService
         string date = BusinessDate.FromUtc(now, zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         if (debtId.HasValue)
         {
-            if (method == "Cash" && scope.Modules.HasFlag(ShopModules.CashRegister))
-                throw new InvalidOperationException("Cash register settlement is not implemented.");
             var debt = Read(db, tx, scope, party).SingleOrDefault(x => x.Id == debtId.Value)
                 ?? throw new InvalidOperationException("Khata debt unavailable.");
             if (debt.Outstanding != expectedOutstanding || amount > debt.Outstanding)
@@ -133,6 +131,7 @@ internal static class KhataService
                 ("$method", method), ("$amount", amount), ("$currency", scope.Currency),
                 ("$utc", utc), ("$actor", scope.OwnerId), ("$key", key + ":khata"), ("$hash", hash));
             payment = Convert.ToInt64(cmd.ExecuteScalar());
+            CashRegisterPosting.RecordPayment(db, tx, scope, payment.Value);
         }
         Set("""
             INSERT INTO KhataEntries(BusinessId,LocationId,PartyId,DebtId,PaymentId,AmountPaise,Currency,
