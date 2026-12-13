@@ -6,6 +6,7 @@
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="/BusinessLite.Wpf;component/Themes/ThemeResources.xaml"/></ResourceDictionary.MergedDictionaries>
+            <Style TargetType="TextBox" BasedOn="{StaticResource CommonTextBox}"/>
             <Style TargetType="Button" BasedOn="{StaticResource CommonButton}"/>
             <Style TargetType="DataGrid" BasedOn="{StaticResource CommonDataGrid}"/>
             <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource CommonColumnHeader}"/>
@@ -33,7 +34,13 @@
             <TabItem Header="Payments">
                 <DockPanel Margin="8">
                     <TextBlock x:Name="payments" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <DataGrid x:Name="paymentHistory" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" EnableRowVirtualization="True">
+                    <StackPanel x:Name="correctionPanel" DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <TextBlock Text="Select a collection to reverse its full amount. Original billing cannot be reversed here." TextWrapping="Wrap"/>
+                        <TextBox x:Name="reason" MaxLength="200" Margin="0,4,0,4" AutomationProperties.Name="Correction reason"/>
+                        <Button x:Name="reverse" Content="Reverse selected collection" HorizontalAlignment="Left" Click="ReverseClick" IsEnabled="False"/>
+                        <TextBlock x:Name="correctionStatus" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <DataGrid x:Name="paymentHistory" SelectionChanged="PaymentSelected" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" EnableRowVirtualization="True">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Payment ID" Binding="{Binding Id}" Width="*"/>
                             <DataGridTextColumn Header="Date / time (UTC)" Binding="{Binding Date}" Width="2*"/>

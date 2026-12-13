@@ -181,6 +181,11 @@ public sealed class DevelopmentWorkspace : IDisposable
             (session, scope) => session.CollectOrderPayment(scope, partyId, documentId, key, amount, outstanding, method, confirmed),
             null, "Collection not confirmed. Check the refreshed balance before accepting another payment.");
 
+    internal Task<ProductOperationResult<long>> ReverseOrderCollectionAsync(OwnerBusinessPreview expected,
+        long documentId, long paymentId, long outstanding, string reason)
+        => RunScopedOperation(expected, (session, scope) => session.ReverseOrderCollection(scope, documentId, paymentId, outstanding, reason),
+            0L, "Correction not confirmed. Reopen payment history and reconcile before retrying.");
+
     internal Task<ProductOperationResult<OrderPaymentHistory?>> ReadOrderPaymentHistoryAsync(OwnerBusinessPreview expected, long id)
         => RunScopedOperation<OrderPaymentHistory?>(expected, (session, scope) => session.ReadOrderPaymentHistory(scope, id),
             null, "Payment history unavailable or requires reconciliation.");

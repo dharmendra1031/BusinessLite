@@ -112,11 +112,11 @@ public sealed partial class OwnerPreviewSession
             cmd.Parameters.AddWithValue("$currency", scope.Currency);
             cmd.Parameters.AddWithValue("$from", (object?)from?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$to", (object?)to?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? DBNull.Value);
-            const string query = """
+            string query = $"""
                 WITH orders AS (
                     SELECT d.Id,d.Series||'-'||d.Number AS InvoiceNo,d.BusinessDate,
                         COALESCE(d.PartyNameSnapshot,'') AS Customer,d.TotalPaise,
-                        COALESCE((SELECT SUM(a.AppliedPaise)
+                        COALESCE((SELECT SUM(CASE WHEN p.Direction='OUT' THEN -a.AppliedPaise ELSE a.AppliedPaise END)
                             FROM PaymentAllocations a JOIN Payments p ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
                             WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id
                                 ),0) AS Received,
@@ -128,7 +128,7 @@ public sealed partial class OwnerPreviewSession
                             WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id AND
                             (p.Id IS NULL OR p.PartyId IS NOT d.PartyId OR p.LocationId<>d.LocationId
                             OR p.Currency<>d.Currency OR a.AppliedPaise<>p.AmountPaise
-                            OR p.Direction<>'IN' OR p.Purpose NOT IN ('Sale','Collection')
+                            OR NOT {{CollectionReversal.ValidSalePayment}}
                             OR (SELECT COUNT(*) FROM PaymentAllocations ax WHERE ax.BusinessId=p.BusinessId AND ax.PaymentId=p.Id)<>1))
                         OR d.Currency<>$currency THEN 1 ELSE 0 END AS Invalid
                     FROM Documents d LEFT JOIN Parties party ON party.BusinessId=d.BusinessId AND party.Id=d.PartyId

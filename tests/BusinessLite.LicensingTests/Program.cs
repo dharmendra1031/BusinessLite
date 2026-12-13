@@ -257,8 +257,32 @@ try
             history.Entries[2].Method == "UPI" && history.Entries[2].Amount == 500,
             "History includes each collection without duplicate replay");
         Check(creditSession.ReadPostedInvoice(otherScope, doc).Outstanding == 1500, "Original receipt remains unchanged");
+        long correction = creditSession.ReverseOrderCollection(otherScope, doc, receipt.PaymentId, 0, "Synthetic collection correction");
+        var corrected = creditSession.ReadOrderPaymentHistory(otherScope, doc);
+        Check(corrected.Outstanding == 1000 && corrected.Received == 1000 &&
+            corrected.Entries.Single(x => x.Id == receipt.PaymentId).Reversed &&
+            corrected.Entries.Single(x => x.Id == correction).Amount == -1000,
+            "Collection reversal restores outstanding without erasing history");
+        Check(creditSession.ReadOrderRegister(otherScope, long.MaxValue, "", "Partial").Balance == 1000 &&
+            creditSession.ReadOrderCollection(otherScope, doc).Balance == 1000 &&
+            creditSession.ReadCashRegister(otherScope)!.Expected == 1500,
+            "Register, customer ledger and drawer reconcile after correction");
+        try
+        {
+            creditSession.ReverseOrderCollection(otherScope, doc, receipt.PaymentId, 1000, "Duplicate correction");
+            throw new Exception("Repeated reversal accepted");
+        }
+        catch (InvalidOperationException) { Check(true, "Repeated reversal denied"); }
+        try
+        {
+            creditSession.ReverseOrderCollection(otherScope, doc, history.Entries[0].Id, 1000, "Original billing correction");
+            throw new Exception("Original billing reversal accepted");
+        }
+        catch (InvalidOperationException) { Check(true, "Original billing cannot be reversed here"); }
+        creditSession.CollectOrderPayment(otherScope, party, doc, Guid.NewGuid().ToString("N"), 1000, 1000, "Cash", false);
+        Check(creditSession.ReadOrderPaymentHistory(otherScope, doc).Outstanding == 0, "Recollection after reversal settles invoice");
         var liveDrawer = creditSession.ReadCashRegister(otherScope)!;
-        Check(liveDrawer.Expected == 2500 && liveDrawer.CashIn == 1500 && liveDrawer.CashOut == 0,
+        Check(liveDrawer.Expected == 2500 && liveDrawer.CashIn == 2500 && liveDrawer.CashOut == 1000,
             "Cash sale and collection counted once; UPI excluded");
         try
         {
@@ -324,7 +348,7 @@ try
         command.CommandText = "SELECT COUNT(*) FROM Documents WHERE State='Posted';";
         Check(Convert.ToInt64(command.ExecuteScalar()) == 2, "Denied sale preserves posted invoices");
         command.CommandText = "SELECT COUNT(*) FROM Payments;";
-        Check(Convert.ToInt64(command.ExecuteScalar()) == 4, "Denied sale creates no extra payment");
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 6, "Denied sale creates no extra payment");
     }
     Check(new OfflineLicense(livePath, device, protector, keys).Check().Status == "Revoked",
         "Revoked business installation remains blocked after restart");

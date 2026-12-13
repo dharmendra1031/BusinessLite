@@ -4,7 +4,7 @@ using BusinessLite.Core.Security;
 
 namespace BusinessLite.Core.Setup;
 
-internal sealed record OrderPaymentEntry(long Id, string CreatedUtc, string Method, string Purpose, long Amount);
+internal sealed record OrderPaymentEntry(long Id, string CreatedUtc, string Method, string Purpose, long Amount, bool Reversed);
 internal sealed record OrderPaymentHistory(long Total, long Received, IReadOnlyList<OrderPaymentEntry> Entries)
 {
     public long Outstanding => Total - Received;
@@ -46,13 +46,15 @@ public sealed partial class OwnerPreviewSession
                     throw new InvalidOperationException("Order requires financial reconciliation.");
                 total = row.GetInt64(0);
             }
-            cmd.CommandText = """
-                SELECT p.Id,p.CreatedUtc,p.Method,p.Purpose,a.AppliedPaise,
+            cmd.CommandText = $"""
+                SELECT p.Id,p.CreatedUtc,p.Method,p.Purpose,
+                    CASE WHEN p.Direction='OUT' THEN -a.AppliedPaise ELSE a.AppliedPaise END,
                     CASE WHEN p.Id IS NULL OR p.PartyId IS NOT d.PartyId OR p.LocationId<>d.LocationId
                         OR p.Currency<>d.Currency OR p.AmountPaise<>a.AppliedPaise
-                        OR p.Direction<>'IN' OR p.Purpose NOT IN ('Sale','Collection')
+                        OR NOT {{CollectionReversal.ValidSalePayment}}
                         OR (SELECT COUNT(*) FROM PaymentAllocations ax WHERE ax.BusinessId=p.BusinessId AND ax.PaymentId=p.Id)<>1
-                        THEN 1 ELSE 0 END
+                        THEN 1 ELSE 0 END,
+                    EXISTS(SELECT 1 FROM Payments r WHERE r.BusinessId=p.BusinessId AND r.RequestKey='collection-reversal:'||p.Id)
                 FROM Documents d JOIN PaymentAllocations a ON a.BusinessId=d.BusinessId AND a.DocumentId=d.Id
                 LEFT JOIN Payments p ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
                 WHERE d.BusinessId=$b AND d.LocationId=$l AND d.Id=$doc
@@ -67,7 +69,7 @@ public sealed partial class OwnerPreviewSession
                     if (row.GetInt64(5) != 0)
                         throw new InvalidOperationException("Payment allocation requires reconciliation.");
                     var entry = new OrderPaymentEntry(row.GetInt64(0), row.GetString(1), row.GetString(2),
-                        row.GetString(3), row.GetInt64(4));
+                        row.GetString(3), row.GetInt64(4), row.GetInt64(6) != 0);
                     received = checked(received + entry.Amount);
                     entries.Add(entry);
                 }

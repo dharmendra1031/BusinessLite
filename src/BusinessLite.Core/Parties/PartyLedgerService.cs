@@ -173,14 +173,14 @@ internal static class PartyLedgerService
     {
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = """
+        cmd.CommandText = $"""
             SELECT d.Id,d.Type,d.Series,d.Number,d.BusinessDate,d.TotalPaise,
-                COALESCE(SUM(a.AppliedPaise),0),
+                COALESCE(SUM(CASE WHEN d.Type='Sale' AND p.Direction='OUT' THEN -a.AppliedPaise ELSE a.AppliedPaise END),0),
                 MAX(CASE WHEN a.Id IS NOT NULL AND
                     (p.Id IS NULL OR p.PartyId IS NOT d.PartyId OR p.LocationId<>d.LocationId OR
                     p.Currency<>d.Currency OR a.AppliedPaise<>p.AmountPaise OR
                     (SELECT COUNT(*) FROM PaymentAllocations ax WHERE ax.BusinessId=p.BusinessId AND ax.PaymentId=p.Id)<>1 OR
-                    (d.Type='Sale' AND (p.Direction<>'IN' OR p.Purpose NOT IN ('Sale','Collection'))) OR
+                    (d.Type='Sale' AND NOT {{CollectionReversal.ValidSalePayment}}) OR
                     (d.Type='PurchaseInvoice' AND (p.Direction<>'OUT' OR p.Purpose NOT IN ('Purchase','SupplierPayment'))))
                     THEN 1 ELSE 0 END),
                 EXISTS(SELECT 1 FROM DocumentLinks l WHERE l.BusinessId=d.BusinessId
