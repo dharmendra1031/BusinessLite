@@ -65,6 +65,42 @@ internal sealed partial class OrderDetailsWindow : Window
         else if (AccessDenied) Close();
     }
 
+    private void ExchangeLineClick(object sender, RoutedEventArgs e)
+    {
+        if (items.SelectedItem is not ItemRow { Returned: false } row)
+        { returnStatus.Text = "Select an item with remaining quantity."; return; }
+        OpenExchange(row);
+    }
+
+    private void ExchangeAllClick(object sender, RoutedEventArgs e) => OpenExchange(null);
+
+    private void OpenExchange(ItemRow? item)
+    {
+        if (busy || settlement.Returned || settlement.HasExchange || !scope.Modules.HasFlag(ShopModules.SalesReturn)) return;
+        string memo = returnReason.Text.Trim();
+        if (memo.Length == 0) { returnStatus.Text = "Enter an exchange reason."; return; }
+        long? quantity = null;
+        long value = settlement.Total;
+        string description = "All remaining items";
+        if (item is not null)
+        {
+            try
+            {
+                quantity = string.IsNullOrWhiteSpace(returnQuantity.Text) ? item.State.Remaining :
+                    QuantityConversion.ParseScaled(returnQuantity.Text, item.State.Scale, QuantityConversion.MaximumQuantityTicks);
+                value = item.State.Quote(quantity.Value).Net;
+                description = item.Name + " / " + QuantityConversion.FormatQuantity((decimal)quantity.Value / item.State.Scale) + " " + item.Unit;
+            }
+            catch (ArgumentException ex) { returnStatus.Text = ex.Message; return; }
+        }
+        var dialog = new ExchangeWindow(workspace, scope, documentId, settlement, item?.Source.Number,
+            quantity, item?.State.Returned, value, description, memo) { Owner = this };
+        dialog.ShowDialog();
+        AccessDenied = dialog.AccessDenied;
+        if (AccessDenied) Close();
+        else if (dialog.Attempted) DialogResult = true;
+    }
+
     private async void ReturnClick(object sender, RoutedEventArgs e) => await ReturnAsync(null);
 
     private async void ReturnLineClick(object sender, RoutedEventArgs e)

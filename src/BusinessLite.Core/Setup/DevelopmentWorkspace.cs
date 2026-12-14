@@ -181,6 +181,25 @@ public sealed class DevelopmentWorkspace : IDisposable
             (session, scope) => session.CollectOrderPayment(scope, partyId, documentId, key, amount, outstanding, method, confirmed),
             null, "Collection not confirmed. Check the refreshed balance before accepting another payment.");
 
+    internal Task<ProductOperationResult<IReadOnlyList<StagedProduct>>> SearchExchangeProductsAsync(OwnerBusinessPreview expected, string query)
+        => RunScopedOperation(expected, (session, scope) => session.SearchStagedProducts(scope.BusinessId, scope.LocationId, query),
+            (IReadOnlyList<StagedProduct>)Array.Empty<StagedProduct>(), "Exchange catalogue unavailable.");
+
+    internal Task<ProductOperationResult<PosPreviewProduct?>> ReadExchangeProductAsync(OwnerBusinessPreview expected, long id)
+        => RunScopedOperation<PosPreviewProduct?>(expected, (session, scope) => session.ReadPosPreviewProduct(scope.BusinessId, scope.LocationId, id),
+            null, "Replacement product unavailable.");
+
+    internal Task<ProductOperationResult<StagedBarcodeMatch?>> ScanExchangeProductAsync(OwnerBusinessPreview expected, string barcode)
+        => RunScopedOperation<StagedBarcodeMatch?>(expected, (session, scope) => session.ScanPosPreview(scope.BusinessId, scope.LocationId, barcode),
+            null, "Replacement barcode unavailable.");
+
+    internal Task<ProductOperationResult<ExchangeReceipt?>> PostExchangeAsync(OwnerBusinessPreview expected, string key, long documentId,
+        int? lineNumber, long? quantity, long? priorQuantity, long net, long received,
+        IReadOnlyList<PosPreviewLine> replacements, long total, long cash, long upi, bool confirmed, string reason)
+        => RunScopedOperation<ExchangeReceipt?>(expected, (session, scope) => session.PostOperationalExchange(scope, key, documentId,
+            lineNumber, quantity, priorQuantity, net, received, replacements, total, cash, upi, confirmed, reason),
+            null, "Exchange not confirmed. Resolve pending checkout in POS before retrying.");
+
     internal Task<ProductOperationResult<long>> ReturnFullSaleAsync(OwnerBusinessPreview expected,
         long documentId, long cash, long upi, string reason, int? lineNumber = null, long? expectedNet = null, long? expectedReceived = null,
         long? quantityTicks = null, long? expectedReturnedTicks = null)

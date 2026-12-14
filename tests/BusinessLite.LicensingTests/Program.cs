@@ -450,7 +450,8 @@ try
         var replacementCart = new PosPreviewCart();
         replacementCart.Add(creditItem.Select(creditItem.Units.Single().Id), 3);
         long drawerBefore = creditSession.ReadCashRegister(otherScope)!.Expected;
-        var exchange = creditSession.PostExchange(otherScope, Guid.NewGuid().ToString("N"), originalId, null, null, null,
+        string exchangeKey = Guid.NewGuid().ToString("N");
+        var exchange = creditSession.PostOperationalExchange(otherScope, exchangeKey, originalId, null, null, null,
             2000, 2000, replacementCart.Lines, 3000, 1000, 0, false, "Synthetic exchange");
         Check(exchange.Settlement.CreditToReplacement == 2000 && exchange.Settlement.AmountToCollect == 1000 &&
             creditSession.ReadOrderPaymentHistory(otherScope, originalId).Returned &&
@@ -458,6 +459,10 @@ try
             creditSession.ReadPostedInvoice(otherScope, exchange.Replacement.Id).ExchangeCreditPaise == 2000 &&
             creditSession.ReadCashRegister(otherScope)!.Expected == drawerBefore + 1000,
             "Exchange transfers non-cash credit and posts only real difference");
+        var exchangePending = creditSession.ResolvePendingSale(otherScope);
+        Check(exchangePending is not null && exchangePending.Key == exchangeKey && exchangePending.Receipt == exchange.Replacement,
+            "Exchange replacement is recoverable through the checkout marker");
+        creditSession.AcknowledgePendingSale(otherScope, exchangePending!);
         Check(creditSession.ReadOrderRegister(otherScope, long.MaxValue, "", "Paid").Total == 3000,
             "Exchange register reconciles replacement invoice");
         try

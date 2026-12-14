@@ -8,6 +8,27 @@ internal sealed record ExchangeReceipt(long ReturnId, SaleReceipt Replacement, E
 
 public sealed partial class OwnerPreviewSession
 {
+    // Reuse the durable checkout marker so a crash after exchange posting is
+    // recovered as its replacement invoice, never as another financial posting.
+    internal ExchangeReceipt PostOperationalExchange(OwnerBusinessPreview expected, string key, long documentId,
+        int? lineNumber, long? quantity, long? priorQuantity, long expectedNet, long expectedReceived,
+        IReadOnlyList<PosPreviewLine> replacements, long replacementTotal, long cash, long upi,
+        bool upiConfirmed, string reason)
+    {
+        if (!Guid.TryParseExact(key, "N", out _)) throw new ArgumentException("Invalid exchange request.");
+        lock (gate)
+        {
+            var scope = OperationalScope(expected, ShopModules.Billing | ShopModules.SalesReturn);
+            string marker = SaleMarker(scope);
+            using var fileLock = LockSaleMarker(marker);
+            if (ReadPending(scope, marker) is not null)
+                throw new InvalidOperationException("Resolve the pending POS checkout before exchanging items.");
+            WritePendingMarker(marker, key);
+            return PostExchange(scope, key, documentId, lineNumber, quantity, priorQuantity, expectedNet,
+                expectedReceived, replacements, replacementTotal, cash, upi, upiConfirmed, reason);
+        }
+    }
+
     // First production posting boundary: one selected original line (or all remaining
     // items), one replacement cart, fully settled replacement. No fabricated payments.
     internal ExchangeReceipt PostExchange(OwnerBusinessPreview expected, string key, long documentId,

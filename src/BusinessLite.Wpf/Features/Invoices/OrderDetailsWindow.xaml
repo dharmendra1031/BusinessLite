@@ -27,7 +27,9 @@
                 <TextBox x:Name="returnReason" MaxLength="200" Margin="0,4,0,4" AutomationProperties.Name="Full return reason"/>
                 <WrapPanel>
                     <Button x:Name="returnLine" Content="Return selected item" Click="ReturnLineClick" Margin="0,0,8,0"/>
-                    <Button x:Name="returnSale" Content="Return all remaining items" Click="ReturnClick"/>
+                    <Button x:Name="returnSale" Content="Return all remaining items" Click="ReturnClick" Margin="0,0,8,0"/>
+                    <Button x:Name="exchangeLine" Content="Exchange selected item" Click="ExchangeLineClick" Margin="0,0,8,0"/>
+                    <Button x:Name="exchangeAll" Content="Exchange remaining items" Click="ExchangeAllClick"/>
                 </WrapPanel>
                 <TextBlock x:Name="returnStatus" TextWrapping="Wrap"/>
             </StackPanel>
