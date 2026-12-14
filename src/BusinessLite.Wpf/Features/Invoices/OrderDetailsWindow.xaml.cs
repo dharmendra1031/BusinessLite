@@ -94,7 +94,8 @@ internal sealed partial class OrderDetailsWindow : Window
             catch (ArgumentException ex) { returnStatus.Text = ex.Message; return; }
         }
         var dialog = new ExchangeWindow(workspace, scope, documentId, settlement, item?.Source.Number,
-            quantity, item?.State.Returned, value, description, memo) { Owner = this };
+            quantity, item?.State.Returned, value, description, memo)
+        { Owner = this };
         dialog.ShowDialog();
         AccessDenied = dialog.AccessDenied;
         if (AccessDenied) Close();

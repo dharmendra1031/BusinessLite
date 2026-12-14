@@ -163,7 +163,7 @@ try
         Check(workspace.ListStagedBusinesses().Count == 2 && first != second,
             "Second business can be created after installation completion");
         var creditShop = workspace.ListStagedBusinesses().Single(x => x.Id == second);
-        workspace.SaveModulesAndRefresh(creditShop, creditShop.Modules | ShopModules.CashRegister | ShopModules.SalesReturn, "owner", ownerPassword);
+        workspace.SaveModulesAndRefresh(creditShop, creditShop.Modules | ShopModules.CashRegister | ShopModules.SalesReturn | ShopModules.SalesReports, "owner", ownerPassword);
         Check(workspace.CompleteBusiness(workspace.ListStagedBusinesses().Single(x => x.Id == second),
             "owner", ownerPassword).All(x => x.SetupComplete), "One signed licence covers both businesses");
     }
@@ -465,6 +465,11 @@ try
         creditSession.AcknowledgePendingSale(otherScope, exchangePending!);
         Check(creditSession.ReadOrderRegister(otherScope, long.MaxValue, "", "Paid").Total == 3000,
             "Exchange register reconciles replacement invoice");
+        DateOnly reportDate = DateOnly.FromDateTime(DateTime.UtcNow);
+        var dailyReport = creditSession.ReadEssentialSalesReport(otherScope, reportDate.AddDays(-1), reportDate.AddDays(1));
+        Check(dailyReport.Days.Sum(x => x.Sales) == 12000 && dailyReport.Days.Sum(x => x.Returns) == 9000 &&
+            dailyReport.Days.Sum(x => x.NetSales) == 3000 && dailyReport.Days.Sum(x => x.NetCollections) == 3000 &&
+            dailyReport.CurrentOutstanding == 0, "Sales report reconciles actual collections and non-cash exchange credit");
         try
         {
             creditSession.PostExchange(otherScope, Guid.NewGuid().ToString("N"), originalId, null, null, null,
