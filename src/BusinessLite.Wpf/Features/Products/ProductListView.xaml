@@ -43,7 +43,7 @@
                 <TextBlock Text="Product register" FontSize="18" FontWeight="SemiBold"
                            Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" />
             </DockPanel>
-            <TextBlock Text="Search name, item code or barcode (up to 100 matches)"
+            <TextBlock Text="F2 Search • Ctrl+N New • Enter / double-click Edit price (up to 100 matches)"
                        FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
                        Margin="0,0,0,5" />
             <DockPanel Margin="0,0,0,10" LastChildFill="True">
@@ -61,7 +61,7 @@
                       ItemsSource="{Binding Rows, Mode=OneWay}"
                       IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
                       AutoGenerateColumns="False" SelectionMode="Single" SelectionUnit="FullRow"
-                      HeadersVisibility="Column" Height="230" EnableRowVirtualization="True" EnableColumnVirtualization="True" Background="{StaticResource SurfaceBrush}" RowHeight="32"
+                      HeadersVisibility="Column" Height="230" EnableRowVirtualization="True" EnableColumnVirtualization="True" Background="{StaticResource SurfaceBrush}" RowHeight="34"
                       GridLinesVisibility="Horizontal"
                       AlternatingRowBackground="{StaticResource CanvasBrush}"
                       HorizontalGridLinesBrush="{StaticResource GridLineBrush}"

@@ -82,6 +82,7 @@ internal sealed partial class PartyRegisterWindow : Window
         phone.Text = contact?.Phone ?? "";
         email.Text = contact?.Email ?? "";
         address.Text = contact?.Address ?? "";
+        additional.IsExpanded = email.Text.Length > 0 || address.Text.Length > 0;
         customer.IsChecked = contact is null ? CanCustomer && !CanSupplier :
             contact.TradingRole is PartyTradingRole.Customer or PartyTradingRole.Both;
         supplier.IsChecked = contact is null ? CanSupplier && !CanCustomer :
@@ -168,6 +169,23 @@ internal sealed partial class PartyRegisterWindow : Window
             NewDraft();
             await LoadAsync(0);
             if (!AccessDenied) message.Text = "Contact saved successfully.";
+        }
+    }
+
+    private void KeyboardShortcut(object sender, KeyEventArgs e)
+    {
+        if (busy || e.IsRepeat) return;
+        if (PageElements.HandleSearchShortcut(e, search)) return;
+        if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        if (e.Key == Key.N && newParty.IsEnabled)
+        {
+            e.Handled = true;
+            NewClick(sender, e);
+        }
+        else if (e.Key == Key.S && save.IsEnabled)
+        {
+            e.Handled = true;
+            SaveClick(sender, e);
         }
     }
 

@@ -48,7 +48,7 @@
         </DataGrid>
         <ScrollViewer Grid.Row="2" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel>
-            <TextBlock Text="Configure packaging • How many base units are in one pack?"
+            <TextBlock Text="Add packaging • Example: 1 BAG = 50 KG"
                        TextWrapping="Wrap" Margin="0,0,0,6" />
             <WrapPanel>
                 <ComboBox x:Name="unitChoice" Width="158" Height="32" Margin="0,0,8,6"
@@ -59,7 +59,7 @@
                              MaxLength="10" AutomationProperties.Name="Base quantity" />
                 </StackPanel>
                 <StackPanel>
-                    <TextBlock Text="Divide by" />
+                    <TextBlock Text="Divide by (1 normally)" />
                     <TextBox x:Name="denominator" Text="1" Width="100" MinHeight="34" Margin="0,0,8,6"
                              MaxLength="10" AutomationProperties.Name="Divide base quantity by" />
                 </StackPanel>

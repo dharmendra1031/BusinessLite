@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
 using BusinessLite.Core.Products;
 using BusinessLite.Core.Setup;
 
@@ -31,6 +32,12 @@ internal sealed partial class ProductEditorView : UserControl
         productCancel.DataContext = viewModel;
         productSave.SetBinding(Button.CommandProperty, new Binding(nameof(ProductEditorViewModel.SaveCommand)));
         productCancel.SetBinding(Button.CommandProperty, new Binding(nameof(ProductEditorViewModel.CancelCommand)));
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.IsRepeat || Keyboard.Modifiers != ModifierKeys.Control || e.Key != Key.S) return;
+            e.Handled = true;
+            if (productSave.Command.CanExecute(null)) productSave.Command.Execute(null);
+        };
     }
 
     internal StagedProduct? EditingProduct => ViewModel.EditingProduct;
@@ -40,6 +47,7 @@ internal sealed partial class ProductEditorView : UserControl
         ViewModel.Begin(row, allowInventory);
 
         bool creating = row is null;
+        identification.IsExpanded = false;
         identityCard.Visibility = creating ? Visibility.Visible : Visibility.Collapsed;
         productTrack.Visibility = creating && allowInventory ? Visibility.Visible : Visibility.Collapsed;
         priceHint.Visibility = creating ? Visibility.Visible : Visibility.Collapsed;
@@ -74,11 +82,15 @@ internal sealed partial class ProductEditorView : UserControl
     internal ProductDraftValidation ValidateDraft() => ViewModel.ValidateDraft();
     internal NewStagedProduct? CreateInput(long? pricePaise) => ViewModel.CreateInput(pricePaise);
 
-    internal Control FieldFor(ProductField field) => field switch
+    internal Control FieldFor(ProductField field)
     {
-        ProductField.Name => productName,
-        ProductField.Unit => productUnit,
-        ProductField.Barcode => productBarcode,
-        _ => productPrice
-    };
+        if (field == ProductField.Barcode) identification.IsExpanded = true;
+        return field switch
+        {
+            ProductField.Name => productName,
+            ProductField.Unit => productUnit,
+            ProductField.Barcode => productBarcode,
+            _ => productPrice
+        };
+    }
 }

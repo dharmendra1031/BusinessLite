@@ -105,6 +105,15 @@ public sealed partial class OwnerPreviewSession
         => ExecuteCatalogueTransaction(businessId, locationId, null, false,
             (db, tx, scope) => StagedUnitMaster.ReadAvailable(db, tx));
 
+    internal StagedUnitEditorData ReadUnitEditorSnapshot(long businessId, long locationId, long listingId)
+        => ExecuteCatalogueTransaction(businessId, locationId, null, false, (db, tx, scope) =>
+        {
+            var product = ProductRepository.ReadPosPreview(db, tx, scope, listingId);
+            return new StagedUnitEditorData(StagedUnitMaster.ReadAvailable(db, tx),
+                product.Units, ProductRepository.ReadUnitBarcodes(db, tx, scope, listingId))
+            { ProductRevision = product.Revision, BasePrice = product.BasePrice };
+        });
+
     public IReadOnlyList<StagedProductUnit> ReadStagedProductUnits(long businessId, long locationId, long listingId)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(listingId);

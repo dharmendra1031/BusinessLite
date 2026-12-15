@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using BusinessLite.Core.Setup;
 
 namespace BusinessLite.Wpf;
@@ -28,6 +29,25 @@ internal sealed partial class ProductListView : UserControl
         productEdit.DataContext = viewModel;
         productAdd.SetBinding(Button.CommandProperty, new System.Windows.Data.Binding(nameof(ProductListViewModel.AddCommand)));
         productEdit.SetBinding(Button.CommandProperty, new System.Windows.Data.Binding(nameof(ProductListViewModel.EditCommand)));
+        productGrid.MouseDoubleClick += (_, _) =>
+        {
+            if (SelectedProduct is not null && productEdit.Command.CanExecute(null)) productEdit.Command.Execute(null);
+        };
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.IsRepeat) return;
+            if (PageElements.HandleSearchShortcut(e, productSearch)) return;
+            if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.N)
+            {
+                e.Handled = true;
+                if (productAdd.Command.CanExecute(null)) productAdd.Command.Execute(null);
+            }
+            else if (e.Key == Key.Enter && productGrid.IsKeyboardFocusWithin && SelectedProduct is not null)
+            {
+                e.Handled = true;
+                if (productEdit.Command.CanExecute(null)) productEdit.Command.Execute(null);
+            }
+        };
     }
 
     internal string SearchQuery => ViewModel.SearchQuery;

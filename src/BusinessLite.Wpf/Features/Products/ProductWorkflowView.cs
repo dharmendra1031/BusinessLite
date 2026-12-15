@@ -27,6 +27,9 @@ internal sealed class ProductWorkflowView(
 
     public void ShowOutcome(bool success, string title, string message, ProductAction? buttonAction = null)
     {
+        // Successful product changes already have an inline status and list refresh.
+        // Keep failure and authorization feedback explicit.
+        if (success && buttonAction == ProductAction.Save) return;
         if (buttonAction is null)
         {
             feedback.ShowOutcome(success, title, message);

@@ -73,9 +73,7 @@ public sealed class DevelopmentWorkspace : IDisposable
             return Task.FromResult(new ProductOperationResult<StagedUnitEditorData?>(null,
                 ProductOperationError.AccessDenied, "Owner access denied or expired."));
         return Task.Run(() => RunCatalogueOperation<StagedUnitEditorData?>(() =>
-            new StagedUnitEditorData(session.ReadStagedAvailableUnits(scope.BusinessId, scope.LocationId),
-                session.ReadStagedProductUnits(scope.BusinessId, scope.LocationId, listingId),
-                session.ReadStagedUnitBarcodes(scope.BusinessId, scope.LocationId, listingId)), null, UnitConflict, UnitFailure));
+            session.ReadUnitEditorSnapshot(scope.BusinessId, scope.LocationId, listingId), null, UnitConflict, UnitFailure));
     }
 
     public Task<ProductOperationResult<long>> ChangeProductUnitsAsync(StagedProduct product,
@@ -577,4 +575,8 @@ public sealed class DevelopmentWorkspace : IDisposable
 }
 
 public sealed record StagedUnitEditorData(IReadOnlyList<StandardUnit> Available,
-    IReadOnlyList<StagedProductUnit> Active, IReadOnlyList<StagedUnitBarcode> Barcodes);
+    IReadOnlyList<StagedProductUnit> Active, IReadOnlyList<StagedUnitBarcode> Barcodes)
+{
+    public long ProductRevision { get; init; }
+    public long? BasePrice { get; init; }
+}

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Input;
 using BusinessLite.Core.Products;
 using BusinessLite.Core.Setup;
 
@@ -9,7 +10,7 @@ namespace BusinessLite.Wpf;
 internal sealed partial class ProductUnitsWindow : Window
 {
     private readonly DevelopmentWorkspace workspace;
-    private readonly StagedProduct product;
+    private StagedProduct product;
     private bool busy;
     private bool loaded;
     private StagedUnitEditorData? editorData;
@@ -28,7 +29,19 @@ internal sealed partial class ProductUnitsWindow : Window
         numerator.TextChanged += (_, _) => UpdateConversionPreview();
         denominator.TextChanged += (_, _) => UpdateConversionPreview();
         UpdateConversionPreview();
-        Loaded += LoadUnits;
+        Loaded += async (_, _) => await ReloadAsync();
+        barcodeInput.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter || e.IsRepeat) return;
+            e.Handled = true;
+            AddBarcode(barcodeInput, e);
+        };
+        priceInput.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter || e.IsRepeat) return;
+            e.Handled = true;
+            SavePrice(priceInput, e);
+        };
         Closing += (_, args) => { if (busy) args.Cancel = true; };
     }
 
@@ -57,9 +70,10 @@ internal sealed partial class ProductUnitsWindow : Window
         conversionPreview.Text = "1 " + conversion.UnitCode + " = " + quantity + " " + product.BaseUnitCode;
     }
 
-    private async void LoadUnits(object sender, RoutedEventArgs args)
+    private async Task ReloadAsync(long? selectedId = null)
     {
-        if (loaded || busy) return;
+        if (busy) return;
+        loaded = false;
         SetBusy(true);
         try
         {
@@ -68,13 +82,15 @@ internal sealed partial class ProductUnitsWindow : Window
             if (result.Succeeded && result.Value is { } data)
             {
                 editorData = data;
+                product = product with { Revision = data.ProductRevision, SellingPricePaise = data.BasePrice };
                 int baseTicks = data.Active.Single(u => u.IsBase).TicksPerUnit;
                 unitGrid.ItemsSource = data.Active.Select(u => new UnitDisplay(u, product.BaseUnitCode,
                     baseTicks, product.SellingPricePaise, data.Barcodes.Count(b => b.ProductUnitId == u.Id))).ToArray();
                 unitChoice.ItemsSource = data.Available.Where(u => u.Code != product.BaseUnitCode).ToArray();
                 unitChoice.SelectedIndex = 0;
                 loaded = true;
-                unitGrid.SelectedIndex = 0;
+                unitGrid.SelectedItem = unitGrid.Items.Cast<UnitDisplay>().FirstOrDefault(x => x.Source.Id == selectedId)
+                    ?? unitGrid.Items.Cast<UnitDisplay>().FirstOrDefault();
                 message.Text = "Select a unit to manage conversion, price or barcode.";
             }
             else
@@ -173,18 +189,26 @@ internal sealed partial class ProductUnitsWindow : Window
     private async Task SaveCatalogueAsync(Func<Task<ProductOperationResult<long>>> operation,
         string successMessage = "Changes saved.")
     {
+        long? selectedId = (unitGrid.SelectedItem as UnitDisplay)?.Source.Id;
+        bool saved = false;
         SetBusy(true);
         try
         {
             var result = await operation();
-            Changed = result.Succeeded;
+            saved = result.Succeeded;
+            Changed |= saved;
             AccessDenied = result.Error == ProductOperationError.AccessDenied;
-            message.Text = result.Message ?? successMessage;
+            message.Text = result.Message ?? (saved ? successMessage : "Changes not confirmed.");
             if (result.Error == ProductOperationError.Unavailable)
                 loaded = false; // Do not retry a stale or unconfirmed operation.
         }
         finally { SetBusy(false); }
-        if (Changed || AccessDenied) Close();
+        if (AccessDenied) { Close(); return; }
+        if (saved)
+        {
+            await ReloadAsync(selectedId);
+            if (loaded) message.Text = successMessage;
+        }
     }
 
     private void SetBusy(bool value)
