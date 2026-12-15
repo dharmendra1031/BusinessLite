@@ -154,12 +154,12 @@ internal sealed partial class ExchangeWindow : Window
         basket.ItemsSource = cart.Lines.Select(x => new CartRow(x)).ToArray();
         var quote = Quote;
         long refundCash = Math.Min(quote.AmountToRefund, originalState.Entries.Where(x => x.Method == "Cash").Sum(x => x.Amount));
-        quoteText.Text = "Replacement: " + Money(quote.ReplacementTotal) + " | Old debt adjustment: " + Money(quote.OriginalDebtAdjustment) +
-            "\nCredit applied: " + Money(quote.CreditToReplacement) + " | Collect: " + Money(quote.AmountToCollect) +
-            "\nRefund: " + Money(quote.AmountToRefund) + " (Cash " + Money(refundCash) + ", UPI " + Money(quote.AmountToRefund - refundCash) + ")";
+        quoteText.Text = ShopUi.Text("Replacement: ", "नया सामान: ") + Money(quote.ReplacementTotal) + ShopUi.Text(" | Old debt adjustment: ", " | पुराना उधार कम: ") + Money(quote.OriginalDebtAdjustment) +
+            ShopUi.Text("\nCredit applied: ", "\nपुरानी रकम लगी: ") + Money(quote.CreditToReplacement) + ShopUi.Text(" | Collect: ", " | पैसे लेने हैं: ") + Money(quote.AmountToCollect) +
+            ShopUi.Text("\nRefund: ", "\nपैसे वापस: ") + Money(quote.AmountToRefund) + ShopUi.Text(" (Cash ", " (नकद ") + Money(refundCash) + ", UPI " + Money(quote.AmountToRefund - refundCash) + ")";
         SetPayment(false);
         save.IsEnabled = Ready && cart.Lines.Count > 0;
-        status.Text = "Add replacements. UPI is recorded only after actual transfer.";
+        status.Text = ShopUi.Text("Add replacements. UPI is recorded only after actual transfer.", "नया सामान जोड़ें। UPI का रिकॉर्ड असली लेनदेन के बाद ही करें।");
     }
 
     private async void SaveClick(object sender, RoutedEventArgs e)
@@ -171,7 +171,7 @@ internal sealed partial class ExchangeWindow : Window
             receivedCash = QuantityConversion.ParseScaled(cash.Text, 100, QuantityConversion.MaximumLinePaise);
             receivedUpi = QuantityConversion.ParseScaled(upi.Text, 100, QuantityConversion.MaximumLinePaise);
             if (checked(receivedCash + receivedUpi) != Quote.AmountToCollect || confirmed.IsChecked != true)
-                throw new ArgumentException("Confirm the actual goods and exact payment difference.");
+                throw new ArgumentException(ShopUi.Text("Confirm the actual goods and exact payment difference.", "सामान और सही रकम की पुष्टि करें।"));
         }
         catch (ArgumentException ex) { status.Text = ex.Message; return; }
         Attempted = true;

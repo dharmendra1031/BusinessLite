@@ -26,16 +26,46 @@ internal sealed partial class OrderDetailsWindow : Window
         correctionPanel.Visibility = settlement.ReturnQuantities.All(x => x.Returned == 0) && scope.Modules.HasFlag(ShopModules.CustomerCredit) ? Visibility.Visible : Visibility.Collapsed;
         returnPanel.Visibility = !settlement.Returned && !settlement.HasExchange && scope.Modules.HasFlag(ShopModules.SalesReturn) ? Visibility.Visible : Visibility.Collapsed;
         returnSummary.Text = "Select an item and enter return quantity in its original unit, or return all remaining items.";
-        heading.Text = "Invoice " + invoice.Number;
-        customer.Text = (string.IsNullOrWhiteSpace(invoice.Customer) ? "Walk-in customer" : invoice.Customer) + " • " + invoice.Date;
+        heading.Text = ShopUi.Text("Invoice ", "बिल ") + invoice.Number;
+        customer.Text = (string.IsNullOrWhiteSpace(invoice.Customer) ? ShopUi.Text("Walk-in customer", "सामान्य ग्राहक") : invoice.Customer) + " • " + invoice.Date;
         summary.Text = $"Original {Money(invoice.Total)}    |    Net sale {Money(settlement.Total)}    |    Received {Money(settlement.Received)}    |    Outstanding {Money(settlement.Outstanding)}    |    {settlement.PaymentStatus}";
         items.ItemsSource = invoice.Lines.Select(x => new ItemRow(x, Money(x.RatePaise), Money(x.TotalPaise), settlement.ReturnQuantities.Single(q => q.Number == x.Number))).ToArray();
         payments.Text = $"Original billing: {Money(invoice.Cash + invoice.Upi + invoice.ExchangeCreditPaise)}    |    Net payments after billing: {Money(settlement.Received - invoice.Cash - invoice.Upi - invoice.ExchangeCreditPaise)}";
         paymentHistory.ItemsSource = settlement.Entries.Select(x => new PaymentRow(x, Money(x.Amount))).ToArray();
+        items.SelectionChanged += (_, _) =>
+        {
+            returnQuantity.Clear();
+            RefreshReturnPreview();
+        };
+        returnQuantity.TextChanged += (_, _) => RefreshReturnPreview();
+        RefreshReturnPreview();
         Closing += (_, e) => { if (busy) e.Cancel = true; };
     }
 
     private string Money(long value) => scope.Currency + " " + ProductApplicationService.FormatPrice(value);
+    private void RefreshReturnPreview()
+    {
+        if (returnPanel.Visibility != Visibility.Visible) return;
+        bool valid = false;
+        if (items.SelectedItem is ItemRow { Returned: false } row)
+        {
+            try
+            {
+                long ticks = string.IsNullOrWhiteSpace(returnQuantity.Text) ? row.State.Remaining :
+                    QuantityConversion.ParseScaled(returnQuantity.Text, row.State.Scale, QuantityConversion.MaximumQuantityTicks);
+                long value = settlement.QuoteReturnPayable(row.State.Quote(ticks).Net);
+                long refund = Math.Max(0, value - settlement.Outstanding);
+                returnSummary.Text = row.Name + " | " + ShopUi.Text("Return value: ", "वापसी की रकम: ") + Money(value) +
+                    ShopUi.Text(" | Refund: ", " | पैसे वापस: ") + Money(refund) +
+                    ShopUi.Text(" | Debt reduction: ", " | उधार कम: ") + Money(value - refund);
+                valid = true;
+            }
+            catch (ArgumentException ex) { returnSummary.Text = ex.Message; }
+        }
+        else returnSummary.Text = ShopUi.Text("Choose an item to see its return amount.", "वापसी की रकम देखने के लिए सामान चुनें।");
+        returnLine.IsEnabled = exchangeLine.IsEnabled = valid && !busy;
+    }
+
     private void PaymentSelected(object sender, SelectionChangedEventArgs e)
     {
         if (reverse is not null) reverse.IsEnabled = !busy && settlement.ReturnedLines.Count == 0 &&
@@ -68,7 +98,7 @@ internal sealed partial class OrderDetailsWindow : Window
     private void ExchangeLineClick(object sender, RoutedEventArgs e)
     {
         if (items.SelectedItem is not ItemRow { Returned: false } row)
-        { returnStatus.Text = "Select an item with remaining quantity."; return; }
+        { returnStatus.Text = ShopUi.Text("Select an item with remaining quantity.", "बचा हुआ सामान चुनें।"); return; }
         OpenExchange(row);
     }
 
@@ -78,10 +108,10 @@ internal sealed partial class OrderDetailsWindow : Window
     {
         if (busy || settlement.Returned || settlement.HasExchange || !scope.Modules.HasFlag(ShopModules.SalesReturn)) return;
         string memo = returnReason.Text.Trim();
-        if (memo.Length == 0) { returnStatus.Text = "Enter an exchange reason."; return; }
+        if (memo.Length == 0) { returnStatus.Text = ShopUi.Text("Enter an exchange reason.", "सामान बदलने का कारण भरें।"); return; }
         long? quantity = null;
         long value = settlement.Total;
-        string description = "All remaining items";
+        string description = ShopUi.Text("All remaining items", "सभी बचे सामान");
         if (item is not null)
         {
             try
@@ -107,7 +137,7 @@ internal sealed partial class OrderDetailsWindow : Window
     private async void ReturnLineClick(object sender, RoutedEventArgs e)
     {
         if (items.SelectedItem is not ItemRow { Returned: false } row)
-        { returnStatus.Text = "Select an item that has not been returned."; return; }
+        { returnStatus.Text = ShopUi.Text("Select an item that has not been returned.", "वापसी योग्य सामान चुनें।"); return; }
         await ReturnAsync(row);
     }
 
@@ -115,7 +145,7 @@ internal sealed partial class OrderDetailsWindow : Window
     {
         if (busy || settlement.Returned || settlement.HasExchange || !scope.Modules.HasFlag(ShopModules.SalesReturn)) return;
         string memo = returnReason.Text.Trim();
-        if (memo.Length == 0) { returnStatus.Text = "Enter return reason."; return; }
+        if (memo.Length == 0) { returnStatus.Text = ShopUi.Text("Enter return reason.", "वापसी का कारण भरें।"); return; }
         long? quantity = null;
         long value = settlement.Total;
         if (item is not null)
@@ -131,10 +161,16 @@ internal sealed partial class OrderDetailsWindow : Window
         long refund = Math.Max(0, value - settlement.Outstanding);
         long cash = Math.Min(refund, settlement.Entries.Where(x => x.Method == "Cash").Sum(x => x.Amount));
         long upi = refund - cash;
-        if (!ActionFeedback.Confirm(this, (item is null ? "Return all remaining items" : "Return " + item.Name + " (" + QuantityConversion.FormatQuantity((decimal)quantity!.Value / item.State.Scale) + " " + item.Unit + ")") +
-            " to sellable stock where tracked? Return value " + Money(value) + ", debt adjustment " + Money(value - refund) +
-            ", cash refund " + Money(cash) + ", UPI refund " + Money(upi) + ". Confirm actual goods and refund; no bank transfer is initiated.",
-            "Confirm sales return")) return;
+        string goods = item is null ? ShopUi.Text("All remaining items", "सभी बचे सामान") :
+            item.Name + " (" + QuantityConversion.FormatQuantity((decimal)quantity!.Value / item.State.Scale) + " " + item.Unit + ")";
+        if (!ActionFeedback.Confirm(this, goods +
+            ShopUi.Text("\nReturn to sellable stock where tracked. Confirm goods are suitable for resale.", "\nस्टॉक रखने वाले सामान को बिक्री योग्य स्टॉक में वापस जोड़ा जाएगा। पुष्टि करें कि सामान दोबारा बेचने योग्य है।") +
+            ShopUi.Text("\nReturn value: ", "\nवापसी रकम: ") + Money(value) +
+            ShopUi.Text("\nDebt reduction: ", "\nउधार कम: ") + Money(value - refund) +
+            ShopUi.Text("\nCash refund: ", "\nनकद वापस: ") + Money(cash) +
+            ShopUi.Text("\nUPI refund: ", "\nUPI वापस: ") + Money(upi) +
+            ShopUi.Text("\nConfirm actual goods and refund. No bank transfer is initiated.", "\nसामान और वास्तविक पैसे वापस करने की पुष्टि करें। बैंक या UPI अपने आप पैसे नहीं भेजेगा।"),
+            ShopUi.Text("Confirm sales return", "सामान वापसी की पुष्टि"))) return;
         busy = true;
         returnPanel.IsEnabled = correctionPanel.IsEnabled = items.IsEnabled = false;
         bool done = false;

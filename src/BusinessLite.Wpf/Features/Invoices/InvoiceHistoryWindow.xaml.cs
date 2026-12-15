@@ -132,7 +132,7 @@ internal sealed partial class InvoiceHistoryWindow : Window
             return;
         }
         activeSearch = search.Text;
-        activePayment = (paymentFilter.SelectedItem as ComboBoxItem)?.Content as string ?? "All";
+        activePayment = (paymentFilter.SelectedItem as ComboBoxItem)?.Tag as string ?? "All";
         activeFrom = from;
         activeTo = to;
         await LatestAsync();
@@ -371,6 +371,13 @@ internal sealed partial class InvoiceHistoryWindow : Window
         public string Total => ProductApplicationService.FormatPrice(Source.Total);
         public string Received => ProductApplicationService.FormatPrice(Source.Received);
         public string Balance => ProductApplicationService.FormatPrice(Source.Balance);
-        public string PaymentStatus => Source.PaymentStatus;
+        public string PaymentStatus => Source.PaymentStatus switch
+        {
+            "Paid" => ShopUi.Text("Paid", "पूरे पैसे मिले"),
+            "Partial" => ShopUi.Text("Partial", "कुछ पैसे बाकी"),
+            "Unpaid" => ShopUi.Text("Unpaid", "पूरा उधार"),
+            "Returned" => ShopUi.Text("Returned", "वापस हुआ"),
+            _ => Source.PaymentStatus
+        };
     }
 }

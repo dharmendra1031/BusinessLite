@@ -21,12 +21,12 @@ internal sealed partial class CollectOrderWindow : Window
         this.scope = scope;
         this.state = state;
         InitializeComponent();
-        heading.Text = "Invoice " + state.Number;
-        balance.Text = "Outstanding: " + state.Currency + " " + ProductApplicationService.FormatPrice(state.Balance);
+        heading.Text = ShopUi.Text("Invoice ", "बिल ") + state.Number;
+        balance.Text = ShopUi.Text("Outstanding: ", "बाकी पैसे: ") + state.Currency + " " + ProductApplicationService.FormatPrice(state.Balance);
         amount.Text = ProductApplicationService.FormatPrice(state.Balance);
         if (scope.Modules.HasFlag(ShopModules.CashRegister))
         {
-            status.Text = "Cash payments require an open cash register.";
+            status.Text = ShopUi.Text("Cash payments require an open cash register.", "नकद जमा करने से पहले गल्ला खोलें।");
         }
         Loaded += (_, _) => { amount.Focus(); amount.SelectAll(); };
         Closing += (_, e) => { if (busy) e.Cancel = true; };
@@ -35,16 +35,16 @@ internal sealed partial class CollectOrderWindow : Window
     private async void SaveClick(object sender, RoutedEventArgs e)
     {
         if (busy) return;
-        string mode = (method.SelectedItem as ComboBoxItem)?.Content as string ?? "";
+        string mode = (method.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
         if (!decimal.TryParse(amount.Text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)
             || value <= 0 || value > state.Balance / 100m || decimal.Truncate(value * 100m) != value * 100m
             || received.IsChecked != true || mode is not ("Cash" or "UPI"))
-        { status.Text = "Enter a positive amount within outstanding (maximum two decimals) and confirm receipt."; return; }
+        { status.Text = ShopUi.Text("Enter a positive amount within outstanding (maximum two decimals) and confirm receipt.", "बाकी रकम से अधिक पैसे न भरें। सही रकम और पैसे मिलने की पुष्टि करें।"); return; }
         long paise = (long)(value * 100m);
         busy = true;
         attempted = true;
         amount.IsEnabled = method.IsEnabled = received.IsEnabled = save.IsEnabled = cancel.IsEnabled = false;
-        status.Text = "Saving payment...";
+        status.Text = ShopUi.Text("Saving payment...", "पैसे जमा हो रहे हैं...");
         bool done = false;
         try
         {
@@ -59,7 +59,7 @@ internal sealed partial class CollectOrderWindow : Window
         {
             busy = false;
             save.IsEnabled = cancel.IsEnabled = true;
-            if (attempted) save.Content = "Retry same request";
+            if (attempted) save.Content = ShopUi.Text("Retry same request", "उसी भुगतान को फिर जांचें");
         }
         if (done) DialogResult = true;
         else if (AccessDenied) Close();
