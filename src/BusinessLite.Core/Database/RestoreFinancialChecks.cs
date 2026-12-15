@@ -100,20 +100,21 @@ internal static class RestoreFinancialChecks
             cmd.CommandText = sql;
             if (Convert.ToInt64(cmd.ExecuteScalar()) != 0) throw new InvalidDataException(message);
         }
+        bool v10 = DocumentPayable.HasRoundOff(db, tx);
         // Use the same sale balance and return/exchange rules as live reports.
         Require($"""
             WITH balances AS MATERIALIZED (
-                SELECT {FullSaleReturn.NetTotal} AS Net,
+                SELECT {FullSaleReturn.NetTotalFor(v10)} AS Net,
                     COALESCE((SELECT SUM(CASE WHEN p.Direction='OUT' THEN -a.AppliedPaise ELSE a.AppliedPaise END)
                         FROM PaymentAllocations a JOIN Payments p ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
-                        WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id),0)+{ExchangeCredit.Net} AS Received,
-                    CASE WHEN {FullSaleReturn.InvalidLinks} OR
+                        WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id),0)+{ExchangeCredit.NetFor(v10)} AS Received,
+                    CASE WHEN {FullSaleReturn.InvalidLinksFor(v10)} OR
                         EXISTS(SELECT 1 FROM PaymentAllocations a LEFT JOIN Payments p
                             ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
                             WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id AND
                             (p.Id IS NULL OR p.PartyId IS NOT d.PartyId OR p.LocationId<>d.LocationId
                             OR p.Currency<>d.Currency OR a.AppliedPaise<>p.AmountPaise
-                            OR NOT ({CollectionReversal.ValidSalePayment} OR {FullSaleReturn.ValidRefund})
+                            OR NOT ({CollectionReversal.ValidSalePayment} OR {FullSaleReturn.ValidRefundFor(v10)})
                             OR (SELECT COUNT(*) FROM PaymentAllocations ax WHERE ax.BusinessId=p.BusinessId AND ax.PaymentId=p.Id)<>1))
                         THEN 1 ELSE 0 END AS Invalid
                 FROM Documents d WHERE d.Type='Sale' AND d.State='Posted'

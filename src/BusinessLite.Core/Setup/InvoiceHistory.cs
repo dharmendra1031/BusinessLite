@@ -20,7 +20,7 @@ internal sealed record InvoiceLine(int Number, string Name, decimal Quantity, st
 internal sealed record InvoiceSnapshot(string Merchant, string Address, string Phone, string Number, string Date,
     string Currency, string Customer, string Layout, long Subtotal, long Discount, long Total,
     long Cash, long Upi, long Tender, long Change, long Outstanding, string DueDate,
-    IReadOnlyList<InvoiceLine> Lines, long ExchangeCreditPaise = 0);
+    IReadOnlyList<InvoiceLine> Lines, long ExchangeCreditPaise = 0, long RoundOffPaise = 0);
 
 public sealed partial class OwnerPreviewSession
 {
@@ -73,9 +73,10 @@ public sealed partial class OwnerPreviewSession
             RequireInvoiceScope(db, tx, scope);
             using var cmd = db.CreateCommand();
             cmd.Transaction = tx;
-            cmd.CommandText = """
-                SELECT Id,Series,Number,BusinessDate,COALESCE(PartyNameSnapshot,''),TotalPaise
-                FROM Documents WHERE BusinessId=$b AND LocationId=$l AND Type='Sale' AND State='Posted'
+            bool v10 = DocumentPayable.HasRoundOff(db, tx);
+            cmd.CommandText = $"""
+                SELECT Id,Series,Number,BusinessDate,COALESCE(PartyNameSnapshot,''),{DocumentPayable.Sql("d", v10)}
+                FROM Documents d WHERE BusinessId=$b AND LocationId=$l AND Type='Sale' AND State='Posted'
                     AND Id<$before ORDER BY Id DESC LIMIT 51;
                 """;
             cmd.Parameters.AddWithValue("$b", scope.BusinessId);
@@ -112,22 +113,23 @@ public sealed partial class OwnerPreviewSession
             cmd.Parameters.AddWithValue("$currency", scope.Currency);
             cmd.Parameters.AddWithValue("$from", (object?)from?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$to", (object?)to?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? DBNull.Value);
+            bool v10 = DocumentPayable.HasRoundOff(db, tx);
             string query = $"""
                 WITH orders AS MATERIALIZED (
                     SELECT d.Id,d.Series||'-'||d.Number AS InvoiceNo,d.BusinessDate,
-                        COALESCE(d.PartyNameSnapshot,'') AS Customer,{FullSaleReturn.NetTotal} AS TotalPaise,
+                        COALESCE(d.PartyNameSnapshot,'') AS Customer,{FullSaleReturn.NetTotalFor(v10)} AS TotalPaise,
                         {FullSaleReturn.Returned} AS Returned,
                         COALESCE((SELECT SUM(CASE WHEN p.Direction='OUT' THEN -a.AppliedPaise ELSE a.AppliedPaise END)
                             FROM PaymentAllocations a JOIN Payments p ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
                             WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id
-                                ),0)+{ExchangeCredit.Net} AS Received,
-                        CASE WHEN {FullSaleReturn.InvalidLinks}
+                                ),0)+{ExchangeCredit.NetFor(v10)} AS Received,
+                        CASE WHEN {FullSaleReturn.InvalidLinksFor(v10)}
                         OR EXISTS(SELECT 1 FROM PaymentAllocations a LEFT JOIN Payments p
                             ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
                             WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id AND
                             (p.Id IS NULL OR p.PartyId IS NOT d.PartyId OR p.LocationId<>d.LocationId
                             OR p.Currency<>d.Currency OR a.AppliedPaise<>p.AmountPaise
-                            OR NOT ({CollectionReversal.ValidSalePayment} OR {FullSaleReturn.ValidRefund})
+                            OR NOT ({CollectionReversal.ValidSalePayment} OR {FullSaleReturn.ValidRefundFor(v10)})
                             OR (SELECT COUNT(*) FROM PaymentAllocations ax WHERE ax.BusinessId=p.BusinessId AND ax.PaymentId=p.Id)<>1))
                         OR d.Currency<>$currency THEN 1 ELSE 0 END AS Invalid
                     FROM Documents d LEFT JOIN Parties party ON party.BusinessId=d.BusinessId AND party.Id=d.PartyId
@@ -202,15 +204,17 @@ public sealed partial class OwnerPreviewSession
             cmd.Parameters.AddWithValue("$b", scope.BusinessId);
             cmd.Parameters.AddWithValue("$l", scope.LocationId);
             cmd.Parameters.AddWithValue("$id", id);
+            bool v10 = DocumentPayable.HasRoundOff(db, tx);
+            string roundOffSql = v10 ? "COALESCE(d.RoundOffPaise,0)" : "0";
             cmd.CommandText = $"""
                 SELECT r.MerchantName,COALESCE(r.Address,''),COALESCE(r.Phone,''),d.Series,d.Number,d.BusinessDate,
                     d.Currency,COALESCE(d.PartyNameSnapshot,''),r.Layout,d.SubtotalPaise,d.DiscountPaise,d.TotalPaise,
-                    COALESCE(d.CreditDueDate,''),d.RequestKey,d.RequestHash,d.PartyId,{ExchangeCredit.Incoming},{FullSaleReturn.InvalidLinks}
+                    COALESCE(d.CreditDueDate,''),d.RequestKey,d.RequestHash,d.PartyId,{ExchangeCredit.IncomingFor(v10)},{FullSaleReturn.InvalidLinksFor(v10)},{roundOffSql}
                 FROM Documents d JOIN ReceiptProfiles r ON r.BusinessId=d.BusinessId AND r.Id=d.ReceiptProfileId
                 WHERE d.BusinessId=$b AND d.LocationId=$l AND d.Id=$id AND d.Type='Sale' AND d.State='Posted';
                 """;
             string merchant, address, phone, number, date, currency, customer, layout, due, key, hash;
-            long subtotal, discount, total, exchangeCredit;
+            long subtotal, discount, total, exchangeCredit, roundOff;
             long? party;
             using (var row = cmd.ExecuteReader())
             {
@@ -231,7 +235,8 @@ public sealed partial class OwnerPreviewSession
                 hash = row.GetString(14);
                 party = row.IsDBNull(15) ? null : row.GetInt64(15);
                 exchangeCredit = row.GetInt64(16);
-                if (row.GetInt64(17) != 0 || exchangeCredit < 0 || exchangeCredit > total)
+                roundOff = row.GetInt64(18);
+                if (row.GetInt64(17) != 0 || exchangeCredit < 0 || exchangeCredit > total + roundOff)
                     throw new InvalidOperationException("Invoice links require reconciliation.");
             }
             cmd.Parameters.RemoveAt("$l");
@@ -284,11 +289,12 @@ public sealed partial class OwnerPreviewSession
                     else throw new InvalidOperationException("Duplicate or unsupported original payment.");
                 }
             }
-            var allocation = SaleSettlement.Calculate(total - exchangeCredit, cash, upi, tender, due.Length > 0, upi > 0);
+            long payable = checked(total + roundOff);
+            var allocation = SaleSettlement.Calculate(payable - exchangeCredit, cash, upi, tender, due.Length > 0, upi > 0);
             if (allocation.ChangePaise != change || (allocation.OutstandingPaise > 0 && customer.Length == 0))
                 throw new InvalidOperationException("Original settlement requires reconciliation.");
             return new(merchant, address, phone, number, date, currency, customer, layout, subtotal, discount,
-                total, cash, upi, tender, change, allocation.OutstandingPaise, due, lines.AsReadOnly(), exchangeCredit);
+                payable, cash, upi, tender, change, allocation.OutstandingPaise, due, lines.AsReadOnly(), exchangeCredit, roundOff);
         }
     }
 }

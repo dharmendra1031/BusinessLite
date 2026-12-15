@@ -185,19 +185,20 @@ internal static class PartyLedgerService
         string locationFilter = allLocations ? "1=1" : "d.LocationId=$l";
         // Individual statements are chronological; bulk totals do not need sorting.
         string ordering = party.HasValue ? "ORDER BY d.BusinessDate,d.Id" : "";
+        bool v10 = DocumentPayable.HasRoundOff(db, tx);
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = $"""
-            SELECT d.Id,d.Type,d.Series,d.Number,d.BusinessDate,{FullSaleReturn.NetTotal},
-                COALESCE(SUM(CASE WHEN d.Type='Sale' AND p.Direction='OUT' THEN -a.AppliedPaise ELSE a.AppliedPaise END),0)+CASE WHEN d.Type='Sale' THEN {ExchangeCredit.Net} ELSE 0 END,
+            SELECT d.Id,d.Type,d.Series,d.Number,d.BusinessDate,{FullSaleReturn.NetTotalFor(v10)},
+                COALESCE(SUM(CASE WHEN d.Type='Sale' AND p.Direction='OUT' THEN -a.AppliedPaise ELSE a.AppliedPaise END),0)+CASE WHEN d.Type='Sale' THEN {ExchangeCredit.NetFor(v10)} ELSE 0 END,
                 MAX(CASE WHEN a.Id IS NOT NULL AND
                     (p.Id IS NULL OR p.PartyId IS NOT d.PartyId OR p.LocationId<>d.LocationId OR
                     p.Currency<>d.Currency OR a.AppliedPaise<>p.AmountPaise OR
                     (SELECT COUNT(*) FROM PaymentAllocations ax WHERE ax.BusinessId=p.BusinessId AND ax.PaymentId=p.Id)<>1 OR
-                    (d.Type='Sale' AND NOT ({CollectionReversal.ValidSalePayment} OR {FullSaleReturn.ValidRefund})) OR
+                    (d.Type='Sale' AND NOT ({CollectionReversal.ValidSalePayment} OR {FullSaleReturn.ValidRefundFor(v10)})) OR
                     (d.Type='PurchaseInvoice' AND (p.Direction<>'OUT' OR p.Purpose NOT IN ('Purchase','SupplierPayment'))))
                     THEN 1 ELSE 0 END),
-                {FullSaleReturn.InvalidLinks},
+                {FullSaleReturn.InvalidLinksFor(v10)},
                 d.Currency,d.CreditDueDate,d.PartyId
             FROM Documents d
             LEFT JOIN PaymentAllocations a ON a.BusinessId=d.BusinessId AND a.DocumentId=d.Id

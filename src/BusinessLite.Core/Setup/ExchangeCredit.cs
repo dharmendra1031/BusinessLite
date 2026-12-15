@@ -28,4 +28,16 @@ internal static class ExchangeCredit
     internal const string Net = "(" + Incoming + "-" + Outgoing + ")";
     internal const string IncomingLinkCount = "COALESCE((SELECT SUM(CASE WHEN c.Id IS NULL THEN 1 ELSE 2 END) " + Pair + " AND n.Id=d.Id),0)";
     internal const string HasExchange = "EXISTS(SELECT 1 " + Pair + " AND (n.Id=d.Id OR o.Id=d.Id))";
+
+    private static readonly string RoundedPair = Pair
+        .Replace("r.TotalPaise", BusinessLite.Core.Database.DocumentPayable.Sql("r", true), StringComparison.Ordinal)
+        .Replace("n.TotalPaise", BusinessLite.Core.Database.DocumentPayable.Sql("n", true), StringComparison.Ordinal);
+
+    private static string For(string expression, bool v10) => v10
+        ? expression.Replace(Pair, RoundedPair, StringComparison.Ordinal) : expression;
+    internal static string IncomingFor(bool v10) => For(Incoming, v10);
+    internal static string OutgoingFor(bool v10) => For(Outgoing, v10);
+    internal static string NetFor(bool v10) => For(Net, v10);
+    internal static string IncomingLinkCountFor(bool v10) => For(IncomingLinkCount, v10);
+    internal static string HasExchangeFor(bool v10) => For(HasExchange, v10);
 }

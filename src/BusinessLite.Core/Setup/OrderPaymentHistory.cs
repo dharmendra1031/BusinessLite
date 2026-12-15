@@ -6,8 +6,14 @@ using Microsoft.Data.Sqlite;
 namespace BusinessLite.Core.Setup;
 
 internal sealed record OrderPaymentEntry(long Id, string CreatedUtc, string Method, string Purpose, long Amount, bool Reversed);
-internal sealed record OrderPaymentHistory(long Total, long Received, IReadOnlyList<OrderPaymentEntry> Entries, bool Returned, IReadOnlyList<int> ReturnedLines, IReadOnlyList<ReturnQuantityState> ReturnQuantities, bool HasExchange)
+internal sealed record OrderPaymentHistory(long Total, long Received, IReadOnlyList<OrderPaymentEntry> Entries, bool Returned, IReadOnlyList<int> ReturnedLines, IReadOnlyList<ReturnQuantityState> ReturnQuantities, bool HasExchange, bool RoundedCash = false)
 {
+    public long RawRemaining => ReturnQuantities.Sum(x => x.RemainingNet);
+    public long QuoteReturnPayable(long rawAmount)
+    {
+        long original = ReturnQuantities.Sum(x => x.Net);
+        return CashRoundOff.ReturnPayable(original, original - RawRemaining, rawAmount, RoundedCash);
+    }
     public long Outstanding => Total - Received;
     public string PaymentStatus => Returned ? "Returned" : new InvoiceBalance(Total, Received).PaymentStatus;
 }
@@ -33,7 +39,7 @@ public sealed partial class OwnerPreviewSession
         }
     }
 
-    private static OrderPaymentHistory ReadOrderPaymentHistoryCore(SqliteConnection db, SqliteTransaction tx,
+    internal static OrderPaymentHistory ReadOrderPaymentHistoryCore(SqliteConnection db, SqliteTransaction tx,
         OwnerBusinessPreview scope, long documentId)
     {
         using var cmd = db.CreateCommand();
@@ -41,14 +47,16 @@ public sealed partial class OwnerPreviewSession
         cmd.Parameters.AddWithValue("$b", scope.BusinessId);
         cmd.Parameters.AddWithValue("$l", scope.LocationId);
         cmd.Parameters.AddWithValue("$doc", documentId);
+        bool v10 = DocumentPayable.HasRoundOff(db, tx);
+        string roundedPolicy = v10 ? "d.RoundOffPaise IS NOT NULL" : "0";
         cmd.CommandText = $"""
-            SELECT {FullSaleReturn.NetTotal},d.Currency,{FullSaleReturn.InvalidLinks},{FullSaleReturn.Returned},
-                {ExchangeCredit.Incoming},{ExchangeCredit.Outgoing},{ExchangeCredit.HasExchange}
+            SELECT {FullSaleReturn.NetTotalFor(v10)},d.Currency,{FullSaleReturn.InvalidLinksFor(v10)},{FullSaleReturn.Returned},
+                {ExchangeCredit.IncomingFor(v10)},{ExchangeCredit.OutgoingFor(v10)},{ExchangeCredit.HasExchangeFor(v10)}, {roundedPolicy}
             FROM Documents d WHERE d.BusinessId=$b AND d.LocationId=$l AND d.Id=$doc
                 AND d.Type='Sale' AND d.State='Posted';
             """;
         long total;
-        bool returned, hasExchange;
+        bool returned, hasExchange, roundedCash;
         long incoming, outgoing;
         using (var row = cmd.ExecuteReader())
         {
@@ -60,13 +68,14 @@ public sealed partial class OwnerPreviewSession
             incoming = row.GetInt64(4);
             outgoing = row.GetInt64(5);
             hasExchange = row.GetInt64(6) != 0;
+            roundedCash = row.GetInt64(7) != 0;
         }
         cmd.CommandText = $"""
             SELECT p.Id,p.CreatedUtc,p.Method,CASE WHEN p.RequestKey LIKE 'return-refund:%' THEN 'ReturnRefund' ELSE p.Purpose END,
                 CASE WHEN p.Direction='OUT' THEN -a.AppliedPaise ELSE a.AppliedPaise END,
                 CASE WHEN p.Id IS NULL OR p.PartyId IS NOT d.PartyId OR p.LocationId<>d.LocationId
                     OR p.Currency<>d.Currency OR p.AmountPaise<>a.AppliedPaise
-                    OR NOT ({CollectionReversal.ValidSalePayment} OR {FullSaleReturn.ValidRefund})
+                    OR NOT ({CollectionReversal.ValidSalePayment} OR {FullSaleReturn.ValidRefundFor(v10)})
                     OR (SELECT COUNT(*) FROM PaymentAllocations ax WHERE ax.BusinessId=p.BusinessId AND ax.PaymentId=p.Id)<>1
                     THEN 1 ELSE 0 END,
                 EXISTS(SELECT 1 FROM Payments r WHERE r.BusinessId=p.BusinessId AND r.RequestKey='collection-reversal:'||p.Id)
@@ -122,10 +131,13 @@ public sealed partial class OwnerPreviewSession
                 quantities.Add(q);
             }
         }
-        if (quantities.Count == 0 || quantities.Sum(x => x.RemainingNet) != total ||
+        long originalRaw = quantities.Sum(x => x.Net);
+        long remainingRaw = quantities.Sum(x => x.RemainingNet);
+        long expectedTotal = CashRoundOff.ReturnPayable(originalRaw, originalRaw - remainingRaw, remainingRaw, roundedCash);
+        if (quantities.Count == 0 || expectedTotal != total ||
             returned != quantities.All(x => x.Remaining == 0))
             throw new InvalidOperationException("Return balance requires reconciliation.");
         var returnedLines = quantities.Where(x => x.Remaining == 0).Select(x => x.Number).ToArray();
-        return new(total, received, entries.AsReadOnly(), returned, returnedLines, quantities.AsReadOnly(), hasExchange);
+        return new(total, received, entries.AsReadOnly(), returned, returnedLines, quantities.AsReadOnly(), hasExchange, roundedCash);
     }
 }

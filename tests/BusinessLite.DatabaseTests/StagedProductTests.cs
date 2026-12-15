@@ -1053,6 +1053,41 @@ internal static class StagedProductTests
             ReadCandidate("SELECT SUM(AppliedPaise) FROM PaymentAllocations WHERE DocumentId=(SELECT Id FROM Documents WHERE RoundOffPaise IS NOT NULL);") == 3300 &&
             ReadCandidate("SELECT ChangePaise FROM Payments WHERE RequestKey='" + roundKey + ":Cash';") == 1700,
             "Rounded document, merchandise lines, payment allocation and change reconcile");
+        using (var enable = candidate.CreateCommand())
+        {
+            enable.CommandText = "UPDATE Businesses SET SalesReturnEnabled=1 WHERE Id=$b;";
+            enable.Parameters.AddWithValue("$b", x.BusinessId);
+            enable.ExecuteNonQuery();
+        }
+        OrderPaymentHistory History()
+        {
+            using var tx = candidate.BeginTransaction(deferred: true);
+            return OwnerPreviewSession.ReadOrderPaymentHistoryCore(candidate, tx, x, roundReceipt.Id);
+        }
+        long RefundPart(long quantity, long prior, long amount)
+        {
+            using var tx = candidate.BeginTransaction(deferred: false);
+            long id = OwnerPreviewSession.ReturnSaleInTransaction(candidate, tx, x, roundReceipt.Id,
+                amount, 0, "Synthetic rounded return", 1, quantityTicks: quantity, expectedReturnedTicks: prior);
+            tx.Commit();
+            return id;
+        }
+        var initial = History();
+        Check(initial.Total == 3300 && initial.Received == 3300 && initial.RawRemaining == 3318 &&
+            initial.Outstanding == 0 && initial.RoundedCash, "Rounded invoice history reconciles");
+        Reject<InvalidOperationException>(() => RefundPart(276, 0, 1656), "Wrong unrounded refund rejected");
+        RefundPart(276, 0, 1700);
+        var partial = History();
+        Check(partial.Total == 1600 && partial.Received == 1600 && partial.RawRemaining == 1662 &&
+            partial.Outstanding == 0, "Partial refund uses cumulative rounded value");
+        Reject<InvalidOperationException>(() => RefundPart(276, 0, 1700), "Stale rounded return rejected");
+        RefundPart(277, 276, 1600);
+        var complete = History();
+        Check(complete.Returned && complete.Total == 0 && complete.Received == 0 && complete.Outstanding == 0 &&
+            ReadCandidate("SELECT SUM(AmountPaise) FROM Payments WHERE Purpose='SaleRefund';") == 3300 &&
+            ReadCandidate("SELECT SUM(RoundOffPaise) FROM Documents WHERE Type='SaleReturn';") == -18 &&
+            ReadCandidate("SELECT SUM(TotalPaise) FROM Documents WHERE Type='SaleReturn';") == 3318,
+            "Full rounded return restores exactly original payment and merchandise value");
         Check(Count("SELECT COUNT(*) FROM Documents;") == 2, "Original V9 billing fixture remains unchanged");
     }
 

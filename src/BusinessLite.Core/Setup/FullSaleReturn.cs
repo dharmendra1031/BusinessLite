@@ -43,6 +43,31 @@ internal static class FullSaleReturn
                             AND lx.FromLineId=rl.Id AND lx.Kind='ReturnAgainstInvoice')=1))
         """;
     internal const string NetTotal = "(CASE WHEN d.Type='Sale' THEN d.TotalPaise-COALESCE((SELECT SUM(r.TotalPaise) " + MatchingReturn + "),0) ELSE d.TotalPaise END)";
+
+    // Return adjustment is the difference between two rounded cumulative amounts.
+    // Prior raw value comes from immutable linked return documents, not a new ledger.
+    private const string PriorRaw = """
+        COALESCE((SELECT SUM(pr.TotalPaise) FROM DocumentLinks pl
+            JOIN Documents pr ON pr.BusinessId=pl.BusinessId AND pr.Id=pl.FromDocumentId
+            WHERE pl.BusinessId=d.BusinessId AND pl.ToDocumentId=d.Id
+                AND pl.Kind='ReturnAgainstInvoice' AND pr.Type='SaleReturn'
+                AND pr.State='Posted' AND pr.Id<r.Id),0)
+        """;
+    private static readonly string RoundedMatchingReturn = MatchingReturn + """
+        AND ((d.RoundOffPaise IS NULL AND r.RoundOffPaise IS NULL)
+             OR (d.RoundOffPaise IS NOT NULL AND r.RoundOffPaise IS NOT NULL
+        """ + " AND " + DocumentPayable.Sql("r", true) +
+        "=((" + PriorRaw + "+r.TotalPaise+50)/100)*100-((" + PriorRaw + "+50)/100)*100)) ";
+
+    internal static string NetTotalFor(bool v10) => !v10 ? NetTotal :
+        "(CASE WHEN d.Type='Sale' THEN " + DocumentPayable.Sql("d", true) +
+        "-COALESCE((SELECT SUM(" + DocumentPayable.Sql("r", true) + ") " +
+        RoundedMatchingReturn + "),0) ELSE " + DocumentPayable.Sql("d", true) + " END)";
+    internal static string InvalidLinksFor(bool v10) => !v10 ? InvalidLinks :
+        InvalidLinks.Replace(MatchingReturn, RoundedMatchingReturn, StringComparison.Ordinal)
+            .Replace(ExchangeCredit.IncomingLinkCount, ExchangeCredit.IncomingLinkCountFor(true), StringComparison.Ordinal);
+    internal static string ValidRefundFor(bool v10) => !v10 ? ValidRefund :
+        ValidRefund.Replace(MatchingReturn, RoundedMatchingReturn, StringComparison.Ordinal);
     internal const string Returned = """
         (EXISTS(SELECT 1 FROM DocumentLines ol WHERE ol.BusinessId=d.BusinessId AND ol.DocumentId=d.Id)
         AND NOT EXISTS(SELECT 1 FROM DocumentLines ol WHERE ol.BusinessId=d.BusinessId AND ol.DocumentId=d.Id
@@ -149,11 +174,12 @@ public sealed partial class OwnerPreviewSession
                 original.Number, quantity, original.Ticks, original.Cost, state.Returned));
         }
         if (lines.Count == 0) throw new InvalidOperationException("Selected item has already been returned.");
-        if (settlement.ReturnQuantities.Sum(x => x.RemainingNet) != settlement.Total)
+        if (settlement.QuoteReturnPayable(settlement.RawRemaining) != settlement.Total)
             throw new InvalidOperationException("Return value requires reconciliation.");
         if (lines.Any(x => x.Tracked) && !current.Modules.HasFlag(ShopModules.Inventory))
             throw new InvalidOperationException("Enable inventory before returning tracked goods.");
-        long returnValue = lines.Sum(x => x.Net);
+        long returnRaw = lines.Sum(x => x.Net);
+        long returnValue = settlement.QuoteReturnPayable(returnRaw);
         long returnGross = lines.Sum(x => x.Gross);
         long refundable = Math.Max(0, returnValue - settlement.Outstanding);
         if (exchangeCredit < 0 || exchangeCredit > refundable) throw new ArgumentException("Invalid exchange credit.");
@@ -198,8 +224,15 @@ public sealed partial class OwnerPreviewSession
                 $actor,$gross,$discount,$net,ReceiptProfileId,PartyNameSnapshot,$tracked
             FROM Documents WHERE BusinessId=$b AND Id=$doc RETURNING Id;
             """, ("$b", scope.BusinessId), ("$doc", documentId), ("$date", date), ("$utc", utc), ("$actor", scope.OwnerId),
-            ("$gross", returnGross), ("$discount", returnGross - returnValue), ("$net", returnValue), ("$tracked", lines.Any(x => x.Tracked) ? 1 : 0));
+            ("$gross", returnGross), ("$discount", returnGross - returnRaw), ("$net", returnRaw), ("$tracked", lines.Any(x => x.Tracked) ? 1 : 0));
         long returned = Convert.ToInt64(cmd.ExecuteScalar() ?? throw new InvalidOperationException("Return creation failed."));
+        if (settlement.RoundedCash)
+        {
+            Set("""
+                UPDATE Documents SET RoundOffPaise=$round WHERE BusinessId=$b AND Id=$return AND State='Draft';
+                """, ("$round", returnValue - returnRaw), ("$b", scope.BusinessId), ("$return", returned));
+            if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Return round-off snapshot failed.");
+        }
         foreach (var line in lines)
         {
             Set("""

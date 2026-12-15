@@ -53,7 +53,7 @@ public sealed partial class OwnerPreviewSession
                     ?? throw new ArgumentException("Select an original item.");
                 if (priorQuantity != line.Returned)
                     throw new InvalidOperationException("Return quantity changed.");
-                value = line.Quote(quantity ?? line.Remaining).Net;
+                value = before.QuoteReturnPayable(line.Quote(quantity ?? line.Remaining).Net);
             }
             else if (quantity.HasValue || priorQuantity.HasValue)
                 throw new ArgumentException("Select an item before specifying quantity.");
