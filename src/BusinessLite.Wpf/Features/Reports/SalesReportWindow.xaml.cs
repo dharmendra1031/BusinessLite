@@ -19,6 +19,7 @@ internal sealed partial class SalesReportWindow : Window
         InitializeComponent();
         purchaseTab.Visibility = scope.Modules.HasFlag(ShopModules.Purchase) ? Visibility.Visible : Visibility.Collapsed;
         stockTab.Visibility = scope.Modules.HasFlag(ShopModules.Inventory) ? Visibility.Visible : Visibility.Collapsed;
+        closingTab.Visibility = scope.Modules.HasFlag(ShopModules.CashRegister) ? Visibility.Visible : Visibility.Collapsed;
         identity.Text = scope.BusinessName + " / " + scope.LocationName + " | " + scope.Currency;
         Loaded += async (_, _) => await ReadAsync(true);
         Closing += (_, e) => { if (busy) e.Cancel = true; };
@@ -38,7 +39,8 @@ internal sealed partial class SalesReportWindow : Window
         busy = true;
         filters.IsEnabled = false;
         rows.ItemsSource = purchaseRows.ItemsSource = profitRows.ItemsSource = stockRows.ItemsSource = null;
-        summary.Text = profitSummary.Text = stockSummary.Text = "";
+        outstandingRows.ItemsSource = closingRows.ItemsSource = null;
+        summary.Text = profitSummary.Text = stockSummary.Text = outstandingSummary.Text = closingSummary.Text = "";
         try
         {
             DateOnly start = initial ? DateOnly.FromDateTime(DateTime.UtcNow) : DateOnly.FromDateTime(from.SelectedDate!.Value);
@@ -61,6 +63,14 @@ internal sealed partial class SalesReportWindow : Window
             rows.ItemsSource = profitRows.ItemsSource = daily;
             purchaseRows.ItemsSource = report.PurchaseEnabled ? daily : null;
             stockRows.ItemsSource = report.Stock.Select(x => new StockRow(x)).ToArray();
+            outstandingRows.ItemsSource = report.Outstanding.Select(x => new OutstandingRow(x)).ToArray();
+            closingRows.ItemsSource = report.Closings.Select(x => new ClosingRow(x)).ToArray();
+            outstandingSummary.Text = "Current balances (all dates, selected location) | Receivable: " +
+                Money(report.Outstanding.Sum(x => x.Receivable)) + " | Supplier payable: " +
+                Money(report.Outstanding.Sum(x => x.SupplierDue)) + ". Receivables include independent Khata.";
+            closingSummary.Text = "Closed sessions: " + report.Closings.Count + " | Shortage: " +
+                Money(report.Closings.Sum(x => Math.Max(0, -x.Difference))) + " | Excess: " +
+                Money(report.Closings.Sum(x => Math.Max(0, x.Difference))) + ". Open sessions are excluded.";
             long missing = report.Days.Sum(x => x.MissingCostLines);
             profitSummary.Text = missing == 0
                 ? "Gross profit: " + Money(report.Days.Sum(x => x.GrossProfit!.Value)) + " (before operating expenses)"
@@ -100,6 +110,30 @@ internal sealed partial class SalesReportWindow : Window
         public string KnownProfit => Format(Source.KnownGrossProfit);
         public long MissingCosts => Source.MissingCostLines;
         public string GrossProfit => Source.GrossProfit is long amount ? Format(amount) : "Unavailable";
+    }
+
+    private sealed record OutstandingRow(OutstandingReportRow Source)
+    {
+        public string Name => Source.Name;
+        public string Phone => Source.Phone;
+        public string InvoiceDue => ProductApplicationService.FormatPrice(Source.InvoiceDue);
+        public string KhataDue => ProductApplicationService.FormatPrice(Source.KhataDue);
+        public string Receivable => ProductApplicationService.FormatPrice(Source.Receivable);
+        public string SupplierDue => ProductApplicationService.FormatPrice(Source.SupplierDue);
+    }
+
+    private sealed record ClosingRow(ClosingReportRow Source)
+    {
+        public long Id => Source.Id;
+        public string Date => Source.Day.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
+        public string Opened => Source.Opened.UtcDateTime.ToString("dd-MM-yyyy HH:mm", CultureInfo.InvariantCulture);
+        public string Closed => Source.Closed.UtcDateTime.ToString("dd-MM-yyyy HH:mm", CultureInfo.InvariantCulture);
+        public string Opening => ProductApplicationService.FormatPrice(Source.Opening);
+        public string CashIn => ProductApplicationService.FormatPrice(Source.CashIn);
+        public string CashOut => ProductApplicationService.FormatPrice(Source.CashOut);
+        public string Expected => ProductApplicationService.FormatPrice(Source.Expected);
+        public string Counted => ProductApplicationService.FormatPrice(Source.Counted);
+        public string Difference => ProductApplicationService.FormatPrice(Source.Difference);
     }
 
     private sealed record StockRow(StockReportRow Source)

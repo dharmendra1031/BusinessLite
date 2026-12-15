@@ -86,6 +86,40 @@
                     </DataGrid>
                 </DockPanel>
             </TabItem>
+            <TabItem Header="Outstanding">
+                <DockPanel Margin="8">
+                    <TextBlock DockPanel.Dock="Top" x:Name="outstandingSummary" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <DataGrid x:Name="outstandingRows" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" EnableRowVirtualization="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Party" Binding="{Binding Name}" Width="2*"/>
+                            <DataGridTextColumn Header="Phone" Binding="{Binding Phone}" Width="*"/>
+                            <DataGridTextColumn Header="Invoice due" Binding="{Binding InvoiceDue}" Width="*"/>
+                            <DataGridTextColumn Header="Khata due" Binding="{Binding KhataDue}" Width="*"/>
+                            <DataGridTextColumn Header="Total receivable" Binding="{Binding Receivable}" Width="*"/>
+                            <DataGridTextColumn Header="Supplier payable" Binding="{Binding SupplierDue}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Cash closing" x:Name="closingTab">
+                <DockPanel Margin="8">
+                    <TextBlock DockPanel.Dock="Top" x:Name="closingSummary" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <DataGrid x:Name="closingRows" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" EnableRowVirtualization="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Session" Binding="{Binding Id}" Width="70"/>
+                            <DataGridTextColumn Header="Closing date" Binding="{Binding Date}" Width="105"/>
+                            <DataGridTextColumn Header="Opened UTC" Binding="{Binding Opened}" Width="145"/>
+                            <DataGridTextColumn Header="Closed UTC" Binding="{Binding Closed}" Width="145"/>
+                            <DataGridTextColumn Header="Opening" Binding="{Binding Opening}" Width="95"/>
+                            <DataGridTextColumn Header="Cash in" Binding="{Binding CashIn}" Width="95"/>
+                            <DataGridTextColumn Header="Cash out" Binding="{Binding CashOut}" Width="95"/>
+                            <DataGridTextColumn Header="Expected" Binding="{Binding Expected}" Width="95"/>
+                            <DataGridTextColumn Header="Counted" Binding="{Binding Counted}" Width="95"/>
+                            <DataGridTextColumn Header="Difference" Binding="{Binding Difference}" Width="95"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
         </TabControl>
     </DockPanel>
 </Window>

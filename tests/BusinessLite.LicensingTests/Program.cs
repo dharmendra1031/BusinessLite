@@ -491,6 +491,15 @@ try
             tradingReport.Days.Sum(x => x.KnownGrossProfit) == 800 &&
             stockRow.Quantity == 8 && stockRow.Value == 4800,
             "Purchase, partial return, original cost profit and current stock reconcile");
+        Check(tradingReport.Closings.Count == 1 && tradingReport.Closings.Single().Expected == 2500 &&
+            tradingReport.Closings.Single().Counted == 2400 && tradingReport.Closings.Single().Difference == -100,
+            "Closing report reconciles closed register and excludes open register");
+        Check(tradingReport.Outstanding.Count == 0, "Settled invoices and exchanges leave no outstanding");
+        KhataService.Post(databasePath, otherScope, party, Guid.NewGuid().ToString("N"), 700, "Existing debt report fixture");
+        var debtReport = creditSession.ReadEssentialSalesReport(otherScope, reportDate.AddDays(-1), reportDate.AddDays(1));
+        Check(debtReport.CurrentOutstanding == 0 && debtReport.Outstanding.Single().PartyId == party &&
+            debtReport.Outstanding.Single().KhataDue == 700 && debtReport.Outstanding.Single().Receivable == 700,
+            "Independent Khata is included without creating invoice debt or sales");
         try
         {
             creditSession.PostExchange(otherScope, Guid.NewGuid().ToString("N"), originalId, null, null, null,

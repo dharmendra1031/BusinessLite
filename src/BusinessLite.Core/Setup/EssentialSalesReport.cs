@@ -18,7 +18,8 @@ internal sealed record SalesReportDay(DateOnly Day, long Invoices, long Sales, l
 
 internal sealed record StockReportRow(long ProductId, string Name, string Unit, decimal? Quantity, long? Value, string Status);
 internal sealed record EssentialSalesReport(IReadOnlyList<SalesReportDay> Days, long CurrentOutstanding, DateOnly BusinessToday,
-    bool PurchaseEnabled, bool InventoryEnabled, IReadOnlyList<StockReportRow> Stock);
+    bool PurchaseEnabled, bool InventoryEnabled, IReadOnlyList<StockReportRow> Stock,
+    IReadOnlyList<OutstandingReportRow> Outstanding, IReadOnlyList<ClosingReportRow> Closings);
 
 public sealed partial class OwnerPreviewSession
 {
@@ -193,8 +194,15 @@ public sealed partial class OwnerPreviewSession
                     stock.Add(new(row.GetInt64(0), row.GetString(1), row.GetString(2), quantity, value, status));
                 }
             }
+            var partyBalances = SettlementReports.ReadOutstanding(db, tx, current);
+            if (partyBalances.Sum(x => x.InvoiceDue) != outstanding)
+                throw new InvalidOperationException("Party outstanding does not match invoice balances.");
+            var closings = current.Modules.HasFlag(ShopModules.CashRegister)
+                ? SettlementReports.ReadClosings(db, tx, current, zone, from, to)
+                : Array.Empty<ClosingReportRow>();
             tx.Commit();
-            return new(days.Values.OrderBy(x => x.Day).ToArray(), outstanding, today, purchaseEnabled, inventoryEnabled, stock.AsReadOnly());
+            return new(days.Values.OrderBy(x => x.Day).ToArray(), outstanding, today, purchaseEnabled, inventoryEnabled,
+                stock.AsReadOnly(), partyBalances, closings);
         }
     }
 }
