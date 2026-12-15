@@ -7,6 +7,7 @@ internal sealed record RestoreReplacementResult(RestorePreparationInfo Preparati
 {
     internal RestoreFinancialReview? FinancialReview { get; init; }
     internal string? AcceptedReviewArchive { get; init; }
+    internal string? RolledBackReviewArchive { get; init; }
 }
 
 // Unexposed maintenance primitive. The future recovery host must authenticate,

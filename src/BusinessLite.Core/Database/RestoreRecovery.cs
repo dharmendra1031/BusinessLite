@@ -38,6 +38,17 @@ internal static class RestoreRecovery
     internal static RestoreRollbackResult Rollback(InstallationLease lease)
     {
         lease.RequireRecovery();
+        return RollbackCore(lease);
+    }
+
+    internal static RestoreRollbackResult RollbackDuringReplacement(InstallationLease lease)
+    {
+        lease.RequireReplacementReview();
+        return RollbackCore(lease);
+    }
+
+    private static RestoreRollbackResult RollbackCore(InstallationLease lease)
+    {
         var review = ReadMarker(lease.ReviewMarker);
         string live = lease.DatabasePath;
         string original = live + ".pre-restore-" + review.OperationId.ToString("N") + ".db";

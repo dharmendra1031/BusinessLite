@@ -39,6 +39,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private OwnerBusinessPreview? preview => workspaceState.SelectedBusiness;
     private bool signedIn => workspaceState.DeveloperSignedIn;
     internal int ExitCode { get; private set; }
+    internal bool RestoreRequested { get; private set; }
 
     internal SetupWindow(DevelopmentWorkspace workspaceState, OfflineLicense licence, bool test)
     {
@@ -119,9 +120,16 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
             backupWindowOpen = true;
             try
             {
-                new BackupWindow(session, workspaceState.DatabasePath) { Owner = this }.ShowDialog();
+                var window = new BackupWindow(session, workspaceState.DatabasePath) { Owner = this };
+                window.ShowDialog();
+                RestoreRequested = window.RestoreRequested;
             }
             finally { backupWindowOpen = false; }
+            if (RestoreRequested)
+            {
+                Close();
+                return;
+            }
             if (session.IsExpired) authentication.OwnerLoginPage();
         };
         reportsNav.Click += (_, _) =>

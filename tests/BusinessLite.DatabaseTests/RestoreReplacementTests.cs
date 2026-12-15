@@ -217,6 +217,10 @@ public sealed class RestoreReplacementTests
                 cmd.ExecuteNonQuery();
             }
             string secondSafety = Path.Combine(output, "second.blbackup");
+            Reject<InvalidOperationException>(() => OwnerPreviewSession.ExecuteOfflineRestore(path, "owner", pw,
+                package, recovery, secondSafety, () => valid, _ => true, _ => true, noLossOnly: true));
+            Check(ReadPrice(path) == 2000 && !File.Exists(secondSafety) && !File.Exists(path + ".restore-review"),
+                "Protected history difference rejected before replacement in UI mode");
             var blocked = OwnerPreviewSession.ExecuteOfflineRestore(path, "owner", pw, package, recovery,
                 secondSafety, () => valid, _ => true, _ => throw new InvalidOperationException("Must not offer resume"))
                 ?? throw new InvalidOperationException("Expected replacement review.");
@@ -232,6 +236,11 @@ public sealed class RestoreReplacementTests
                 cmd.CommandText = "UPDATE BusinessProducts SET DisplayName='Item';";
                 cmd.ExecuteNonQuery();
             }
+            var declined = OwnerPreviewSession.ExecuteOfflineRestore(path, "owner", pw, package, recovery,
+                Path.Combine(output, "declined.blbackup"), () => valid, _ => true, _ => false, noLossOnly: true)
+                ?? throw new InvalidOperationException("Expected declined replacement.");
+            Check(declined.RolledBackReviewArchive is not null && File.Exists(declined.RolledBackReviewArchive) &&
+                ReadPrice(path) == 2000 && !File.Exists(path + ".restore-review"), "Declined resume rolls back before leaving maintenance");
             int resumeApprovals = 0;
             var accepted = OwnerPreviewSession.ExecuteOfflineRestore(path, "owner", pw, package, recovery,
                 Path.Combine(output, "third.blbackup"), () => valid, _ => true, review =>

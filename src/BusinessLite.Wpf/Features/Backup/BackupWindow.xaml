@@ -44,7 +44,8 @@
                         </WrapPanel>
                     </StackPanel>
                 </Border>
-                <TextBlock Text="Restore readiness is a dry-run. Database replacement is not available in this build."
+                <Button Content="Restore Database..." Click="RestoreClick" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+                <TextBlock Text="Restore closes the billing workspace. Only same-installation backups with unchanged protected history can be accepted."
                            TextWrapping="Wrap" Margin="0,12,0,8" Foreground="{StaticResource WarningTextBrush}"/>
                 <TextBlock x:Name="result" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.Name="Backup verification result"/>
             </StackPanel>

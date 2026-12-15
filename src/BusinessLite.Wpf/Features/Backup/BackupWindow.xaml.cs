@@ -13,6 +13,7 @@ internal sealed partial class BackupWindow : Window
     private readonly OwnerPreviewSession session;
     private readonly string database;
     private bool busy;
+    internal bool RestoreRequested { get; private set; }
 
     internal BackupWindow(OwnerPreviewSession session, string database)
     {
@@ -21,6 +22,16 @@ internal sealed partial class BackupWindow : Window
         InitializeComponent();
         Closing += (_, e) => { if (busy) e.Cancel = true; };
         Closed += (_, _) => ClearSecrets();
+    }
+
+    private void RestoreClick(object sender, RoutedEventArgs e)
+    {
+        if (busy) return;
+        if (MessageBox.Show(this, "Close BusinessLite and open offline restore? You will sign in again. Finish all pending transactions first.",
+            "Restore database", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+        RestoreRequested = true;
+        Close();
     }
 
     private enum Operation { Backup, Verify, Prepare }

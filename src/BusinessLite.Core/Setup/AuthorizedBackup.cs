@@ -68,20 +68,21 @@ public sealed partial class OwnerPreviewSession
     // preview or reusable authorization token is accepted.
     internal static RestoreReplacementResult? ExecuteOfflineRestore(string database, string username,
         string password, string package, string passphrase, string safetyPackage, Func<bool> licenceValid,
-        Func<RestorePreparationInfo, bool> approve, Func<RestoreFinancialReview, bool>? approveResume = null)
+        Func<RestorePreparationInfo, bool> approve, Func<RestoreFinancialReview, bool>? approveResume = null, bool noLossOnly = false)
     {
         ArgumentNullException.ThrowIfNull(licenceValid);
         ArgumentNullException.ThrowIfNull(approve);
+        if (noLossOnly && approveResume is null) throw new ArgumentException("Resume review is required.");
         using var lease = InstallationLease.OpenMaintenance(database);
         if (!licenceValid())
             throw new UnauthorizedAccessException("A valid licence is required for restore.");
         using var session = OwnerAccess.SignIn(lease.DatabasePath, username, password, licenceValid);
-        return session.ExecuteRestoreUnderLease(lease, username, password, package, passphrase, safetyPackage, approve, approveResume);
+        return session.ExecuteRestoreUnderLease(lease, username, password, package, passphrase, safetyPackage, approve, approveResume, noLossOnly);
     }
 
     private RestoreReplacementResult? ExecuteRestoreUnderLease(InstallationLease lease, string username,
         string password, string package, string passphrase, string safetyPackage, Func<RestorePreparationInfo, bool> approve,
-        Func<RestoreFinancialReview, bool>? approveResume)
+        Func<RestoreFinancialReview, bool>? approveResume, bool noLossOnly)
     {
         lock (gate)
         {
@@ -95,6 +96,8 @@ public sealed partial class OwnerPreviewSession
                 var plan = RestorePreparation.Prepare(path, snapshot) with { Backup = backup };
                 // The same decrypted candidate is used for replacement. Do not
                 // reopen the selected package after the owner confirms.
+                if (noLossOnly && !RestoreFinancialChecks.Compare(path, snapshot).CanResume)
+                    throw new InvalidOperationException("Restore would change protected history or has an open cash register.");
                 if (!approve(plan)) return;
                 RequireBackupAuthority(path, credentialHash);
                 RequireBackupAuthority(snapshot, credentialHash);
@@ -108,6 +111,11 @@ public sealed partial class OwnerPreviewSession
                     var reviewed = RestoreRecovery.ReviewReplacement(lease,
                         () => RequireBackupAuthority(path, credentialHash), approveResume);
                     result = result with { FinancialReview = reviewed.Review, AcceptedReviewArchive = reviewed.Archive };
+                    if (noLossOnly && reviewed.Archive is null)
+                    {
+                        var rollback = RestoreRecovery.RollbackDuringReplacement(lease);
+                        result = result with { RolledBackReviewArchive = rollback.ReviewArchive };
+                    }
                 }
             });
             return result;
