@@ -86,7 +86,11 @@ internal static class StagedProductTests
     }
     private static void CategoryProductTests(string folder)
     {
-        string path = Path.Combine(folder, "category-products.db");
+        string data = Path.Combine(folder, "category-photo-data");
+        string backups = Path.Combine(folder, "category-photo-backups");
+        Directory.CreateDirectory(data);
+        Directory.CreateDirectory(backups);
+        string path = Path.Combine(data, "category-products.db");
         const string dev = "Synthetic-Developer-123", pw = "Synthetic-Owner-456";
         DeveloperSetup.Commission(path, "developer", "Developer", dev);
         long a = DeveloperSetup.StageBusiness(path, "developer", dev, "Kirana", "Retail", ShopProfile.FullRetail, "owner", "Owner", pw);
@@ -145,9 +149,9 @@ internal static class StagedProductTests
             "Product photo persisted");
         Check(session.SaveMasterImage(a, x.LocationId, x.SettingsRevision, MasterImageKind.Category, root.Id, null) &&
             session.ReadMasterImage(a, x.LocationId, MasterImageKind.Category, root.Id) is null, "Photo removal does not delete category");
-        string package = Path.Combine(folder, "category-photo.blbackup");
+        string package = Path.Combine(backups, "category-photo.blbackup");
         LocalBackup.Create(path, package, "Synthetic-Photo-Backup-123");
-        LocalBackup.InspectWithMetadata(package, folder, "Synthetic-Photo-Backup-123", (snapshot, _) =>
+        LocalBackup.InspectWithMetadata(package, data, "Synthetic-Photo-Backup-123", (snapshot, _) =>
         {
             using var restored = LocalDatabase.Open(snapshot);
             using var check = restored.CreateCommand();
