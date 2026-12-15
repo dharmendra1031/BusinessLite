@@ -21,18 +21,18 @@ internal static class SidebarView
         {
             var template = (DataTemplate)navigation.FindResource("ShopActionTemplate");
             // Existing native controls and commands are reused, not duplicated.
-            ", template);
-            ", template);
-            ", template);
-            ", template);
-            ", template);
-            ", template);
-            ", template);
-            ", template);
-            ", template);
-            ", template);
-            ", template);
-            ", template);
+            ShopUi.Action(dashboardNav, "Home", "मुख्य पेज", "\uE80F", template);
+            ShopUi.Action(posPreview, "New bill", "नया बिल", "\uE7BF", template);
+            ShopUi.Action(ordersNav, "Old bills", "पुराने बिल", "\uE8A5", template);
+            ShopUi.Action(purchaseNav, "Buy stock", "माल खरीदें", "\uE7B8", template);
+            ShopUi.Action(inventoryNav, "Stock", "बचा हुआ माल", "\uE7B8", template);
+            ShopUi.Action(cashNav, "Cash drawer", "गल्ला", "\uE8C7", template);
+            ShopUi.Action(reportsNav, "Reports", "हिसाब देखें", "\uE9D2", template);
+            ShopUi.Action(productsNav, "Products", "सामान", "\uE8B7", template);
+            ShopUi.Action(partiesNav, "Customers / suppliers", "ग्राहक / सप्लायर", "\uE716", template);
+            ShopUi.Action(backupNav, "Backup & restore", "डेटा की कॉपी", "\uE74E", template);
+            ShopUi.Action(ownerSwitch, "Switch shop", "दुकान बदलें", "\uE8AB", template);
+            ShopUi.Action(ownerBack, "Sign out", "बाहर निकलें", "\uE8AC", template);
         }
         if (developerSignedIn || page is SetupPage.Commission or SetupPage.DeveloperLogin)
         {
