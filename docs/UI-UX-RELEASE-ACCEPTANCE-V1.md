@@ -35,3 +35,8 @@ Pending: active-tab report loading and batched SQL, payment field simplification
 - Native smoke acceptance checks saved product, inline success, restored controls and no success popup; retains failure-dialog and responsive capture verification. WPF visual manifest uses inline success capture instead of the removed popup; WinForms unchanged.
 - Direct Order Management from sidebar for operational Billing profile. Standalone register hides session-specific auto-print setup, manual print remains available.
 - Purchase search selects a single matching product for quantity entry, supplier/customer search opens choices without silently assigning a party. Purchase history loads only when requested; fresh successful purchase uses inline status, pending recovery retains explicit acknowledgment and purchase confirmation remains required.
+
+## UX-05A
+- Search separates indexed exact-code candidates from bounded name candidates. Preserve exact-first ordering, literal LIKE escaping, active-product checks, business scope and result limit. No new schema/index; prefix misses may still scan a business catalogue.
+- Reports request only the selected section, with a fresh scoped read transaction per tab. Current invoice outstanding moves to Outstanding; never substitute a zero from an unrequested section. Full report default retained for reconciliation tests. Tab-specific regression checks compare sales, outstanding and stock to full report.
+- Remaining: N+1 party ledger batching, database query-plan and 50K/100K performance benchmarks, physical Windows tab testing. No measured speed claim.

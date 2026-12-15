@@ -500,6 +500,18 @@ try
         Check(debtReport.CurrentOutstanding == 0 && debtReport.Outstanding.Single().PartyId == party &&
             debtReport.Outstanding.Single().KhataDue == 700 && debtReport.Outstanding.Single().Receivable == 700,
             "Independent Khata is included without creating invoice debt or sales");
+        var salesOnly = creditSession.ReadEssentialSalesReport(otherScope, reportDate.AddDays(-1), reportDate.AddDays(1), ReportSection.Sales);
+        var debtOnly = creditSession.ReadEssentialSalesReport(otherScope, reportDate.AddDays(-1), reportDate.AddDays(1), ReportSection.Outstanding);
+        var stockOnly = creditSession.ReadEssentialSalesReport(otherScope, reportDate.AddDays(-1), reportDate.AddDays(1), ReportSection.Stock);
+        Check(salesOnly.Days.Sum(x => x.NetSales) == debtReport.Days.Sum(x => x.NetSales) &&
+            salesOnly.Days.Sum(x => x.NetCollections) == debtReport.Days.Sum(x => x.NetCollections) &&
+            salesOnly.Stock.Count == 0 && salesOnly.Outstanding.Count == 0 && salesOnly.Closings.Count == 0,
+            "Sales-only report excludes unrelated report sections");
+        Check(debtOnly.Outstanding.SequenceEqual(debtReport.Outstanding) &&
+            debtOnly.CurrentOutstanding == debtReport.CurrentOutstanding && debtOnly.Stock.Count == 0 &&
+            debtOnly.Days.All(x => x.NetSales == 0), "Outstanding-only report reconciles with full report");
+        Check(stockOnly.Stock.SequenceEqual(debtReport.Stock) && stockOnly.Outstanding.Count == 0,
+            "Stock-only report matches full report");
         try
         {
             creditSession.PostExchange(otherScope, Guid.NewGuid().ToString("N"), originalId, null, null, null,

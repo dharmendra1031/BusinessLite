@@ -22,6 +22,10 @@ internal sealed partial class SalesReportWindow : Window
         closingTab.Visibility = scope.Modules.HasFlag(ShopModules.CashRegister) ? Visibility.Visible : Visibility.Collapsed;
         identity.Text = scope.BusinessName + " / " + scope.LocationName + " | " + scope.Currency;
         Loaded += async (_, _) => await ReadAsync(true);
+        reportTabs.SelectionChanged += async (_, e) =>
+        {
+            if (IsLoaded && e.Source == reportTabs && !busy) await ReadAsync(false);
+        };
         Closing += (_, e) => { if (busy) e.Cancel = true; };
     }
 
@@ -37,7 +41,7 @@ internal sealed partial class SalesReportWindow : Window
             return;
         }
         busy = true;
-        filters.IsEnabled = false;
+        filters.IsEnabled = reportTabs.IsEnabled = false;
         rows.ItemsSource = purchaseRows.ItemsSource = profitRows.ItemsSource = stockRows.ItemsSource = null;
         outstandingRows.ItemsSource = closingRows.ItemsSource = null;
         summary.Text = profitSummary.Text = stockSummary.Text = outstandingSummary.Text = closingSummary.Text = "";
@@ -45,11 +49,21 @@ internal sealed partial class SalesReportWindow : Window
         {
             DateOnly start = initial ? DateOnly.FromDateTime(DateTime.UtcNow) : DateOnly.FromDateTime(from.SelectedDate!.Value);
             DateOnly end = initial ? start : DateOnly.FromDateTime(to.SelectedDate!.Value);
-            var result = await workspace.ReadEssentialSalesReportAsync(scope, start, end);
+            var section = reportTabs.SelectedIndex switch
+            {
+                0 => ReportSection.Sales,
+                1 => ReportSection.Purchase,
+                2 => ReportSection.Profit,
+                3 => ReportSection.Stock,
+                4 => ReportSection.Outstanding,
+                5 => ReportSection.Closing,
+                _ => throw new InvalidOperationException("Select a report.")
+            };
+            var result = await workspace.ReadEssentialSalesReportAsync(scope, start, end, section);
             if (initial && result.Succeeded && result.Value is { } first && first.BusinessToday != start)
             {
                 start = end = first.BusinessToday;
-                result = await workspace.ReadEssentialSalesReportAsync(scope, start, end);
+                result = await workspace.ReadEssentialSalesReportAsync(scope, start, end, section);
             }
             from.SelectedDate = start.ToDateTime(TimeOnly.MinValue);
             to.SelectedDate = end.ToDateTime(TimeOnly.MinValue);
@@ -60,32 +74,49 @@ internal sealed partial class SalesReportWindow : Window
                 return;
             }
             var daily = report.Days.Select(x => new ReportRow(x)).ToArray();
-            rows.ItemsSource = profitRows.ItemsSource = daily;
-            purchaseRows.ItemsSource = report.PurchaseEnabled ? daily : null;
-            stockRows.ItemsSource = report.Stock.Select(x => new StockRow(x)).ToArray();
-            outstandingRows.ItemsSource = report.Outstanding.Select(x => new OutstandingRow(x)).ToArray();
-            closingRows.ItemsSource = report.Closings.Select(x => new ClosingRow(x)).ToArray();
-            outstandingSummary.Text = "Current balances (all dates, selected location) | Receivable: " +
-                Money(report.Outstanding.Sum(x => x.Receivable)) + " | Supplier payable: " +
-                Money(report.Outstanding.Sum(x => x.SupplierDue)) + ". Receivables include independent Khata.";
-            closingSummary.Text = "Closed sessions: " + report.Closings.Count + " | Shortage: " +
-                Money(report.Closings.Sum(x => Math.Max(0, -x.Difference))) + " | Excess: " +
-                Money(report.Closings.Sum(x => Math.Max(0, x.Difference))) + ". Open sessions are excluded.";
-            long missing = report.Days.Sum(x => x.MissingCostLines);
-            profitSummary.Text = missing == 0
-                ? "Gross profit: " + Money(report.Days.Sum(x => x.GrossProfit!.Value)) + " (before operating expenses)"
-                : "Total gross profit unavailable: " + missing + " lines have unknown cost. Known-cost profit only: " +
-                    Money(report.Days.Sum(x => x.KnownGrossProfit)) + ". Not net profit.";
-            stockSummary.Text = "Current snapshot (not historical stock) | Products: " + report.Stock.Count +
-                " | Known stock cost value: " + Money(report.Stock.Sum(x => x.Value ?? 0)) +
-                " | Unknown/reconcile: " + report.Stock.Count(x => !x.Value.HasValue);
-            summary.Text = "Sales: " + Money(report.Days.Sum(x => x.Sales)) + " | Returns: " + Money(report.Days.Sum(x => x.Returns)) +
-                " | Net sales: " + Money(report.Days.Sum(x => x.NetSales)) +
-                "\nNet collections: " + Money(report.Days.Sum(x => x.NetCollections)) +
-                " | Current invoice outstanding (all dates): " + Money(report.CurrentOutstanding);
-            status.Text = "Read-only report. Refunds include payment corrections; purchase and manual drawer movements are excluded.";
+            switch (section)
+            {
+                case ReportSection.Sales:
+                    rows.ItemsSource = daily;
+                    summary.Text = "Sales: " + Money(report.Days.Sum(x => x.Sales)) + " | Returns: " + Money(report.Days.Sum(x => x.Returns)) +
+                        " | Net sales: " + Money(report.Days.Sum(x => x.NetSales)) +
+                        " | Net collections: " + Money(report.Days.Sum(x => x.NetCollections));
+                    status.Text = "Refunds include payment corrections. See Outstanding for current invoice and Khata balances.";
+                    break;
+                case ReportSection.Purchase:
+                    purchaseRows.ItemsSource = daily;
+                    summary.Text = "Net purchases: " + Money(report.Days.Sum(x => x.NetPurchases));
+                    break;
+                case ReportSection.Profit:
+                    profitRows.ItemsSource = daily;
+                    long missing = report.Days.Sum(x => x.MissingCostLines);
+                    profitSummary.Text = missing == 0
+                        ? "Gross profit: " + Money(report.Days.Sum(x => x.GrossProfit!.Value)) + " (before operating expenses)"
+                        : "Total gross profit unavailable: " + missing + " lines have unknown cost. Known-cost profit only: " +
+                            Money(report.Days.Sum(x => x.KnownGrossProfit)) + ". Not net profit.";
+                    break;
+                case ReportSection.Stock:
+                    stockRows.ItemsSource = report.Stock.Select(x => new StockRow(x)).ToArray();
+                    stockSummary.Text = "Current snapshot (not historical stock) | Products: " + report.Stock.Count +
+                        " | Known stock cost value: " + Money(report.Stock.Sum(x => x.Value ?? 0)) +
+                        " | Unknown/reconcile: " + report.Stock.Count(x => !x.Value.HasValue);
+                    break;
+                case ReportSection.Outstanding:
+                    outstandingRows.ItemsSource = report.Outstanding.Select(x => new OutstandingRow(x)).ToArray();
+                    outstandingSummary.Text = "Current balances (all dates, selected location) | Receivable: " +
+                        Money(report.Outstanding.Sum(x => x.Receivable)) + " | Invoice outstanding: " + Money(report.CurrentOutstanding) +
+                        " | Supplier payable: " + Money(report.Outstanding.Sum(x => x.SupplierDue)) + ". Receivables include independent Khata.";
+                    break;
+                case ReportSection.Closing:
+                    closingRows.ItemsSource = report.Closings.Select(x => new ClosingRow(x)).ToArray();
+                    closingSummary.Text = "Closed sessions: " + report.Closings.Count + " | Shortage: " +
+                        Money(report.Closings.Sum(x => Math.Max(0, -x.Difference))) + " | Excess: " +
+                        Money(report.Closings.Sum(x => Math.Max(0, x.Difference))) + ". Open sessions are excluded.";
+                    break;
+            }
+            if (section != ReportSection.Sales) status.Text = "Read-only report. Loaded for the selected tab.";
         }
-        finally { busy = false; filters.IsEnabled = true; if (AccessDenied) Close(); }
+        finally { busy = false; filters.IsEnabled = reportTabs.IsEnabled = true; if (AccessDenied) Close(); }
     }
 
     private sealed record ReportRow(SalesReportDay Source)

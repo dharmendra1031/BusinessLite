@@ -200,17 +200,35 @@ internal static partial class ProductRepository
     {
         using var cmd = db.CreateCommand(); cmd.Transaction = tx;
         cmd.CommandText = """
+            WITH exact_ids AS MATERIALIZED (
+                SELECT Id FROM BusinessProducts WHERE BusinessId=$b AND SkuKey=$key AND $key<>''
+                UNION
+                SELECT BusinessProductId FROM ProductCodes WHERE BusinessId=$b AND CodeKey=$code AND $key<>''
+            ),
+            exact_matches AS (
+                SELECT bp.Id,bp.SearchKey,0 AS Priority
+                FROM exact_ids x JOIN BusinessProducts bp ON bp.Id=x.Id AND bp.BusinessId=$b
+                JOIN Products p ON p.Id=bp.ProductId JOIN Units u ON u.Id=p.BaseUnitId
+                WHERE bp.Active=1 AND p.Active=1 AND u.Active=1
+            ),
+            name_matches AS (
+                SELECT bp.Id,bp.SearchKey,1 AS Priority
+                FROM BusinessProducts bp JOIN Products p ON p.Id=bp.ProductId
+                JOIN Units u ON u.Id=p.BaseUnitId
+                WHERE bp.BusinessId=$b AND bp.Active=1 AND p.Active=1 AND u.Active=1
+                    AND ($key='' OR bp.SearchKey LIKE $prefix ESCAPE '!')
+                    AND bp.Id NOT IN (SELECT Id FROM exact_ids)
+                ORDER BY bp.SearchKey,bp.Id LIMIT $limit
+            ),
+            selected AS MATERIALIZED (
+                SELECT * FROM exact_matches UNION ALL SELECT * FROM name_matches
+                ORDER BY Priority,SearchKey,Id LIMIT $limit
+            )
             SELECT bp.Id,bp.DisplayName,u.Code,bp.SellingPricePaise,bp.TrackStock,bp.SkuKey,bp.Revision,
                 (SELECT pc.CodeKey FROM ProductCodes pc WHERE pc.BusinessId=bp.BusinessId AND pc.BusinessProductId=bp.Id ORDER BY pc.Id LIMIT 1)
-            FROM BusinessProducts bp JOIN Products p ON p.Id=bp.ProductId
-            JOIN Units u ON u.Id=p.BaseUnitId
-            WHERE bp.BusinessId=$b AND bp.Active=1 AND p.Active=1 AND u.Active=1
-                AND ($key='' OR bp.SkuKey=$key OR EXISTS(
-                    SELECT 1 FROM ProductCodes pc WHERE pc.BusinessId=bp.BusinessId AND pc.BusinessProductId=bp.Id AND pc.CodeKey=$code)
-                    OR bp.SearchKey LIKE $prefix ESCAPE '!')
-            ORDER BY CASE WHEN bp.SkuKey=$key OR EXISTS(
-                SELECT 1 FROM ProductCodes pc WHERE pc.BusinessId=bp.BusinessId AND pc.BusinessProductId=bp.Id AND pc.CodeKey=$code)
-                THEN 0 ELSE 1 END,bp.SearchKey,bp.Id LIMIT $limit;
+            FROM selected s JOIN BusinessProducts bp ON bp.Id=s.Id AND bp.BusinessId=$b
+            JOIN Products p ON p.Id=bp.ProductId JOIN Units u ON u.Id=p.BaseUnitId
+            ORDER BY s.Priority,s.SearchKey,s.Id;
             """;
         cmd.Parameters.AddWithValue("$b", scope.BusinessId); cmd.Parameters.AddWithValue("$key", key);
         cmd.Parameters.AddWithValue("$code", exactCode); cmd.Parameters.AddWithValue("$prefix", prefix); cmd.Parameters.AddWithValue("$limit", limit);

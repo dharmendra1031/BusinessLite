@@ -24,6 +24,10 @@ internal static class StagedProductTests
         Check(session.SearchStagedProducts(a, x.LocationId).Count == 2 && session.SearchStagedProducts(b, y.LocationId).Single().Id == rice, "Catalogue business isolation");
         Check(session.SearchStagedProducts(a, x.LocationId, " s-1 ").Single().Id == samosa, "Scoped exact SKU");
         Check(session.SearchStagedProducts(a, x.LocationId, "sa").Single().Name == "Samosa", "Normalized prefix search");
+        Check(session.SearchStagedProducts(a, x.LocationId, "", 1).Single().Id == samosa,
+            "Bounded alphabetical listing");
+        Check(session.SearchStagedProducts(a, x.LocationId, "S-1", 1).Single().Id == samosa,
+            "Bounded exact code search");
         Check(session.SearchStagedProducts(a, x.LocationId, "%").Count == 0, "Literal wildcard search");
         Check(session.SearchStagedProducts(a, x.LocationId, "Tea").Single().SellingPricePaise is null, "Blank selling price remains NULL");
         Check(session.SearchStagedProducts(b, y.LocationId).Single().TrackStock, "Inventory enabled permits tracking");

@@ -179,8 +179,9 @@ public sealed class DevelopmentWorkspace : IDisposable
             (session, scope) => session.CollectOrderPayment(scope, partyId, documentId, key, amount, outstanding, method, confirmed),
             null, "Collection not confirmed. Check the refreshed balance before accepting another payment.");
 
-    internal Task<ProductOperationResult<EssentialSalesReport?>> ReadEssentialSalesReportAsync(OwnerBusinessPreview expected, DateOnly from, DateOnly to)
-        => RunScopedOperation<EssentialSalesReport?>(expected, (session, scope) => session.ReadEssentialSalesReport(scope, from, to),
+    internal Task<ProductOperationResult<EssentialSalesReport?>> ReadEssentialSalesReportAsync(OwnerBusinessPreview expected, DateOnly from, DateOnly to,
+        ReportSection section = ReportSection.All)
+        => RunScopedOperation<EssentialSalesReport?>(expected, (session, scope) => session.ReadEssentialSalesReport(scope, from, to, section),
             null, "Sales report unavailable. Review financial records.");
 
     internal Task<ProductOperationResult<IReadOnlyList<StagedProduct>>> SearchExchangeProductsAsync(OwnerBusinessPreview expected, string query)

@@ -22,13 +22,13 @@
                 <Button Content="Search" Click="SearchClick" Style="{StaticResource CommonPrimaryButton}" Margin="0,0,6,0"/>
             </WrapPanel>
             <TextBlock x:Name="summary" TextWrapping="Wrap" Margin="0,10,0,4" FontWeight="SemiBold"/>
-            <TextBlock Text="Sales and returns use their document date; collections and refunds use actual payment date. Exchange credit is not money received." TextWrapping="Wrap"/>
+            <TextBlock Text="Sales and returns use document dates; money movement uses payment dates. Stock and outstanding are current snapshots." TextWrapping="Wrap"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
             <TextBlock x:Name="status" TextWrapping="Wrap"/>
             <Button Content="Close" IsCancel="True" HorizontalAlignment="Right" Margin="0,6,0,0"/>
         </StackPanel>
-        <TabControl>
+        <TabControl x:Name="reportTabs">
             <TabItem Header="Sales &amp; collections">
         <DataGrid x:Name="rows" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" EnableRowVirtualization="True">
             <DataGrid.Columns>

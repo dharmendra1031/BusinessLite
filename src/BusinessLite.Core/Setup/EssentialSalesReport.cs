@@ -16,6 +16,13 @@ internal sealed record SalesReportDay(DateOnly Day, long Invoices, long Sales, l
     public long NetCollections => CashSales + UpiSales + CashCollections + UpiCollections - CashRefunds - UpiRefunds;
 }
 
+[Flags]
+internal enum ReportSection
+{
+    Sales = 1, Purchase = 2, Profit = 4, Stock = 8, Outstanding = 16, Closing = 32,
+    All = Sales | Purchase | Profit | Stock | Outstanding | Closing
+}
+
 internal sealed record StockReportRow(long ProductId, string Name, string Unit, decimal? Quantity, long? Value, string Status);
 internal sealed record EssentialSalesReport(IReadOnlyList<SalesReportDay> Days, long CurrentOutstanding, DateOnly BusinessToday,
     bool PurchaseEnabled, bool InventoryEnabled, IReadOnlyList<StockReportRow> Stock,
@@ -25,8 +32,10 @@ public sealed partial class OwnerPreviewSession
 {
     // Document dates describe trading activity. Actual payment timestamps describe
     // money movement; non-cash CreditOffset links are never cash or UPI receipts.
-    internal EssentialSalesReport ReadEssentialSalesReport(OwnerBusinessPreview expected, DateOnly from, DateOnly to)
+    internal EssentialSalesReport ReadEssentialSalesReport(OwnerBusinessPreview expected, DateOnly from, DateOnly to, ReportSection section = ReportSection.All)
     {
+        if (section == 0 || (section & ~ReportSection.All) != 0)
+            throw new ArgumentException("Select a supported report.");
         if (from > to || to.DayNumber - from.DayNumber > 365 || from.Year < 2000 || to.Year > 9998)
             throw new ArgumentException("Select a date range of up to 366 days.");
         lock (gate)
@@ -54,71 +63,78 @@ public sealed partial class OwnerPreviewSession
             cmd.Parameters.AddWithValue("$currency", scope.Currency);
             cmd.Parameters.AddWithValue("$from", from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
             cmd.Parameters.AddWithValue("$to", to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-            cmd.CommandText = $"""
-                WITH balances AS (
-                    SELECT {FullSaleReturn.NetTotal} AS Net,
-                        COALESCE((SELECT SUM(CASE WHEN p.Direction='OUT' THEN -a.AppliedPaise ELSE a.AppliedPaise END)
-                            FROM PaymentAllocations a JOIN Payments p ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
-                            WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id),0)+{ExchangeCredit.Net} AS Received,
-                        CASE WHEN {FullSaleReturn.InvalidLinks} OR d.Currency<>$currency OR
-                            EXISTS(SELECT 1 FROM PaymentAllocations a LEFT JOIN Payments p
-                                ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
-                                WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id AND
-                                (p.Id IS NULL OR p.PartyId IS NOT d.PartyId OR p.LocationId<>d.LocationId
-                                OR p.Currency<>d.Currency OR a.AppliedPaise<>p.AmountPaise
-                                OR NOT ({CollectionReversal.ValidSalePayment} OR {FullSaleReturn.ValidRefund})
-                                OR (SELECT COUNT(*) FROM PaymentAllocations ax WHERE ax.BusinessId=p.BusinessId AND ax.PaymentId=p.Id)<>1))
-                            THEN 1 ELSE 0 END AS Invalid
-                    FROM Documents d WHERE d.BusinessId=$b AND d.LocationId=$l AND d.Type='Sale' AND d.State='Posted'
-                )
-                SELECT COALESCE(SUM(Net-Received),0),
-                    COALESCE(SUM(CASE WHEN Invalid<>0 OR Net<0 OR Received<0 OR Received>Net THEN 1 ELSE 0 END),0)
-                FROM balances;
-                """;
-            long outstanding;
-            using (var row = cmd.ExecuteReader())
+            long outstanding = 0;
+            if (section.HasFlag(ReportSection.Outstanding))
             {
+                cmd.CommandText = $"""
+                    WITH balances AS (
+                        SELECT {FullSaleReturn.NetTotal} AS Net,
+                            COALESCE((SELECT SUM(CASE WHEN p.Direction='OUT' THEN -a.AppliedPaise ELSE a.AppliedPaise END)
+                                FROM PaymentAllocations a JOIN Payments p ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
+                                WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id),0)+{ExchangeCredit.Net} AS Received,
+                            CASE WHEN {FullSaleReturn.InvalidLinks} OR d.Currency<>$currency OR
+                                EXISTS(SELECT 1 FROM PaymentAllocations a LEFT JOIN Payments p
+                                    ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
+                                    WHERE a.BusinessId=d.BusinessId AND a.DocumentId=d.Id AND
+                                    (p.Id IS NULL OR p.PartyId IS NOT d.PartyId OR p.LocationId<>d.LocationId
+                                    OR p.Currency<>d.Currency OR a.AppliedPaise<>p.AmountPaise
+                                    OR NOT ({CollectionReversal.ValidSalePayment} OR {FullSaleReturn.ValidRefund})
+                                    OR (SELECT COUNT(*) FROM PaymentAllocations ax WHERE ax.BusinessId=p.BusinessId AND ax.PaymentId=p.Id)<>1))
+                                THEN 1 ELSE 0 END AS Invalid
+                        FROM Documents d WHERE d.BusinessId=$b AND d.LocationId=$l AND d.Type='Sale' AND d.State='Posted'
+                    )
+                    SELECT COALESCE(SUM(Net-Received),0),
+                        COALESCE(SUM(CASE WHEN Invalid<>0 OR Net<0 OR Received<0 OR Received>Net THEN 1 ELSE 0 END),0)
+                    FROM balances;
+                    """;
+                using var row = cmd.ExecuteReader();
                 if (!row.Read() || row.GetInt64(1) != 0)
                     throw new InvalidOperationException("Sales balances require reconciliation.");
                 outstanding = row.GetInt64(0);
             }
-            cmd.CommandText = """
-                SELECT BusinessDate,SUM(CASE WHEN Type='Sale' THEN 1 ELSE 0 END),
-                    SUM(CASE WHEN Type='Sale' THEN TotalPaise ELSE 0 END),
-                    SUM(CASE WHEN Type='SaleReturn' THEN TotalPaise ELSE 0 END)
-                FROM Documents WHERE BusinessId=$b AND LocationId=$l AND Currency=$currency AND State='Posted'
-                    AND Type IN ('Sale','SaleReturn') AND BusinessDate BETWEEN $from AND $to
-                GROUP BY BusinessDate;
-                """;
-            using (var row = cmd.ExecuteReader())
-                while (row.Read())
-                {
-                    var day = DateOnly.ParseExact(row.GetString(0), "yyyy-MM-dd", CultureInfo.InvariantCulture);
-                    days[day] = days[day] with { Invoices = row.GetInt64(1), Sales = row.GetInt64(2), Returns = row.GetInt64(3) };
-                }
+            if ((section & (ReportSection.Sales | ReportSection.Profit)) != 0)
+            {
+                cmd.CommandText = """
+                    SELECT BusinessDate,SUM(CASE WHEN Type='Sale' THEN 1 ELSE 0 END),
+                        SUM(CASE WHEN Type='Sale' THEN TotalPaise ELSE 0 END),
+                        SUM(CASE WHEN Type='SaleReturn' THEN TotalPaise ELSE 0 END)
+                    FROM Documents WHERE BusinessId=$b AND LocationId=$l AND Currency=$currency AND State='Posted'
+                        AND Type IN ('Sale','SaleReturn') AND BusinessDate BETWEEN $from AND $to
+                    GROUP BY BusinessDate;
+                    """;
+                using (var row = cmd.ExecuteReader())
+                    while (row.Read())
+                    {
+                        var day = DateOnly.ParseExact(row.GetString(0), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                        days[day] = days[day] with { Invoices = row.GetInt64(1), Sales = row.GetInt64(2), Returns = row.GetInt64(3) };
+                    }
 
-            // Cost is the original posted line snapshot, never a current purchase rate.
-            // Return cost reverses COGS on the return date. Unknown costs stay unknown.
-            cmd.CommandText = """
-                SELECT d.BusinessDate,
-                    SUM(CASE WHEN dl.CostPaise IS NOT NULL THEN CASE WHEN d.Type='Sale' THEN dl.CostPaise ELSE -dl.CostPaise END ELSE 0 END),
-                    SUM(CASE WHEN dl.CostPaise IS NOT NULL THEN CASE WHEN d.Type='Sale' THEN dl.NetPaise ELSE -dl.NetPaise END ELSE 0 END),
-                    SUM(CASE WHEN dl.CostPaise IS NULL THEN 1 ELSE 0 END)
-                FROM Documents d JOIN DocumentLines dl ON dl.BusinessId=d.BusinessId AND dl.DocumentId=d.Id
-                WHERE d.BusinessId=$b AND d.LocationId=$l AND d.Currency=$currency AND d.State='Posted'
-                    AND d.Type IN ('Sale','SaleReturn') AND d.BusinessDate BETWEEN $from AND $to
-                GROUP BY d.BusinessDate;
-                """;
-            using (var row = cmd.ExecuteReader())
-                while (row.Read())
-                {
-                    var day = DateOnly.ParseExact(row.GetString(0), "yyyy-MM-dd", CultureInfo.InvariantCulture);
-                    days[day] = days[day] with { KnownCost = row.GetInt64(1), KnownCostNetSales = row.GetInt64(2), MissingCostLines = row.GetInt64(3) };
-                }
+            }
+            if (section.HasFlag(ReportSection.Profit))
+            {
+                // Cost is the original posted line snapshot, never a current purchase rate.
+                // Return cost reverses COGS on the return date. Unknown costs stay unknown.
+                cmd.CommandText = """
+                    SELECT d.BusinessDate,
+                        SUM(CASE WHEN dl.CostPaise IS NOT NULL THEN CASE WHEN d.Type='Sale' THEN dl.CostPaise ELSE -dl.CostPaise END ELSE 0 END),
+                        SUM(CASE WHEN dl.CostPaise IS NOT NULL THEN CASE WHEN d.Type='Sale' THEN dl.NetPaise ELSE -dl.NetPaise END ELSE 0 END),
+                        SUM(CASE WHEN dl.CostPaise IS NULL THEN 1 ELSE 0 END)
+                    FROM Documents d JOIN DocumentLines dl ON dl.BusinessId=d.BusinessId AND dl.DocumentId=d.Id
+                    WHERE d.BusinessId=$b AND d.LocationId=$l AND d.Currency=$currency AND d.State='Posted'
+                        AND d.Type IN ('Sale','SaleReturn') AND d.BusinessDate BETWEEN $from AND $to
+                    GROUP BY d.BusinessDate;
+                    """;
+                using (var row = cmd.ExecuteReader())
+                    while (row.Read())
+                    {
+                        var day = DateOnly.ParseExact(row.GetString(0), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                        days[day] = days[day] with { KnownCost = row.GetInt64(1), KnownCostNetSales = row.GetInt64(2), MissingCostLines = row.GetInt64(3) };
+                    }
 
+            }
             bool purchaseEnabled = current.Modules.HasFlag(ShopModules.Purchase);
             bool inventoryEnabled = current.Modules.HasFlag(ShopModules.Inventory);
-            if (purchaseEnabled)
+            if (purchaseEnabled && section.HasFlag(ReportSection.Purchase))
             {
                 cmd.CommandText = """
                     SELECT BusinessDate,SUM(CASE WHEN Type='PurchaseInvoice' THEN TotalPaise ELSE 0 END),
@@ -135,42 +151,45 @@ public sealed partial class OwnerPreviewSession
                 }
             }
 
-            // Include a UTC day of padding on either end, then classify using the
-            // actual configured business timezone (not the computer timezone).
-            cmd.Parameters.Clear();
-            cmd.Parameters.AddWithValue("$b", scope.BusinessId);
-            cmd.Parameters.AddWithValue("$l", scope.LocationId);
-            cmd.Parameters.AddWithValue("$currency", scope.Currency);
-            cmd.Parameters.AddWithValue("$start", from.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-            cmd.Parameters.AddWithValue("$end", to.AddDays(2).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-            cmd.CommandText = """
-                SELECT CreatedUtc,Method,Purpose,AmountPaise,Currency
-                FROM Payments WHERE BusinessId=$b AND LocationId=$l
-                    AND Purpose IN ('Sale','Collection','SaleRefund') AND CreatedUtc >= $start AND CreatedUtc < $end
-                ORDER BY Id;
-                """;
-            using (var row = cmd.ExecuteReader())
-                while (row.Read())
-                {
-                    var stamp = DateTimeOffset.Parse(row.GetString(0), CultureInfo.InvariantCulture);
-                    var day = BusinessDate.FromUtc(stamp.UtcDateTime, zone);
-                    if (!days.TryGetValue(day, out var entry)) continue;
-                    if (row.GetString(4) != scope.Currency)
-                        throw new InvalidOperationException("Payment currency requires reconciliation.");
-                    long amount = row.GetInt64(3);
-                    days[day] = (row.GetString(1), row.GetString(2)) switch
+            if (section.HasFlag(ReportSection.Sales))
+            {
+                // Include a UTC day of padding on either end, then classify using the
+                // actual configured business timezone (not the computer timezone).
+                cmd.Parameters.Clear();
+                cmd.Parameters.AddWithValue("$b", scope.BusinessId);
+                cmd.Parameters.AddWithValue("$l", scope.LocationId);
+                cmd.Parameters.AddWithValue("$currency", scope.Currency);
+                cmd.Parameters.AddWithValue("$start", from.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                cmd.Parameters.AddWithValue("$end", to.AddDays(2).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                cmd.CommandText = """
+                    SELECT CreatedUtc,Method,Purpose,AmountPaise,Currency
+                    FROM Payments WHERE BusinessId=$b AND LocationId=$l
+                        AND Purpose IN ('Sale','Collection','SaleRefund') AND CreatedUtc >= $start AND CreatedUtc < $end
+                    ORDER BY Id;
+                    """;
+                using (var row = cmd.ExecuteReader())
+                    while (row.Read())
                     {
-                        ("Cash", "Sale") => entry with { CashSales = checked(entry.CashSales + amount) },
-                        ("UPI", "Sale") => entry with { UpiSales = checked(entry.UpiSales + amount) },
-                        ("Cash", "Collection") => entry with { CashCollections = checked(entry.CashCollections + amount) },
-                        ("UPI", "Collection") => entry with { UpiCollections = checked(entry.UpiCollections + amount) },
-                        ("Cash", "SaleRefund") => entry with { CashRefunds = checked(entry.CashRefunds + amount) },
-                        ("UPI", "SaleRefund") => entry with { UpiRefunds = checked(entry.UpiRefunds + amount) },
-                        _ => throw new InvalidOperationException("Unsupported payment method.")
-                    };
-                }
+                        var stamp = DateTimeOffset.Parse(row.GetString(0), CultureInfo.InvariantCulture);
+                        var day = BusinessDate.FromUtc(stamp.UtcDateTime, zone);
+                        if (!days.TryGetValue(day, out var entry)) continue;
+                        if (row.GetString(4) != scope.Currency)
+                            throw new InvalidOperationException("Payment currency requires reconciliation.");
+                        long amount = row.GetInt64(3);
+                        days[day] = (row.GetString(1), row.GetString(2)) switch
+                        {
+                            ("Cash", "Sale") => entry with { CashSales = checked(entry.CashSales + amount) },
+                            ("UPI", "Sale") => entry with { UpiSales = checked(entry.UpiSales + amount) },
+                            ("Cash", "Collection") => entry with { CashCollections = checked(entry.CashCollections + amount) },
+                            ("UPI", "Collection") => entry with { UpiCollections = checked(entry.UpiCollections + amount) },
+                            ("Cash", "SaleRefund") => entry with { CashRefunds = checked(entry.CashRefunds + amount) },
+                            ("UPI", "SaleRefund") => entry with { UpiRefunds = checked(entry.UpiRefunds + amount) },
+                            _ => throw new InvalidOperationException("Unsupported payment method.")
+                        };
+                    }
+            }
             var stock = new List<StockReportRow>();
-            if (inventoryEnabled)
+            if (inventoryEnabled && section.HasFlag(ReportSection.Stock))
             {
                 cmd.Parameters.Clear();
                 cmd.Parameters.AddWithValue("$b", scope.BusinessId);
@@ -194,10 +213,12 @@ public sealed partial class OwnerPreviewSession
                     stock.Add(new(row.GetInt64(0), row.GetString(1), row.GetString(2), quantity, value, status));
                 }
             }
-            var partyBalances = SettlementReports.ReadOutstanding(db, tx, current);
+            var partyBalances = section.HasFlag(ReportSection.Outstanding)
+                ? SettlementReports.ReadOutstanding(db, tx, current)
+                : Array.Empty<OutstandingReportRow>();
             if (partyBalances.Sum(x => x.InvoiceDue) != outstanding)
                 throw new InvalidOperationException("Party outstanding does not match invoice balances.");
-            var closings = current.Modules.HasFlag(ShopModules.CashRegister)
+            var closings = section.HasFlag(ReportSection.Closing) && current.Modules.HasFlag(ShopModules.CashRegister)
                 ? SettlementReports.ReadClosings(db, tx, current, zone, from, to)
                 : Array.Empty<ClosingReportRow>();
             tx.Commit();
