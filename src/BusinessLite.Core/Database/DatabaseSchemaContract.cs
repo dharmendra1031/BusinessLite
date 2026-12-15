@@ -24,7 +24,7 @@ internal static class DatabaseSchemaContract
 
     internal static void Validate(SqliteConnection db, SqliteTransaction? transaction, int version)
     {
-        if (version is not (9 or 10))
+        if (version is not (9 or 10 or 11))
             throw new InvalidDataException("Unsupported schema contract version.");
         using var expected = new SqliteConnection("Data Source=:memory:;Pooling=False");
         expected.Open();
@@ -36,9 +36,14 @@ internal static class DatabaseSchemaContract
             schema.CommandText = reader.ReadToEnd();
             schema.ExecuteNonQuery();
             // V10 canonical definition is produced by the same additive DDL as migration.
-            if (version == 10)
+            if (version >= 10)
             {
                 schema.CommandText = RoundOffColumnDdl;
+                schema.ExecuteNonQuery();
+            }
+            if (version >= 11)
+            {
+                schema.CommandText = MasterImageSchemaMigration.ImageTableDdl;
                 schema.ExecuteNonQuery();
             }
         }

@@ -43,7 +43,7 @@ internal static class SaleWriter
             using var version = db.CreateCommand();
             version.Transaction = tx;
             version.CommandText = "PRAGMA user_version;";
-            if (Convert.ToInt64(version.ExecuteScalar()) != 10)
+            if (Convert.ToInt64(version.ExecuteScalar()) is not (10 or 11))
                 throw new InvalidOperationException("Cash round-off requires the V10 schema.");
         }
         var snapshot = lines.ToArray();

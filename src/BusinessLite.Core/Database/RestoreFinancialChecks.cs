@@ -63,6 +63,12 @@ internal static class RestoreFinancialChecks
             string rightQuery = name == "Documents" && leftV10 && !rightV10 ? legacyDocuments : query;
             if (!SameRows(before, left, after, right, leftQuery, rightQuery)) changes.Add(name);
         }
+        const string imageRows = "SELECT BusinessId,Kind,TargetId,Content FROM MasterImages ORDER BY BusinessId,Kind,TargetId;";
+        const string noImages = "SELECT NULL,NULL,NULL,NULL WHERE 0;";
+        if (!SameRows(before, left, after, right,
+            MasterImageSchemaMigration.IsAvailable(before, left) ? imageRows : noImages,
+            MasterImageSchemaMigration.IsAvailable(after, right) ? imageRows : noImages))
+            changes.Add("MasterImages");
         using var command = after.CreateCommand();
         command.Transaction = right;
         command.CommandText = "SELECT COUNT(*) FROM CashRegisterSessions WHERE State='Open';";

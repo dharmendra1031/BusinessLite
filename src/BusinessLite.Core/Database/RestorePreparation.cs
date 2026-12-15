@@ -34,6 +34,8 @@ internal static class RestorePreparation
         // current installation already uses V10. No live downgrade or backfill.
         if (DocumentPayable.HasRoundOff(live, current) && !DocumentPayable.HasRoundOff(candidate, staged))
             RoundOffSchemaMigration.Apply(candidate, staged);
+        if (MasterImageSchemaMigration.IsAvailable(live, current) && !MasterImageSchemaMigration.IsAvailable(candidate, staged))
+            MasterImageSchemaMigration.Apply(candidate, staged);
 
         // Conservative first release: never resurrect old users, grants, credentials,
         // lockout state, or business/location configuration. Changed identities require

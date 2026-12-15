@@ -131,6 +131,29 @@ internal static class StagedProductTests
         var foreign = session.ReadCategoryMaster(b, y.LocationId).Single(r => r.Depth == 1);
         Reject<ArgumentException>(() => session.SaveCategoryMaster(a, x.LocationId, x.SettingsRevision, null, foreign.Id, "Other child", true),
             "Cross-business category parent rejected");
+        byte[] png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==");
+        Check(session.ReadMasterImage(a, x.LocationId, MasterImageKind.Category, root.Id) is null, "Legacy database photo lookup");
+        Reject<ArgumentException>(() => session.SaveMasterImage(a, x.LocationId, x.SettingsRevision, MasterImageKind.Category, foreign.Id, png),
+            "Cross-business photo target denied");
+        Reject<ArgumentException>(() => session.SaveMasterImage(a, x.LocationId, x.SettingsRevision, MasterImageKind.Category, root.Id, new byte[10]),
+            "Invalid image header rejected");
+        Check(session.SaveMasterImage(a, x.LocationId, x.SettingsRevision, MasterImageKind.Category, root.Id, png) &&
+            session.ReadMasterImage(a, x.LocationId, MasterImageKind.Category, root.Id)!.SequenceEqual(png),
+            "Authorized category photo persisted after additive upgrade");
+        Check(session.SaveMasterImage(a, x.LocationId, x.SettingsRevision, MasterImageKind.Product, dal, png) &&
+            session.ReadMasterImage(a, x.LocationId, MasterImageKind.Product, dal)!.SequenceEqual(png),
+            "Product photo persisted");
+        Check(session.SaveMasterImage(a, x.LocationId, x.SettingsRevision, MasterImageKind.Category, root.Id, null) &&
+            session.ReadMasterImage(a, x.LocationId, MasterImageKind.Category, root.Id) is null, "Photo removal does not delete category");
+        string package = Path.Combine(folder, "category-photo.blbackup");
+        LocalBackup.Create(path, package, "Synthetic-Photo-Backup-123");
+        LocalBackup.InspectWithMetadata(package, folder, "Synthetic-Photo-Backup-123", (snapshot, _) =>
+        {
+            using var restored = LocalDatabase.Open(snapshot);
+            using var check = restored.CreateCommand();
+            check.CommandText = "SELECT Content FROM MasterImages WHERE Kind='Product';";
+            Check(check.ExecuteScalar() is byte[] bytes && bytes.SequenceEqual(png), "Encrypted backup retains photo bytes");
+        });
     }
 
     private static void AlternateUnitTests(string folder)

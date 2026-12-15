@@ -6,7 +6,8 @@ public static class LocalDatabase
 {
     // Fresh installations start at V9; the first eligible cash posting upgrades atomically.
     public const int SchemaVersion = 9;
-    internal const int LatestSchemaVersion = 10;
+    internal const int RoundOffSchemaVersion = 10;
+    internal const int LatestSchemaVersion = 11;
     private const int ApplicationId = 0x424C4954; // BLIT
     private static readonly string[] Tables =
     [
@@ -123,7 +124,7 @@ public static class LocalDatabase
     {
         long version = Convert.ToInt64(Scalar(connection, "PRAGMA user_version;"));
         if (Convert.ToInt64(Scalar(connection, "PRAGMA application_id;")) != ApplicationId ||
-            version is not (SchemaVersion or LatestSchemaVersion))
+            version is not (SchemaVersion or RoundOffSchemaVersion or LatestSchemaVersion))
             throw new InvalidOperationException("Unsupported database version. Recovery required.");
         if (!string.Equals(Convert.ToString(Scalar(connection, "PRAGMA journal_mode;")),
             "wal", StringComparison.OrdinalIgnoreCase))
@@ -134,12 +135,13 @@ public static class LocalDatabase
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
             while (rows.Read()) names.Add(rows.GetString(0));
-            if (!names.SetEquals(Tables))
+            var required = version == LatestSchemaVersion ? Tables.Append("MasterImages") : Tables.AsEnumerable();
+            if (!names.SetEquals(required))
                 throw new InvalidOperationException("Unexpected database schema. Recovery required.");
         }
         long roundColumns = Convert.ToInt64(Scalar(connection,
             "SELECT COUNT(*) FROM pragma_table_info('Documents') WHERE name='RoundOffPaise' AND type='INTEGER';"));
-        if (roundColumns != (version == LatestSchemaVersion ? 1 : 0))
+        if (roundColumns != (version >= RoundOffSchemaVersion ? 1 : 0))
             throw new InvalidOperationException("Unexpected round-off schema. Recovery required.");
         if (Convert.ToInt64(Scalar(connection, "SELECT COUNT(*) FROM InstallationSettings WHERE Id=1;")) != 1)
             throw new InvalidOperationException("Installation identity missing.");

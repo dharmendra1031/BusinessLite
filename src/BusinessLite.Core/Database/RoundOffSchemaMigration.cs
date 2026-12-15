@@ -21,14 +21,14 @@ internal static class RoundOffSchemaMigration
             Read("PRAGMA foreign_keys;") != 1)
             throw new InvalidDataException("Unsupported database identity or disabled foreign keys.");
         long version = Read("PRAGMA user_version;");
-        if (version is not (9 or 10))
+        if (version is not (9 or 10 or 11))
             throw new InvalidDataException("Unsupported database upgrade version.");
         DatabaseSchemaContract.Validate(db, transaction, (int)version);
         if (Read("SELECT COUNT(*) FROM InstallationSettings WHERE Id=1;") != 1)
             throw new InvalidDataException("Installation identity missing.");
 
         // Repeating an already applied step only validates; it never rewrites documents.
-        if (version == 10) return;
+        if (version >= 10) return;
         command.CommandText = DatabaseSchemaContract.RoundOffColumnDdl;
         command.ExecuteNonQuery();
         DatabaseSchemaContract.Validate(db, transaction, 10);

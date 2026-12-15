@@ -13,7 +13,7 @@ internal static class DocumentPayable
         return Convert.ToInt64(command.ExecuteScalar()) switch
         {
             9 => false,
-            10 => true,
+            10 or 11 => true,
             _ => throw new InvalidOperationException("Unsupported financial schema.")
         };
     }

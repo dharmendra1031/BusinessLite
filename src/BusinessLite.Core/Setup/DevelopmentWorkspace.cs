@@ -232,6 +232,14 @@ public sealed class DevelopmentWorkspace : IDisposable
         return Task.Run(() => RunBusinessOperation(() => action(session, scope), fallback, failureMessage));
     }
 
+    internal Task<ProductOperationResult<byte[]?>> ReadMasterImageAsync(OwnerBusinessPreview expected, MasterImageKind kind, long id)
+        => RunScopedOperation<byte[]?>(expected, (session, scope) => session.ReadMasterImage(scope.BusinessId, scope.LocationId, kind, id),
+            null, "Photo unavailable.");
+
+    internal Task<ProductOperationResult<bool>> SaveMasterImageAsync(OwnerBusinessPreview expected, MasterImageKind kind, long id, byte[]? content)
+        => RunScopedOperation(expected, (session, scope) => session.SaveMasterImage(scope.BusinessId, scope.LocationId,
+            scope.SettingsRevision, kind, id, content), false, "Photo save could not be confirmed.");
+
     internal Task<ProductOperationResult<IReadOnlyList<CategoryMasterRow>>> ReadCategoryMasterAsync(OwnerBusinessPreview expected)
         => RunScopedOperation(expected, (session, scope) => session.ReadCategoryMaster(scope.BusinessId, scope.LocationId),
             (IReadOnlyList<CategoryMasterRow>)Array.Empty<CategoryMasterRow>(), "Category master unavailable.");
