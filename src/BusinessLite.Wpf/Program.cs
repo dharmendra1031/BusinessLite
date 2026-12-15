@@ -48,6 +48,7 @@ internal static class Program
             ? Path.Combine(Path.GetTempPath(), "BusinessLite-Wpf-" + Guid.NewGuid())
             : FreshInstallationProvisioner.DevelopmentFolder;
         Directory.CreateDirectory(folder);
+        ShopUi.Initialize(folder);
         LocalDiagnostics.Initialize(Path.Combine(folder, "logs"));
         LocalDiagnostics.Record(DiagnosticOperation.ApplicationStart);
         try

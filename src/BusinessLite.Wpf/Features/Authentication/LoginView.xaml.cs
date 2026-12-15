@@ -15,8 +15,38 @@ internal sealed partial class LoginView : UserControl
         DataContext = viewModel;
     }
 
+    private bool needsSetup;
+
+    private void HindiClick(object sender, RoutedEventArgs e) => SelectLanguage(true);
+    private void EnglishClick(object sender, RoutedEventArgs e) => SelectLanguage(false);
+
+    internal void SelectLanguage(bool hindi)
+    {
+        bool saved = ShopUi.SelectLanguage(hindi);
+        ApplyOwnerLanguage();
+        if (!saved)
+            description.Text += "\n" + ShopUi.Text("Language applies for this session only.", "भाषा केवल इस बार के लिए बदली है।");
+    }
+
+    private void ApplyOwnerLanguage()
+    {
+        heading.Text = ShopUi.Text("Welcome back", "अपनी दुकान खोलें");
+        description.Text = needsSetup
+            ? ShopUi.Text("Installation setup required. Contact your software provider.", "पहले दुकान की सेटिंग करवाएं। सॉफ्टवेयर देने वाले से संपर्क करें।")
+            : ShopUi.Text("Enter your login name and password.", "अपना लॉगिन नाम और पासवर्ड डालें।");
+        usernameLabel.Text = ShopUi.Text("Username", "लॉगिन नाम");
+        passwordLabel.Text = ShopUi.Text("Password", "पासवर्ड");
+        OwnerLogin.Content = ShopUi.Text("Sign in", "दुकान खोलें");
+        System.Windows.Automation.AutomationProperties.SetName(Username, usernameLabel.Text);
+        System.Windows.Automation.AutomationProperties.SetName(Password, passwordLabel.Text);
+        HindiButton.IsEnabled = !ShopUi.Hindi;
+        EnglishButton.IsEnabled = ShopUi.Hindi;
+    }
+
     internal void Render(StackPanel body, TextBlock status, bool fresh, bool ownerMode, bool setupRequired = false)
     {
+        needsSetup = setupRequired;
+        languagePanel.Visibility = ownerMode ? Visibility.Visible : Visibility.Collapsed;
         heading.Text = ownerMode ? "Welcome back" : fresh ? "Create developer account" : "Developer sign in";
         description.Text = ownerMode
             ? setupRequired ? "Installation setup required. Contact your software provider." : "Sign in to your business."
@@ -36,6 +66,8 @@ internal sealed partial class LoginView : UserControl
         OwnerLogin.Visibility = ownerMode ? Visibility.Visible : Visibility.Collapsed;
         Username.IsEnabled = Password.IsEnabled = OwnerLogin.IsEnabled = !setupRequired;
         environmentNote.Visibility = ownerMode ? Visibility.Collapsed : Visibility.Visible;
+        if (ownerMode) ApplyOwnerLanguage();
+        else System.Windows.Automation.AutomationProperties.SetName(Password, passwordLabel.Text);
 
         Commission.IsDefault = fresh && !ownerMode;
         Login.IsDefault = !fresh && !ownerMode;

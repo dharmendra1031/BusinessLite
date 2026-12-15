@@ -21,6 +21,14 @@
     <SolidColorBrush x:Key="SuccessTextBrush" Color="#15803D" />
     <SolidColorBrush x:Key="WarningTextBrush" Color="#B45309" />
 
+    <DataTemplate x:Key="ShopActionTemplate">
+        <DockPanel LastChildFill="True">
+            <TextBlock DockPanel.Dock="Left" FontFamily="Segoe MDL2 Assets" FontSize="20"
+                       VerticalAlignment="Center" Margin="0,0,10,0"
+                       Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}"/>
+            <TextBlock Text="{Binding}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+        </DockPanel>
+    </DataTemplate>
     <Style x:Key="CommonButton" TargetType="Button">
         <Setter Property="MinHeight" Value="36" />
         <Setter Property="FontSize" Value="14" />

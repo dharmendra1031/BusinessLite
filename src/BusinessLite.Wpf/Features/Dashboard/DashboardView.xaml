@@ -53,7 +53,7 @@
                            Style="{StaticResource SectionTitle}" />
                 <TextBlock Text="{Binding BusinessLocation}" Style="{StaticResource SectionDescription}" />
                 <TextBlock Text="{Binding OwnerLabel}" Style="{StaticResource DetailText}" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding BusinessIdentity}" Style="{StaticResource SectionDescription}" />
+                <TextBlock x:Name="technicalIdentity" Text="{Binding BusinessIdentity}" Style="{StaticResource SectionDescription}" />
                 <Border Background="{StaticResource CanvasBrush}" CornerRadius="6" Padding="10" Margin="0,4,0,0">
                     <TextBlock Text="{Binding SetupStatus}" Style="{StaticResource DetailText}" />
                 </Border>
@@ -61,8 +61,8 @@
         </Border>
         <Border x:Name="quickCard" Width="440" Style="{StaticResource SectionCard}">
             <StackPanel Margin="16">
-                <TextBlock Text="Quick actions" Style="{StaticResource SectionTitle}" />
-                <TextBlock Text="Start your daily work directly." Style="{StaticResource SectionDescription}" />
+                <TextBlock x:Name="dailyTitle" Text="Quick actions" Style="{StaticResource SectionTitle}" />
+                <TextBlock x:Name="dailyDescription" Text="Start your daily work directly." Style="{StaticResource SectionDescription}" />
                 <WrapPanel x:Name="quickActions" />
             </StackPanel>
         </Border>

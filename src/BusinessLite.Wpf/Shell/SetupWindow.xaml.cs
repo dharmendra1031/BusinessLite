@@ -322,6 +322,16 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private void Page(SetupPage page)
     {
         string title = SetupNavigation.Title(page);
+        if (!signedIn)
+            title = page switch
+            {
+                SetupPage.OwnerSelection => ShopUi.Text(title, "दुकान चुनें"),
+                SetupPage.Dashboard => ShopUi.Text(title, "आपकी दुकान"),
+                SetupPage.Products => ShopUi.Text(title, "सामान"),
+                SetupPage.ProductCreate => ShopUi.Text(title, "नया सामान"),
+                SetupPage.ProductPrice => ShopUi.Text(title, "बिक्री का भाव बदलें"),
+                _ => title
+            };
         bool developerPage = signedIn || page is SetupPage.Commission or SetupPage.DeveloperLogin;
         Title = developerPage ? "BusinessLite | WPF | Developer setup (development only)" : "BusinessLite";
         ClearFieldError();
@@ -341,6 +351,9 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
             businessFeature.View.NewShop, businessFeature.View.ListShops,
             licenceFeature.View.LicencePage, authentication.Logout,
             productFeature.NavigationButton, authentication.OwnerSwitch, authentication.OwnerBack, databaseStudio, dashboardNav, posPreview, partiesNav, purchaseNav, inventoryNav, developerDashboardNav, cashNav, reportsNav, ordersNav, backupNav);
+        // The login card already provides the complete prompt. Avoid repeating
+        // English headings above the language choice and sign-in form.
+        if (page == SetupPage.OwnerLogin) return;
         body.Children.Add(Copy(SetupNavigation.Breadcrumb(page, signedIn, preview is not null), 12, Muted, true));
         var heading = Copy(title, preview is not null ? 26 : 32, Ink, true);
         heading.Margin = new Thickness(0, 7, 0, 6);

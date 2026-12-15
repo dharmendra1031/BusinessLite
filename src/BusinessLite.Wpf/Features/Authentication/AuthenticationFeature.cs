@@ -120,12 +120,12 @@ internal sealed class AuthenticationFeature
         host.ClearValidation();
         if (string.IsNullOrWhiteSpace(View.UsernameValue))
         {
-            host.ShowValidation(View.Username, "Enter the owner username.");
+            host.ShowValidation(View.Username, ShopUi.Text("Enter the owner username.", "अपना लॉगिन नाम डालें।"));
             return;
         }
         if (View.Password.Password.Length == 0)
         {
-            host.ShowValidation(View.Password, "Enter the owner password.");
+            host.ShowValidation(View.Password, ShopUi.Text("Enter the owner password.", "अपना पासवर्ड डालें।"));
             return;
         }
         try
@@ -151,6 +151,8 @@ internal sealed class AuthenticationFeature
             var rows = workspace.ListOwnerBusinesses();
             var body = host.OpenPage(SetupPage.OwnerSelection);
             SelectionView.Render(body, rows);
+            OwnerSelect.Content = ShopUi.Text("Open shop", "दुकान खोलें");
+            OwnerSelect.MinHeight = 48;
             host.ShowSingleAction(OwnerSelect, OwnerBusinesses);
         }
         catch (Exception ex)
@@ -169,7 +171,7 @@ internal sealed class AuthenticationFeature
         host.ClearValidation();
         if (OwnerBusinesses.SelectedItem is not OwnerBusinessPreview shop)
         {
-            host.ShowValidation(OwnerBusinesses, "Select a business.");
+            host.ShowValidation(OwnerBusinesses, ShopUi.Text("Select a business.", "दुकान चुनें।"));
             return;
         }
         try
@@ -192,7 +194,7 @@ internal sealed class AuthenticationFeature
     {
         LocalDiagnostics.Record(operation, exception);
         OwnerLoginPage();
-        status.Text = "Owner access denied or unavailable.";
+        status.Text = ShopUi.Text("Owner access denied or unavailable. Check your login or contact support.", "दुकान नहीं खुली। लॉगिन नाम और पासवर्ड जांचें या सहायता लें।");
     }
 
     private void CommissionInstallation()

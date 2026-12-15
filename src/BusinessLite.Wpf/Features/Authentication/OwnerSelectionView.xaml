@@ -18,16 +18,16 @@
     <Border Background="White" BorderBrush="{StaticResource LineBrush}"
             BorderThickness="1" CornerRadius="8">
         <StackPanel Margin="14">
-            <TextBlock Text="Your businesses" FontSize="18" FontWeight="SemiBold"
+            <TextBlock x:Name="heading" Text="Your businesses" FontSize="18" FontWeight="SemiBold"
                        Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" />
-            <TextBlock Text="Select an authorized shop and location. No password re-entry required."
+            <TextBlock x:Name="description" Text="Select an authorized shop and location. No password re-entry required."
                        FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
                        Margin="0,4,0,7" />
-            <TextBlock Text="Business and location" FontSize="13" FontWeight="SemiBold"
+            <TextBlock x:Name="shopLabel" Text="Business and location" FontSize="13" FontWeight="SemiBold"
                        Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" Margin="0,5,0,4" />
             <ComboBox x:Name="BusinessSelector"
                       AutomationProperties.Name="Business and location"
-                      Height="36" MaxWidth="400" HorizontalAlignment="Stretch" Margin="0,0,0,4" />
+                      MinHeight="44" FontSize="16" MaxWidth="400" HorizontalAlignment="Stretch" Margin="0,0,0,4" />
         </StackPanel>
     </Border>
 </UserControl>

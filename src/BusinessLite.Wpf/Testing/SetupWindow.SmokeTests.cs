@@ -372,6 +372,14 @@ internal sealed partial class SetupWindow
                 login.Visibility != Visibility.Collapsed || developerName.IsVisible ||
                 password.DataContext is not null)
                 throw new InvalidOperationException("Owner login exposed developer fields or secret draft state.");
+            authentication.View.SelectLanguage(true);
+            if (!ShopUi.Hindi || !Equals(ownerLogin.Content, "दुकान खोलें") || password.Password.Length != 0)
+                throw new InvalidOperationException("Hindi login language switch failed.");
+            ShopUi.Initialize(Path.GetDirectoryName(workspaceState.DatabasePath)!);
+            if (!ShopUi.Hindi) throw new InvalidOperationException("Hindi preference was not persisted.");
+            authentication.View.SelectLanguage(false);
+            if (ShopUi.Hindi || !Equals(ownerLogin.Content, "Sign in"))
+                throw new InvalidOperationException("English login language switch failed.");
             Capture("06-owner-login");
             username.SetCurrentValue(TextBox.TextProperty, "developer"); password.Password = secret; Click(ownerLogin);
             if (!ownerMode || ownerSession is not null || !status.Text.Contains("denied")) throw new Exception("Developer entered owner mode");

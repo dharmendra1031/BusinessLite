@@ -17,6 +17,22 @@ internal static class SidebarView
         var kind = signedOutPage ? SetupWorkspaceKind.SignedOut :
             SetupNavigation.WorkspaceKind(developerSignedIn, isOwnerMode, preview is not null);
         navigation.Children.Add(Copy("BusinessLite", 29, Brushes.White, true));
+        if (kind is SetupWorkspaceKind.OwnerBusiness or SetupWorkspaceKind.OwnerSelection)
+        {
+            // Existing native controls and commands are reused, not duplicated.
+            ShopUi.Action(dashboardNav, "Home", "मुख्य पेज", "\uE80F");
+            ShopUi.Action(posPreview, "New bill", "नया बिल", "\uE7BF");
+            ShopUi.Action(ordersNav, "Old bills", "पुराने बिल", "\uE8A5");
+            ShopUi.Action(purchaseNav, "Buy stock", "माल खरीदें", "\uE7B8");
+            ShopUi.Action(inventoryNav, "Stock", "बचा हुआ माल", "\uE7B8");
+            ShopUi.Action(cashNav, "Cash drawer", "गल्ला", "\uE8C7");
+            ShopUi.Action(reportsNav, "Reports", "हिसाब देखें", "\uE9D2");
+            ShopUi.Action(productsNav, "Products", "सामान", "\uE8B7");
+            ShopUi.Action(partiesNav, "Customers / suppliers", "ग्राहक / सप्लायर", "\uE716");
+            ShopUi.Action(backupNav, "Backup & restore", "डेटा की कॉपी", "\uE74E");
+            ShopUi.Action(ownerSwitch, "Switch shop", "दुकान बदलें", "\uE8AB");
+            ShopUi.Action(ownerBack, "Sign out", "बाहर निकलें", "\uE8AC");
+        }
         if (developerSignedIn || page is SetupPage.Commission or SetupPage.DeveloperLogin)
         {
             var edition = Copy("WPF edition", 14, ThemePalette.Get("Edition"), true);
@@ -48,7 +64,7 @@ internal static class SidebarView
                 navigation.Children.Add(identity);
                 NavButton(navigation, dashboardNav, page == SetupPage.Dashboard);
                 if ((preview.Modules & (ShopModules.Billing | ShopModules.Purchase | ShopModules.Inventory | ShopModules.CashRegister)) != 0)
-                    Section(navigation, "DAILY WORK");
+                    Section(navigation, ShopUi.Text("DAILY WORK", "रोज का काम"));
                 if (preview.Modules.HasFlag(ShopModules.Billing))
                 {
                     NavButton(navigation, posPreview, false);
@@ -63,11 +79,11 @@ internal static class SidebarView
                     NavButton(navigation, cashNav, false);
                 if (preview.Modules.HasFlag(ShopModules.SalesReports))
                     NavButton(navigation, reportsNav, false);
-                Section(navigation, "MASTERS");
+                Section(navigation, ShopUi.Text("MASTERS", "सामान और लोग"));
                 NavButton(navigation, productsNav, SetupNavigation.IsProductPage(page));
                 if ((preview.Modules & (ShopModules.Customer | ShopModules.Supplier)) != 0)
                     NavButton(navigation, partiesNav, false);
-                Section(navigation, "ACCOUNT");
+                Section(navigation, ShopUi.Text("ACCOUNT", "दुकान की सेटिंग"));
                 if (preview.InstallationSetupComplete && preview.BusinessSetupComplete)
                     NavButton(navigation, backupNav, false);
                 NavButton(navigation, ownerSwitch, false);
@@ -106,7 +122,7 @@ internal static class SidebarView
         button.HorizontalContentAlignment = HorizontalAlignment.Left;
         button.Margin = new Thickness(0, 2, 0, 2);
         button.Padding = new Thickness(12, 6, 8, 6);
-        button.MinHeight = 34;
+        button.MinHeight = button.Tag is string ? 44 : 34;
         button.BorderThickness = new Thickness(selected ? 1 : 0);
         button.BorderBrush = ThemePalette.Get("Line");
         button.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
