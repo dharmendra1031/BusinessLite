@@ -54,6 +54,41 @@ internal static class QuantityConversionTests
         Reject<ArgumentOutOfRangeException>(() => QuantityConversion.CalculateGross(
             1_000_000_000_000, 1, 100_000_000_000), "Line amount overflow rejected");
         FinancialVolume();
+        StockValueReconciliation();
+    }
+
+    private static void StockValueReconciliation()
+    {
+        const int cycles = 1_000_000;
+        long purchased = 0, allocated = 0;
+        for (int i = 0; i < cycles; i++)
+        {
+            // Synthetic two-receipt stock pool with varying fractional average cost.
+            long value = 10_000 + i % 997;
+            var balance = new SaleStockBalance(1, 1, 1000, value, 0);
+            purchased = checked(purchased + value);
+            foreach (long quantity in new long[] { 123, 234, 1, 642 })
+            {
+                long cost = balance.AllocateCost(quantity)
+                    ?? throw new InvalidOperationException("Known stock cost missing.");
+                if (cost < 0 || cost > balance.Value!.Value)
+                    throw new InvalidOperationException("Stock cost exceeds remaining value.");
+                balance.Ticks -= quantity;
+                balance.Value -= cost;
+                allocated = checked(allocated + cost);
+            }
+            if (balance.Ticks != 0 || balance.Value != 0)
+                throw new InvalidOperationException("Residual stock quantity or value.");
+        }
+        Check(purchased == allocated, "One million stock cost pools reconcile to the paise");
+
+        var large = new SaleStockBalance(1, 1, 1_000_000_000_000, 1_000_000_000_000, 0);
+        Check(large.AllocateCost(500_000_000_000) == 500_000_000_000,
+            "Wide stock cost allocation without Int64 overflow");
+        var unknown = new SaleStockBalance(1, 1, 1000, null, 0);
+        Check(unknown.AllocateCost(500) is null, "Unknown stock cost remains unknown");
+        Reject<InvalidOperationException>(() => large.AllocateCost(1_000_000_000_001), "Insufficient stock rejected");
+        Console.WriteLine("FINANCIAL stock_cost_cycles=1000000; reconciliation_difference_paise=0");
     }
 
     private static void FinancialVolume()
