@@ -1,0 +1,32 @@
+name: Financial scale 10 million invoices
+on:
+  workflow_dispatch:
+  push:
+    branches: [development]
+    paths: ['.github/workflows/financial-scale.yml']
+permissions:
+  contents: read
+jobs:
+  financial-scale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      BUSINESSLITE_FINANCIAL_SCALE: '10000000'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Check available disk and memory
+        run: |
+          df -h
+          free -h
+          test -f /usr/share/zoneinfo/Asia/Kolkata
+      - name: Run actual production-schema historical scale benchmark
+        run: dotnet test tests/BusinessLite.DatabaseTests -c Release --filter FullyQualifiedName~LargeDatabasePerformanceTests --logger "trx;LogFileName=financial-scale.trx" --logger "console;verbosity=detailed" --results-directory TestResults/financial-scale
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: financial-scale-results
+          path: TestResults/financial-scale/
+          if-no-files-found: warn

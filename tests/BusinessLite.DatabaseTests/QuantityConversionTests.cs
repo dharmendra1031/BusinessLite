@@ -1,4 +1,5 @@
 using BusinessLite.Core.Products;
+using BusinessLite.Core.Setup;
 
 internal static class QuantityConversionTests
 {
@@ -52,6 +53,40 @@ internal static class QuantityConversionTests
             "Wide intermediate without Int64 overflow");
         Reject<ArgumentOutOfRangeException>(() => QuantityConversion.CalculateGross(
             1_000_000_000_000, 1, 100_000_000_000), "Line amount overflow rejected");
+        FinancialVolume();
+    }
+
+    private static void FinancialVolume()
+    {
+        const int count = 10_000_000;
+        const long expected = 20_000_000_000L;
+        long sales = 0, cash = 0, upi = 0, due = 0, refunded = 0;
+        for (int i = 0; i < count; i++)
+        {
+            // 500 g at 39.99 per kg is 19.995 rupees; posted amount is 20.00.
+            long total = QuantityConversion.CalculateGross(500, 1000, 3999);
+            long cashPart = i % 4 == 0 ? total : i % 4 == 2 ? 750 : 0;
+            long upiPart = i % 4 == 1 ? total : i % 4 == 2 ? 500 : 0;
+            var payment = SaleSettlement.Calculate(total, cashPart, upiPart, cashPart,
+                cashPart + upiPart < total, upiPart > 0);
+            sales = checked(sales + total);
+            cash = checked(cash + payment.CashPaise);
+            upi = checked(upi + payment.UpiPaise);
+            due = checked(due + payment.OutstandingPaise);
+            long first = ReturnQuantityState.Portion(total, 500, 0, 123);
+            long second = ReturnQuantityState.Portion(total, 500, 123, 234);
+            long third = ReturnQuantityState.Portion(total, 500, 357, 143);
+            if (first + second + third != total)
+                throw new InvalidOperationException("Partial return amount mismatch.");
+            refunded = checked(refunded + first + second + third);
+        }
+        Check(sales == expected && cash == 6_875_000_000L && upi == 6_250_000_000L &&
+            due == 6_875_000_000L && sales == cash + upi + due && refunded == sales,
+            "Ten million calculations, 20 crore turnover, exact payment and return reconciliation");
+        long big = QuantityConversion.CalculateGross(1_000, 1, 1_000_000);
+        Check(big == 1_000_000_000L && SaleSettlement.Calculate(big, 0, big, 0, false, true).PaidPaise == big,
+            "One crore invoice amount");
+        Console.WriteLine("FINANCIAL arithmetic invoices=10000000; sales_paise=20000000000; reconciliation_difference_paise=0");
     }
 
     private static void Check(bool condition, string name)
