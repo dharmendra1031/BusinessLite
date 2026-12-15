@@ -2,6 +2,7 @@
              x:ClassModifier="internal"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shop="clr-namespace:BusinessLite.Wpf"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d"
@@ -59,22 +60,22 @@
         <WrapPanel Orientation="Horizontal">
             <Border x:Name="businessCard" Width="330" Style="{StaticResource SetupCard}">
                 <StackPanel Margin="14">
-                    <TextBlock Text="01   Business details" Style="{StaticResource CardTitle}" />
-                    <TextBlock Text="Choose a profile for the shop." Style="{StaticResource CardDescription}" />
-                    <TextBlock Text="Business name" Style="{StaticResource SetupLabel}" />
+                    <TextBlock Text="{shop:ShopText English='01   Business details', Hindi='1. दुकान की जानकारी'}" Style="{StaticResource CardTitle}" />
+                    <TextBlock Text="{shop:ShopText English='Choose a profile for the shop.', Hindi='दुकान में जो काम करने हैं, उनका प्रकार चुनें।'}" Style="{StaticResource CardDescription}" />
+                    <TextBlock Text="{shop:ShopText English='Business name', Hindi='दुकान का नाम'}" Style="{StaticResource SetupLabel}" />
                     <TextBox x:Name="BusinessName" Style="{StaticResource SetupField}"
-                             AutomationProperties.Name="Business name" MaxLength="200"
+                             AutomationProperties.Name="{shop:ShopText English='Business name', Hindi='दुकान का नाम'}" MaxLength="200"
                              Text="{Binding BusinessName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBlock Text="Business type" Style="{StaticResource SetupLabel}" />
+                    <TextBlock Text="{shop:ShopText English='Business type', Hindi='दुकान का प्रकार'}" Style="{StaticResource SetupLabel}" />
                     <TextBox x:Name="BusinessType" Style="{StaticResource SetupField}"
-                             AutomationProperties.Name="Business type" MaxLength="100"
+                             AutomationProperties.Name="{shop:ShopText English='Business type', Hindi='दुकान का प्रकार'}" MaxLength="100"
                              Text="{Binding BusinessType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBlock Text="Business profile" Style="{StaticResource SetupLabel}" />
+                    <TextBlock Text="{shop:ShopText English='Business profile', Hindi='कौन से काम चाहिए?'}" Style="{StaticResource SetupLabel}" />
                     <ComboBox x:Name="Profile" Style="{StaticResource SetupField}"
-                              AutomationProperties.Name="Business profile"
+                              AutomationProperties.Name="{shop:ShopText English='Business profile', Hindi='कौन से काम चाहिए?'}"
                               ItemsSource="{Binding Profiles}"
                               SelectedItem="{Binding SelectedProfile, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBlock Text="Enabled by this profile" FontSize="13" FontWeight="SemiBold"
+                    <TextBlock Text="{shop:ShopText English='Enabled by this profile', Hindi='इस प्रकार में उपलब्ध काम'}" FontSize="13" FontWeight="SemiBold"
                                Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" />
                     <TextBlock x:Name="Modules" TextWrapping="Wrap"
                                Text="{Binding ModuleDescription}" />
@@ -83,11 +84,11 @@
 
             <Border x:Name="moduleCard" Width="330" Style="{StaticResource SetupCard}" Visibility="Collapsed">
                 <StackPanel Margin="14">
-                    <TextBlock Text="01   Select business" Style="{StaticResource CardTitle}" />
-                    <TextBlock Text="Completed businesses remain visible. Modules can be edited only before setup completion." Style="{StaticResource CardDescription}" />
-                    <TextBlock Text="Business" Style="{StaticResource SetupLabel}" />
-                    <ComboBox x:Name="Shops" Style="{StaticResource SetupField}" AutomationProperties.Name="Business" />
-                    <TextBlock Text="Products and units are always available. POS requires Billing."
+                    <TextBlock Text="{shop:ShopText English='01   Select business', Hindi='1. दुकान चुनें'}" Style="{StaticResource CardTitle}" />
+                    <TextBlock Text="{shop:ShopText English='Completed businesses remain visible. Modules can be edited only before setup completion.', Hindi='तैयार दुकानें भी दिखेंगी। सेटअप पूरा होने से पहले ही कामों की सूची बदल सकते हैं।'}" Style="{StaticResource CardDescription}" />
+                    <TextBlock Text="{shop:ShopText English='Business', Hindi='दुकान'}" Style="{StaticResource SetupLabel}" />
+                    <ComboBox x:Name="Shops" Style="{StaticResource SetupField}" AutomationProperties.Name="{shop:ShopText English='Business', Hindi='दुकान'}" />
+                    <TextBlock Text="{shop:ShopText English='Products and units are always available. POS requires Billing.', Hindi='सामान और इकाई हमेशा उपलब्ध हैं। बिल बनाने के लिए बिलिंग चालू होनी चाहिए।'}"
                                FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                     <StackPanel x:Name="Switches" />
                 </StackPanel>
@@ -95,32 +96,32 @@
 
             <Border x:Name="ownerCard" Width="330" Style="{StaticResource SetupCard}">
                 <StackPanel Margin="14">
-                    <TextBlock x:Name="ownerTitle" Text="02   Owner account" Style="{StaticResource CardTitle}" />
+                    <TextBlock x:Name="ownerTitle" Text="{shop:ShopText English='02   Owner account', Hindi='2. मालिक का खाता'}" Style="{StaticResource CardTitle}" />
                     <TextBlock x:Name="ownerDescription"
-                               Text="Create an account or authorize an existing owner."
+                               Text="{shop:ShopText English='Create an account or authorize an existing owner.', Hindi='नया मालिक जोड़ें या पुराना मालिक चुनें।'}"
                                Style="{StaticResource CardDescription}" />
-                    <CheckBox x:Name="ExistingOwner" Content="Use existing owner"
+                    <CheckBox x:Name="ExistingOwner" Content="{shop:ShopText English='Use existing owner', Hindi='पुराना मालिक चुनें'}"
                               IsChecked="{Binding ExistingOwner, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBlock Text="Owner username" Style="{StaticResource SetupLabel}" />
+                    <TextBlock Text="{shop:ShopText English='Owner username', Hindi='मालिक का लॉगिन नाम'}" Style="{StaticResource SetupLabel}" />
                     <TextBox x:Name="OwnerUsername" Style="{StaticResource SetupField}"
-                             AutomationProperties.Name="Owner username" MaxLength="128"
+                             AutomationProperties.Name="{shop:ShopText English='Owner username', Hindi='मालिक का लॉगिन नाम'}" MaxLength="128"
                              Text="{Binding OwnerUsername, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     <StackPanel x:Name="ownerNameFields">
-                        <TextBlock Text="Owner display name" Style="{StaticResource SetupLabel}" />
+                        <TextBlock Text="{shop:ShopText English='Owner display name', Hindi='मालिक का नाम'}" Style="{StaticResource SetupLabel}" />
                         <TextBox x:Name="OwnerName" Style="{StaticResource SetupField}"
-                                 AutomationProperties.Name="Owner display name" MaxLength="200"
+                                 AutomationProperties.Name="{shop:ShopText English='Owner display name', Hindi='मालिक का नाम'}" MaxLength="200"
                                  Text="{Binding OwnerName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
-                    <TextBlock x:Name="ownerPasswordLabel" Text="Owner password (8+ characters)"
+                    <TextBlock x:Name="ownerPasswordLabel" Text="{shop:ShopText English='Owner password (8+ characters)', Hindi='मालिक का पासवर्ड (कम से कम 8 अक्षर)'}"
                                Style="{StaticResource SetupLabel}" />
                     <PasswordBox x:Name="OwnerPassword" DataContext="{x:Null}"
                                  Style="{StaticResource SetupField}" MaxLength="256"
-                                 AutomationProperties.Name="Owner password" />
+                                 AutomationProperties.Name="{shop:ShopText English='Owner password', Hindi='मालिक का पासवर्ड'}" />
                     <StackPanel x:Name="ownerConfirmationFields">
-                        <TextBlock Text="Confirm owner password" Style="{StaticResource SetupLabel}" />
+                        <TextBlock Text="{shop:ShopText English='Confirm owner password', Hindi='पासवर्ड दोबारा भरें'}" Style="{StaticResource SetupLabel}" />
                         <PasswordBox x:Name="ConfirmOwnerPassword" DataContext="{x:Null}"
                                      Style="{StaticResource SetupField}" MaxLength="256"
-                                     AutomationProperties.Name="Confirm owner password" />
+                                     AutomationProperties.Name="{shop:ShopText English='Confirm owner password', Hindi='पासवर्ड दोबारा भरें'}" />
                     </StackPanel>
                 </StackPanel>
             </Border>

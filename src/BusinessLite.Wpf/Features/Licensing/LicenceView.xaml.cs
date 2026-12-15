@@ -17,6 +17,8 @@ internal sealed partial class LicenceView : UserControl
 
     internal void Render(StackPanel body)
     {
+        ActivateLicence.Content = ShopUi.Text("Activate licence", "लाइसेंस चालू करें");
+        RefreshLicence.Content = ShopUi.Text("Refresh status", "स्थिति जांचें");
         ResizeFor(body);
         body.Children.Add(this);
     }
@@ -41,10 +43,10 @@ internal sealed partial class LicenceView : UserControl
         }
         catch
         {
-            ComputerId.Text = "Device not provisioned";
+            ComputerId.Text = ShopUi.Text("Device not provisioned", "कंप्यूटर का सेटअप बाकी है");
         }
 
-        LicenceStatus.Text = "Status: " + result.Status + " | Expiry (UTC): " +
+        LicenceStatus.Text = ShopUi.Text("Status: ", "स्थिति: ") + result.Status + ShopUi.Text(" | Expiry (UTC): ", " | समाप्ति (UTC): ") +
             (result.ExpiresUtc?.ToString("yyyy-MM-dd HH:mm:ss") ?? "—");
     }
 }

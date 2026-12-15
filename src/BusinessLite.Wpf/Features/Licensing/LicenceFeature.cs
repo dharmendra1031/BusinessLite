@@ -73,7 +73,7 @@ internal sealed class LicenceFeature
         catch (Exception exception)
         {
             LocalDiagnostics.Record(DiagnosticOperation.LicenceVerification, exception);
-            status.Text = "Developer authorization unavailable.";
+            status.Text = ShopUi.Text("Developer authorization unavailable.", "डेवलपर की अनुमति नहीं मिल सकी।");
         }
         return false;
     }
@@ -85,7 +85,7 @@ internal sealed class LicenceFeature
         {
             var dialog = new SaveFileDialog
             {
-                Title = "Save signed activation request",
+                Title = ShopUi.Text("Save signed activation request", "लाइसेंस अनुरोध सेव करें"),
                 FileName = "activation-request.json",
                 Filter = "Activation request (*.json)|*.json",
                 DefaultExt = ".json",
@@ -96,13 +96,13 @@ internal sealed class LicenceFeature
             if (!ConfirmAccess()) return;
             var request = licence.CreateActivationRequest();
             File.WriteAllText(dialog.FileName, request);
-            status.Text = "Activation request saved. Send the JSON file to the authorised licence issuer.";
+            status.Text = ShopUi.Text("Activation request saved. Send the JSON file to the authorised licence issuer.", "अनुरोध फाइल सेव हो गई। इसे अधिकृत लाइसेंस विक्रेता को भेजें।");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
             System.Security.Cryptography.CryptographicException or InvalidOperationException or ArgumentException)
         {
             LocalDiagnostics.Record(DiagnosticOperation.LicenceVerification, exception);
-            status.Text = "Activation request could not be saved. Check device provisioning and file access.";
+            status.Text = ShopUi.Text("Activation request could not be saved. Check device provisioning and file access.", "अनुरोध सेव नहीं हुआ। कंप्यूटर का सेटअप और फाइल की अनुमति जांचें।");
         }
     }
 
@@ -114,7 +114,7 @@ internal sealed class LicenceFeature
 
         if (activate && string.IsNullOrWhiteSpace(View.LicenceKey.Text))
         {
-            host.ShowValidation(View.LicenceKey, "Paste the signed licence key.");
+            host.ShowValidation(View.LicenceKey, ShopUi.Text("Paste the signed licence key.", "मिला हुआ लाइसेंस कोड यहां डालें।"));
             return;
         }
 
@@ -130,13 +130,13 @@ internal sealed class LicenceFeature
             var installed = activate && !result.IsValid ? licence.Check() : result;
             View.Show(licence, installed);
             string invalidStatus = Program.LicenceRequired
-                ? "Licence not valid; billing remains disabled."
-                : "Licence is optional in this Debug build.";
+                ? ShopUi.Text("Licence not valid; billing remains disabled.", "लाइसेंस वैध नहीं है। बिलिंग बंद रहेगी।")
+                : ShopUi.Text("Licence is optional in this Debug build.", "इस परीक्षण संस्करण में लाइसेंस जरूरी नहीं है।");
             status.Text = activate && !result.IsValid
                 ? $"Licence import: {result.Status}. Installed licence: {installed.Status}." +
                     (installed.IsValid ? "" : " " + invalidStatus)
                 : installed.IsValid
-                    ? "Licence verified. Complete any pending business setup."
+                    ? ShopUi.Text("Licence verified. Complete any pending business setup.", "लाइसेंस की जांच सफल हुई। दुकान का बाकी सेटअप पूरा करें।")
                     : invalidStatus;
         }
         finally

@@ -47,10 +47,10 @@ internal sealed partial class BusinessSetupView : UserControl
         moduleCard.Visibility = configureModules ? Visibility.Visible : Visibility.Collapsed;
         ExistingOwner.Visibility = businessCard.Visibility;
         ownerNameFields.Visibility = businessCard.Visibility;
-        ownerTitle.Text = configureModules ? "02   Confirm changes" : "02   Owner account";
+        ownerTitle.Text = configureModules ? ShopUi.Text("02   Confirm changes", "2. बदलाव की पुष्टि") : ShopUi.Text("02   Owner account", "2. मालिक का खाता");
         ownerDescription.Text = configureModules
-            ? "Confirm the business owner before changing modules."
-            : "Create an account or authorize an existing owner.";
+            ? ShopUi.Text("Confirm the business owner before changing modules.", "कामों की सूची बदलने से पहले मालिक की पुष्टि करें।")
+            : ShopUi.Text("Create an account or authorize an existing owner.", "नया मालिक जोड़ें या पुराना मालिक चुनें।");
         UpdateOwnerFields();
 
         ResizeFor(body);
@@ -62,7 +62,7 @@ internal sealed partial class BusinessSetupView : UserControl
         bool newOwner = businessCard.Visibility == Visibility.Visible && !UseExistingOwner;
         OwnerName.IsEnabled = newOwner;
         ownerConfirmationFields.Visibility = newOwner ? Visibility.Visible : Visibility.Collapsed;
-        ownerPasswordLabel.Text = newOwner ? "Owner password (8+ characters)" : "Owner password";
+        ownerPasswordLabel.Text = newOwner ? ShopUi.Text("Owner password (8+ characters)", "मालिक का पासवर्ड (कम से कम 8 अक्षर)") : ShopUi.Text("Owner password", "मालिक का पासवर्ड");
         System.Windows.Automation.AutomationProperties.SetName(OwnerPassword, ownerPasswordLabel.Text);
         ConfirmOwnerPassword.Clear();
     }
@@ -99,7 +99,7 @@ internal sealed partial class BusinessSetupView : UserControl
         if (result.IsValid)
         {
             if (!UseExistingOwner && OwnerPassword.Password != ConfirmOwnerPassword.Password)
-                return invalid(ConfirmOwnerPassword, "Owner passwords do not match.");
+                return invalid(ConfirmOwnerPassword, ShopUi.Text("Owner passwords do not match.", "दोनों पासवर्ड एक जैसे नहीं हैं।"));
             return true;
         }
 
