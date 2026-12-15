@@ -19,3 +19,6 @@ Decision: one mandatory rule for INR full-cash sales, no shop-level switch. Exac
 
 ## Current batch
 Pure helper and ten-million arithmetic regression (thirty-million cumulative return portions) only. No production posting change, no database schema change, no extra transaction storage. No claim of production readiness until integration and migration pass.
+
+## FIN-05 migration experiment
+Added a test-only v9 snapshot upgrade probe using SQLite BackupDatabase and an explicit transaction. It checks rollback of DDL and user_version, preserved invoice history and aggregate amounts, foreign keys and integrity, unchanged source database, and no additional schema objects. The candidate column is nullable and has no backfill. Production schema remains v9. The actual v10 migration must still enforce canonical schema equivalence (fresh installation and migrated DDL), validate policy-specific values, and support old authenticated backups. Do not upgrade live customer data with this experimental code. Large-database migration timing, storage and power-loss recovery remain acceptance gates.

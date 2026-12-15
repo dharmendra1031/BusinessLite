@@ -210,6 +210,9 @@ public sealed class DatabaseFoundationTests
             Check((string?)Scalar("PRAGMA integrity_check;") == "ok", "Transaction schema integrity");
             Check(Scalar("PRAGMA foreign_key_check;") is null, "Transaction schema foreign keys");
 
+            // Upgrade experiment on a disposable snapshot only. Never mutate the live v9 fixture.
+            RoundOffMigrationProbe.Run(connection, Path.Combine(folder, "roundoff-v10-candidate.db"));
+
             object? Scalar(string sql)
             {
                 using var command = connection.CreateCommand();
