@@ -6,18 +6,20 @@ internal sealed class InstallationLease : IDisposable
 {
     private readonly FileStream handle;
     private readonly bool maintenance;
+    private readonly bool recovery;
     internal string DatabasePath { get; }
     internal string ReviewMarker => DatabasePath + ".restore-review";
 
-    private InstallationLease(string path, bool maintenance)
+    private InstallationLease(string path, bool maintenance, bool recovery = false)
     {
         DatabasePath = Path.GetFullPath(path);
         this.maintenance = maintenance;
+        this.recovery = recovery;
         handle = new FileStream(DatabasePath + ".installation.lock", FileMode.OpenOrCreate,
             FileAccess.ReadWrite, FileShare.None);
         try
         {
-            if (File.Exists(ReviewMarker))
+            if (File.Exists(ReviewMarker) != recovery)
                 throw new InvalidOperationException("Restore recovery or reconciliation is pending.");
         }
         catch
@@ -30,9 +32,17 @@ internal sealed class InstallationLease : IDisposable
     internal static InstallationLease OpenHost(string path) => new(path, false);
     internal static InstallationLease OpenMaintenance(string path) => new(path, true);
 
+    internal static InstallationLease OpenRecovery(string path) => new(path, true, recovery: true);
+
+    internal void RequireRecovery()
+    {
+        if (!recovery || handle.SafeFileHandle.IsClosed || handle.SafeFileHandle.IsInvalid || !File.Exists(ReviewMarker))
+            throw new InvalidOperationException("Exclusive recovery lease and review marker required.");
+    }
+
     internal void RequireMaintenance()
     {
-        if (!maintenance || handle.SafeFileHandle.IsClosed || handle.SafeFileHandle.IsInvalid)
+        if (!maintenance || recovery || handle.SafeFileHandle.IsClosed || handle.SafeFileHandle.IsInvalid)
             throw new InvalidOperationException("Exclusive offline maintenance required.");
         if (File.Exists(ReviewMarker))
             throw new InvalidOperationException("Earlier restore requires reconciliation.");

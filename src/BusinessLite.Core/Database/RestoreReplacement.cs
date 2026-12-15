@@ -44,18 +44,9 @@ internal static class RestoreReplacement
         CheckpointAndClose(candidatePath);
 
         string original = live + ".pre-restore-" + Guid.NewGuid().ToString("N") + ".db";
-        // Persist an external, fail-closed marker before replacement. It is
-        // intentionally retained after success until a separate reconciliation
-        // and recovery protocol is implemented. Never automatically delete it.
-        using (var marker = new FileStream(lease.ReviewMarker, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-        {
-            using var writer = new StreamWriter(marker, leaveOpen: true);
-            writer.WriteLine("BusinessLite restore review v1");
-            writer.WriteLine(Path.GetFileName(original));
-            writer.WriteLine("Original and safety backup must be retained. Reconciliation required.");
-            writer.Flush();
-            marker.Flush(flushToDisk: true);
-        }
+        // Record exact pre/post replacement file identities before changing live data.
+        // A torn or unrecognized journal must block startup and require review.
+        RestoreRecovery.WriteMarker(lease, original, candidatePath);
         File.Replace(candidatePath, live, original);
         var restored = LocalBackup.ValidateSnapshot(live, created);
         if (restored != prepared)

@@ -62,6 +62,69 @@ public sealed class RestoreReplacementTests
             Check(LocalBackup.Inspect(safety, data, recovery).Products == 1, "Safety package remains readable");
             Reject<InvalidOperationException>(() => { using var host = InstallationLease.OpenHost(path); });
             Reject<InvalidOperationException>(() => { using var maintenance = InstallationLease.OpenMaintenance(path); });
+            using (var recoveryLease = InstallationLease.OpenRecovery(path))
+            {
+                Reject<IOException>(() => { using var host = InstallationLease.OpenHost(path); });
+                // Unrecognized live bytes must not be overwritten or unlock billing.
+                byte[] candidateBytes = File.ReadAllBytes(path);
+                using (var changed = new FileStream(path, FileMode.Append, FileAccess.Write))
+                    changed.WriteByte(1);
+                Reject<InvalidDataException>(() => RestoreRecovery.Rollback(recoveryLease));
+                Check(File.Exists(recoveryLease.ReviewMarker), "Unexpected live bytes remain blocked");
+                File.WriteAllBytes(path, candidateBytes);
+                var rollback = RestoreRecovery.Rollback(recoveryLease);
+                Check(File.Exists(rollback.ReviewArchive) && rollback.RetainedOriginal == restored.OriginalPath &&
+                    rollback.AbandonedCandidate is not null && File.Exists(rollback.AbandonedCandidate),
+                    "Rollback retains journal, original and abandoned candidate");
+                Check(ReadPrice(path) == 2000 && ReadPrice(rollback.AbandonedCandidate!) == 1000,
+                    "Rollback restores exact original business data");
+            }
+            using (var host = InstallationLease.OpenHost(path))
+                Check(ReadPrice(path) == 2000, "Startup allowed after verified rollback");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [TestMethod]
+    public void InterruptedRestoreJournalRecovery()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "BusinessLite-Interrupted-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        string live = Path.Combine(root, "shop.db"), candidate = Path.Combine(root, "candidate.db");
+        try
+        {
+            LocalDatabase.Create(live);
+            LocalDatabase.Create(candidate);
+            byte[] originalBytes = File.ReadAllBytes(live);
+            string original = live + ".pre-restore-" + Guid.NewGuid().ToString("N") + ".db";
+            using (var maintenance = InstallationLease.OpenMaintenance(live))
+                RestoreRecovery.WriteMarker(maintenance, original, candidate);
+            // Interruption before replacement: live is already the original.
+            using (var recovery = InstallationLease.OpenRecovery(live))
+            {
+                var result = RestoreRecovery.Rollback(recovery);
+                Check(File.Exists(result.ReviewArchive) && result.RetainedOriginal is null &&
+                    result.AbandonedCandidate is null, "Pre-replacement interruption");
+            }
+            Check(File.ReadAllBytes(live).SequenceEqual(originalBytes), "Original bytes unchanged");
+
+            original = live + ".pre-restore-" + Guid.NewGuid().ToString("N") + ".db";
+            using (var maintenance = InstallationLease.OpenMaintenance(live))
+                RestoreRecovery.WriteMarker(maintenance, original, candidate);
+            File.Move(live, original);
+            // Simulate missing live file with the verified original retained.
+            using (var recovery = InstallationLease.OpenRecovery(live))
+            {
+                var result = RestoreRecovery.Rollback(recovery);
+                Check(result.RetainedOriginal == original && File.Exists(original), "Missing live recovered without consuming original");
+            }
+            Check(File.ReadAllBytes(live).SequenceEqual(originalBytes), "Recovered exact original bytes");
+
+            File.WriteAllText(live + ".restore-review", "incomplete journal");
+            using (var recovery = InstallationLease.OpenRecovery(live))
+                Reject<InvalidDataException>(() => RestoreRecovery.Rollback(recovery));
+            Reject<InvalidOperationException>(() => { using var host = InstallationLease.OpenHost(live); });
+            Check(File.ReadAllBytes(live).SequenceEqual(originalBytes), "Invalid journal never changes original");
         }
         finally { Directory.Delete(root, recursive: true); }
     }
