@@ -111,18 +111,10 @@
                         </DockPanel>
                         <TextBlock x:Name="searchHint" Text="F2: find • Enter: scan or search • Down: results • F8: payment" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                     </StackPanel>
-                    <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-                        <TextBlock x:Name="selection" Text="Select a product" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        <WrapPanel Margin="0,6,0,0">
-                            <ComboBox x:Name="units" Width="155" Height="34" AutomationProperties.Name="Selected unit" DisplayMemberPath="Label" />
-                            <TextBox x:Name="quantity" Width="75" Height="34" Text="1" Margin="8,0" MaxLength="24" AutomationProperties.Name="Quantity" KeyDown="QuantityKey" />
-                            <Button x:Name="addProductButton" Content="Add to cart" Click="AddClick" Background="{StaticResource PrimaryBrush}" Foreground="White" />
-                        </WrapPanel>
-                    </StackPanel>
                     <Grid>
                     <DataGrid x:Name="products" AutomationProperties.Name="Billing product list" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single"
                               FontSize="15" MinRowHeight="36" EnableRowVirtualization="True" EnableColumnVirtualization="True"
-                              SelectionChanged="ProductSelected" PreviewKeyDown="ProductGridKey">
+                              PreviewKeyDown="ProductGridKey">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="Product" SortMemberPath="Name" Width="2*" >
                         <DataGridTemplateColumn.CellTemplate>
@@ -136,6 +128,13 @@
                     </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Base" Binding="{Binding BaseUnitCode}" Width="*" />
                             <DataGridTextColumn Header="Price" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Price}" Width="*" />
+                            <DataGridTemplateColumn Header="" Width="100">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Click="CardOptionsClick" Content="{Binding ListAction}" AutomationProperties.Name="{Binding OptionsLabel}" MinHeight="34" Padding="4,2" Margin="0"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
                     <DockPanel x:Name="cardPanel" Visibility="Collapsed">
@@ -173,7 +172,15 @@
                                                     <TextBlock Text="{Binding CardPrice}" FontWeight="SemiBold" Foreground="{StaticResource PrimaryBrush}" TextAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
-                                            <Button Content="{Binding OptionsLabel}" Click="CardOptionsClick" AutomationProperties.Name="{Binding OptionsLabel}" MinHeight="32" FontSize="12" Margin="0,4,0,0"/>
+                                            <Button Content="{Binding OptionsLabel}" Click="CardOptionsClick" AutomationProperties.Name="{Binding OptionsLabel}" MinHeight="32" FontSize="12" Margin="0,4,0,0">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource CommonButton}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding NeedsQuantity}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>

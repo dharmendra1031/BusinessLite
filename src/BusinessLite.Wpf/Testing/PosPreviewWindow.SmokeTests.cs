@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -36,16 +37,33 @@ internal sealed partial class PosPreviewWindow
                 await Task.Delay(50);
             if (pos.resultRows.Length < 12 || pos.AccessDenied)
                 throw new InvalidOperationException("POS product catalogue did not load.");
-            foreach (var name in new[] { "अरहर दाल", "चीनी", "बिस्कुट 10" })
+            if (pos.FindName("addProductButton") is not null || pos.FindName("units") is not null ||
+                pos.FindName("quantity") is not null)
+                throw new InvalidOperationException("Permanent catalogue entry footer must be removed.");
+            var biscuit = pos.resultRows.Single(r => r.Source.Name == "बिस्कुट 10");
+            await pos.OpenProductAsync(biscuit, forceQuantity: false);
+            if (pos.cart.Lines.Count != 1 || pos.cart.TotalPaise != 1000)
+                throw new InvalidOperationException("Piece product must add directly.");
+            foreach (var name in new[] { "अरहर दाल", "चीनी" })
             {
                 var row = pos.resultRows.Single(r => r.Source.Name == name);
-                var result = await workspace.ReadPosPreviewProductAsync(row.Source.Id);
-                if (!result.Succeeded || result.Value is not { } product)
-                    throw new InvalidOperationException("POS product details did not load.");
-                var unit = product.Units.Single(u => u.IsBase);
-                pos.cart.Add(product.Select(unit.Id), unit.TicksPerUnit);
+                bool confirmed = false;
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+                timer.Tick += (_, _) =>
+                {
+                    if (pos.OwnedWindows.OfType<Window>().FirstOrDefault(w => w.IsVisible) is not { Content: StackPanel panel }) return;
+                    var confirm = panel.Children.OfType<WrapPanel>().SelectMany(p => p.Children.OfType<Button>())
+                        .SingleOrDefault(b => b.IsDefault);
+                    if (confirm is null || !confirm.IsEnabled) return;
+                    timer.Stop();
+                    confirmed = true;
+                    confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                };
+                timer.Start();
+                try { await pos.OpenProductAsync(row, forceQuantity: false); }
+                finally { timer.Stop(); }
+                if (!confirmed) throw new InvalidOperationException("Measured product must open quantity confirmation.");
             }
-            pos.RefreshCart();
             if (pos.cart.Lines.Count != 3 || pos.cart.TotalPaise != 19500)
                 throw new InvalidOperationException("POS preview cart total is incorrect.");
             foreach (var (width, height, size) in new[] { (1280, 720, "wide"), (1024, 600, "compact") })

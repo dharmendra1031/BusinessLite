@@ -15,9 +15,7 @@ internal sealed partial class PosPreviewWindow : Window
     private readonly OwnerBusinessPreview scope;
     private readonly PosPreviewCart cart = new();
     private readonly ObservableCollection<PosLineDisplay> cartRows = [];
-    private PosPreviewProduct? selected;
     private bool busy;
-    private bool binding;
     private bool paymentOpen;
     private bool customerReading;
     private Action? paymentCustomerUpdate;
@@ -105,13 +103,13 @@ internal sealed partial class PosPreviewWindow : Window
         tenderLabel.Text = ShopUi.Text("Cash received from customer", "ग्राहक ने कितने नकद पैसे दिए?");
         dueLabel.Text = ShopUi.Text("Credit due date", "पैसे कब मिलेंगे?");
         productsTitle.Text = ShopUi.Text("Products", "सामान");
-        searchHint.Text = ShopUi.Text("F2: find • Enter: scan or search • Down: results • F8: payment", "सामान का नाम लिखें या बारकोड स्कैन करें।");
+        searchHint.Text = ShopUi.Text("Scan or search • Down: list • Enter on product: quantity • F8: payment",
+            "बारकोड स्कैन करें या सामान चुनें। सूची में Enter से मात्रा चुनें।");
         billTitle.Text = ShopUi.Text("Current bill", "अभी का बिल");
         qtyLabel.Text = ShopUi.Text("Selected qty (F6)", "मात्रा बदलें");
         totalLabel.Text = ShopUi.Text("Bill total • final amount at payment", "सामान की कुल कीमत • भुगतान पर अंतिम रकम");
         ShopUi.Action(exitButton, "Exit (Esc)", "बाहर (Esc)", "\uE8BB", template);
         ShopUi.Action(findProductButton, "Find / scan (Enter)", "खोजें / स्कैन करें", "\uE721", template);
-        ShopUi.Action(addProductButton, "Add to cart", "बिल में जोड़ें", "\uE710", template);
         ShopUi.Action(clearBillButton, "Clear cart", "बिल खाली करें", "\uE74D", template);
         ShopUi.Action(clearCustomerButton, "Clear", "हटाएं", "\uE711", template);
         ShopUi.Action(findCustomerButton, "Find", "ग्राहक खोजें", "\uE721", template);
@@ -135,7 +133,6 @@ internal sealed partial class PosPreviewWindow : Window
         {
             Title = Operational ? "BusinessLite — नया बिल" : "BusinessLite — बिल का अभ्यास";
             billingMode.Text = Operational ? "बिक्री काउंटर" : "अभ्यास — असली बिल नहीं बनेगा";
-            selection.Text = "सामान चुनें";
             products.Columns[0].Header = "सामान";
             products.Columns[1].Header = "इकाई";
             products.Columns[2].Header = "भाव";
@@ -207,10 +204,6 @@ internal sealed partial class PosPreviewWindow : Window
             // Never replace a newer query, selected product or a busy checkout.
             if (closed || version != searchVersion || !Ready || search.Text != term) return;
             if (!Accepted(result)) return;
-            binding = true;
-            selected = null;
-            units.ItemsSource = null;
-            selection.Text = ShopUi.Text("Select a product", "सामान चुनें");
             resultRows = result.Value.Select(p => new PosProductDisplay(p, CurrencyLabel)).ToArray();
             products.ItemsSource = resultRows;
             cardPage = 0;
@@ -221,7 +214,6 @@ internal sealed partial class PosPreviewWindow : Window
         }
         finally
         {
-            binding = false;
             searchReading = false;
             if (AccessDenied && !closed) Close();
         }
@@ -291,32 +283,48 @@ internal sealed partial class PosPreviewWindow : Window
 
     private async void CardOptionsClick(object sender, RoutedEventArgs e)
     {
-        if (!Ready || sender is not Button { DataContext: PosProductDisplay row }) return;
+        if (sender is Button { DataContext: PosProductDisplay row })
+            await OpenProductAsync(row, forceQuantity: true);
+    }
+
+    private static bool NeedsQuantity(string baseCode) =>
+        OwnerPreviewSession.StandardUnits.Any(u => u.Code == baseCode && u.Dimension is "Mass" or "Volume" or "Length");
+
+    private async Task OpenProductAsync(PosProductDisplay row, bool forceQuantity)
+    {
+        if (!Ready) return;
         busy = true;
         searchVersion++;
         searchTimer.Stop();
+        products.IsEnabled = productCards.IsEnabled = false;
         try
         {
             var result = await workspace.ReadPosPreviewProductAsync(row.Source.Id);
             if (!Accepted(result) || result.Value is not { } data) return;
             if (data.Revision != row.Source.Revision)
             {
-                status.Text = ShopUi.Text("Product changed. Search again before adding.", "सामान की जानकारी बदली है। दोबारा खोजें।");
+                status.Text = ShopUi.Text("Product changed. Search again before adding.", "सामान का भाव या जानकारी बदली है। दोबारा खोजें।");
                 return;
             }
-            var choice = ReadQuantityDialog(data.Name, data.Units, data.Units.Single(u => u.IsBase), "1",
-                (unit, ticks) => data.Select(unit.Id).QuoteGross(ticks), adding: true);
-            if (choice is { } picked)
+            var unit = data.Units.Single(u => u.IsBase);
+            long ticks = unit.TicksPerUnit;
+            if (forceQuantity || NeedsQuantity(unit.UnitCode))
             {
-                cart.Add(data.Select(picked.Unit.Id), picked.Ticks);
-                RefreshCart();
-                HighlightAdded(data.Id, picked.Unit.Id);
+                var choice = ReadQuantityDialog(data.Name, data.Units, unit, "1",
+                    (u, amount) => data.Select(u.Id).QuoteGross(amount), adding: true);
+                if (choice is not { } picked) return;
+                unit = picked.Unit;
+                ticks = picked.Ticks;
             }
+            cart.Add(data.Select(unit.Id), ticks);
+            RefreshCart();
+            HighlightAdded(data.Id, unit.Id);
         }
         catch (ArgumentException ex) { status.Text = ex.Message; }
         catch (InvalidOperationException ex) { status.Text = ex.Message; }
         finally
         {
+            products.IsEnabled = productCards.IsEnabled = true;
             busy = false;
             if (AccessDenied) Close();
             else search.Focus();
@@ -476,34 +484,8 @@ internal sealed partial class PosPreviewWindow : Window
 
     private async void QuickAddClick(object sender, RoutedEventArgs e)
     {
-        if (!Ready || sender is not Button { DataContext: PosProductDisplay row }) return;
-        busy = true;
-        searchVersion++;
-        searchTimer.Stop();
-        productCards.IsEnabled = false;
-        try
-        {
-            var result = await workspace.ReadPosPreviewProductAsync(row.Source.Id);
-            if (!Accepted(result) || result.Value is not { } data) return;
-            var unit = data.Units.Single(u => u.IsBase);
-            if (data.Revision != row.Source.Revision)
-            {
-                status.Text = ShopUi.Text("Product changed. Search again before adding.", "सामान का भाव या जानकारी बदली है। दोबारा खोजें।");
-                return;
-            }
-            cart.Add(data.Select(unit.Id), unit.TicksPerUnit);
-            RefreshCart();
-            HighlightAdded(data.Id, unit.Id);
-            search.Focus();
-        }
-        catch (ArgumentException ex) { status.Text = ex.Message; }
-        catch (InvalidOperationException ex) { status.Text = ex.Message; }
-        finally
-        {
-            productCards.IsEnabled = true;
-            busy = false;
-            if (AccessDenied) Close();
-        }
+        if (sender is Button { DataContext: PosProductDisplay row })
+            await OpenProductAsync(row, forceQuantity: false);
     }
 
     private void UpdateCustomerHeader()
@@ -558,29 +540,6 @@ internal sealed partial class PosPreviewWindow : Window
         if (index < 0) return;
         cart.RemoveAt(index);
         RefreshCart();
-    }
-
-    private async void ProductSelected(object sender, SelectionChangedEventArgs e)
-    {
-        if (binding || !Ready || products.SelectedItem is not PosProductDisplay row) return;
-        searchVersion++;
-        searchTimer.Stop();
-        busy = true;
-        products.IsEnabled = false;
-        selected = null;
-        units.ItemsSource = null;
-        try
-        {
-            var result = await workspace.ReadPosPreviewProductAsync(row.Source.Id);
-            if (!Accepted(result) || result.Value is not { } data || products.SelectedItem is not PosProductDisplay current ||
-                current.Source.Id != data.Id) return;
-            selected = data;
-            selection.Text = data.Name;
-            units.ItemsSource = data.Units.Select(u => new PosUnitDisplay(u, data.Units.Single(b => b.IsBase).UnitCode)).ToArray();
-            units.SelectedItem = units.Items.Cast<PosUnitDisplay>().Single(u => u.Source.IsBase);
-            quantity.Text = "1";
-        }
-        finally { products.IsEnabled = true; busy = false; if (AccessDenied) Close(); }
     }
 
     private async Task ScanAsync()
@@ -693,22 +652,6 @@ internal sealed partial class PosPreviewWindow : Window
         if (e.Key != Key.Enter) return;
         e.Handled = true;
         if (!e.IsRepeat) UpdateQuantityClick(sender, e);
-    }
-
-    private void AddClick(object sender, RoutedEventArgs e)
-    {
-        if (!Ready || selected is null || products.SelectedItem is not PosProductDisplay row ||
-            row.Source.Id != selected.Id || units.SelectedItem is not PosUnitDisplay unit) return;
-        try
-        {
-            long ticks = QuantityConversion.ParseScaled(quantity.Text, unit.Source.TicksPerUnit, QuantityConversion.MaximumQuantityTicks);
-            cart.Add(selected.Select(unit.Source.Id), ticks);
-            RefreshCart();
-            HighlightAdded(selected.Id, unit.Source.Id);
-            PageElements.FocusAndSelect(search);
-        }
-        catch (ArgumentException ex) { status.Text = ex.Message; }
-        catch (InvalidOperationException ex) { status.Text = ex.Message; }
     }
 
     private void HighlightAdded(long productId, long unitId)
@@ -1301,18 +1244,12 @@ internal sealed partial class PosPreviewWindow : Window
         }
     }
 
-    private void ProductGridKey(object sender, KeyEventArgs e)
+    private async void ProductGridKey(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter) return;
         e.Handled = true;
-        if (Ready && !e.IsRepeat) AddClick(sender, e);
-    }
-
-    private void QuantityKey(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter) return;
-        e.Handled = true;
-        if (!e.IsRepeat) AddClick(sender, e);
+        if (Ready && !e.IsRepeat && products.SelectedItem is PosProductDisplay row)
+            await OpenProductAsync(row, forceQuantity: true);
     }
 
     private void CustomerKey(object sender, KeyEventArgs e)
@@ -1383,8 +1320,11 @@ internal sealed partial class PosPreviewWindow : Window
         public string BaseUnitCode => Source.BaseUnitCode;
         public string Price => ProductApplicationService.FormatPrice(Source.SellingPricePaise);
         public string CardPrice => Source.SellingPricePaise.HasValue ? Currency + Price + " / " + BaseUnitCode : ShopUi.Text("Set price", "भाव भरें");
-        public string AddLabel => ShopUi.Text("Add ", "बिल में जोड़ें: ") + Name;
-        public string OptionsLabel => ShopUi.Text("Unit / quantity", "इकाई / मात्रा");
+        public bool NeedsQuantity => PosPreviewWindow.NeedsQuantity(BaseUnitCode);
+        public string AddLabel => (NeedsQuantity ? ShopUi.Text("Choose quantity: ", "मात्रा चुनें: ") :
+            ShopUi.Text("Add ", "बिल में जोड़ें: ")) + Name;
+        public string ListAction => ShopUi.Text("Quantity", "मात्रा चुनें");
+        public string OptionsLabel => ShopUi.Text("Packing / quantity", "पैकिंग / मात्रा");
     }
     private sealed record PosUnitDisplay(StagedProductUnit Source, string? BaseCode)
     {
