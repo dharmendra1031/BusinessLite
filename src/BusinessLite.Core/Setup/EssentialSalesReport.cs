@@ -6,13 +6,19 @@ using BusinessLite.Core.Security;
 namespace BusinessLite.Core.Setup;
 
 internal sealed record SalesReportDay(DateOnly Day, long Invoices, long Sales, long Returns, long CashSales,
-    long UpiSales, long CashCollections, long UpiCollections, long CashRefunds, long UpiRefunds)
+    long UpiSales, long CashCollections, long UpiCollections, long CashRefunds, long UpiRefunds, long Purchases = 0, long PurchaseReturns = 0,
+    long KnownCost = 0, long KnownCostNetSales = 0, long MissingCostLines = 0)
 {
+    public long NetPurchases => Purchases - PurchaseReturns;
+    public long KnownGrossProfit => KnownCostNetSales - KnownCost;
+    public long? GrossProfit => MissingCostLines == 0 ? NetSales - KnownCost : null;
     public long NetSales => Sales - Returns;
     public long NetCollections => CashSales + UpiSales + CashCollections + UpiCollections - CashRefunds - UpiRefunds;
 }
 
-internal sealed record EssentialSalesReport(IReadOnlyList<SalesReportDay> Days, long CurrentOutstanding, DateOnly BusinessToday);
+internal sealed record StockReportRow(long ProductId, string Name, string Unit, decimal? Quantity, long? Value, string Status);
+internal sealed record EssentialSalesReport(IReadOnlyList<SalesReportDay> Days, long CurrentOutstanding, DateOnly BusinessToday,
+    bool PurchaseEnabled, bool InventoryEnabled, IReadOnlyList<StockReportRow> Stock);
 
 public sealed partial class OwnerPreviewSession
 {
@@ -90,6 +96,44 @@ public sealed partial class OwnerPreviewSession
                     days[day] = days[day] with { Invoices = row.GetInt64(1), Sales = row.GetInt64(2), Returns = row.GetInt64(3) };
                 }
 
+            // Cost is the original posted line snapshot, never a current purchase rate.
+            // Return cost reverses COGS on the return date. Unknown costs stay unknown.
+            cmd.CommandText = """
+                SELECT d.BusinessDate,
+                    SUM(CASE WHEN dl.CostPaise IS NOT NULL THEN CASE WHEN d.Type='Sale' THEN dl.CostPaise ELSE -dl.CostPaise END ELSE 0 END),
+                    SUM(CASE WHEN dl.CostPaise IS NOT NULL THEN CASE WHEN d.Type='Sale' THEN dl.NetPaise ELSE -dl.NetPaise END ELSE 0 END),
+                    SUM(CASE WHEN dl.CostPaise IS NULL THEN 1 ELSE 0 END)
+                FROM Documents d JOIN DocumentLines dl ON dl.BusinessId=d.BusinessId AND dl.DocumentId=d.Id
+                WHERE d.BusinessId=$b AND d.LocationId=$l AND d.Currency=$currency AND d.State='Posted'
+                    AND d.Type IN ('Sale','SaleReturn') AND d.BusinessDate BETWEEN $from AND $to
+                GROUP BY d.BusinessDate;
+                """;
+            using (var row = cmd.ExecuteReader())
+                while (row.Read())
+                {
+                    var day = DateOnly.ParseExact(row.GetString(0), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                    days[day] = days[day] with { KnownCost = row.GetInt64(1), KnownCostNetSales = row.GetInt64(2), MissingCostLines = row.GetInt64(3) };
+                }
+
+            bool purchaseEnabled = current.Modules.HasFlag(ShopModules.Purchase);
+            bool inventoryEnabled = current.Modules.HasFlag(ShopModules.Inventory);
+            if (purchaseEnabled)
+            {
+                cmd.CommandText = """
+                    SELECT BusinessDate,SUM(CASE WHEN Type='PurchaseInvoice' THEN TotalPaise ELSE 0 END),
+                        SUM(CASE WHEN Type='PurchaseReturn' THEN TotalPaise ELSE 0 END)
+                    FROM Documents WHERE BusinessId=$b AND LocationId=$l AND Currency=$currency AND State='Posted'
+                        AND Type IN ('PurchaseInvoice','PurchaseReturn') AND BusinessDate BETWEEN $from AND $to
+                    GROUP BY BusinessDate;
+                    """;
+                using var row = cmd.ExecuteReader();
+                while (row.Read())
+                {
+                    var day = DateOnly.ParseExact(row.GetString(0), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                    days[day] = days[day] with { Purchases = row.GetInt64(1), PurchaseReturns = row.GetInt64(2) };
+                }
+            }
+
             // Include a UTC day of padding on either end, then classify using the
             // actual configured business timezone (not the computer timezone).
             cmd.Parameters.Clear();
@@ -124,8 +168,33 @@ public sealed partial class OwnerPreviewSession
                         _ => throw new InvalidOperationException("Unsupported payment method.")
                     };
                 }
+            var stock = new List<StockReportRow>();
+            if (inventoryEnabled)
+            {
+                cmd.Parameters.Clear();
+                cmd.Parameters.AddWithValue("$b", scope.BusinessId);
+                cmd.Parameters.AddWithValue("$l", scope.LocationId);
+                cmd.CommandText = """
+                    SELECT bp.Id,bp.DisplayName,u.Code,u.TicksPerUnit,COUNT(sb.Epoch),MAX(sb.BaseTicks),MAX(sb.ValuePaise)
+                    FROM BusinessProducts bp
+                    JOIN ProductUnits pu ON pu.BusinessId=bp.BusinessId AND pu.BusinessProductId=bp.Id AND pu.IsBase=1
+                    JOIN Units u ON u.Id=pu.UnitId
+                    LEFT JOIN StockBalances sb ON sb.BusinessId=bp.BusinessId AND sb.LocationId=$l AND sb.BusinessProductId=bp.Id
+                    WHERE bp.BusinessId=$b AND (bp.TrackStock=1 OR sb.Epoch IS NOT NULL)
+                    GROUP BY bp.Id,bp.DisplayName,u.Code,u.TicksPerUnit ORDER BY bp.DisplayName,bp.Id;
+                    """;
+                using var row = cmd.ExecuteReader();
+                while (row.Read())
+                {
+                    long epochs = row.GetInt64(4);
+                    decimal? quantity = epochs == 0 ? 0m : epochs == 1 ? (decimal)row.GetInt64(5) / row.GetInt32(3) : null;
+                    long? value = epochs == 0 ? 0L : epochs == 1 && !row.IsDBNull(6) ? row.GetInt64(6) : null;
+                    string status = epochs > 1 ? "Reconcile epochs" : value is null ? "Unknown cost" : quantity == 0 ? "Out of stock" : "Available";
+                    stock.Add(new(row.GetInt64(0), row.GetString(1), row.GetString(2), quantity, value, status));
+                }
+            }
             tx.Commit();
-            return new(days.Values.OrderBy(x => x.Day).ToArray(), outstanding, today);
+            return new(days.Values.OrderBy(x => x.Day).ToArray(), outstanding, today, purchaseEnabled, inventoryEnabled, stock.AsReadOnly());
         }
     }
 }

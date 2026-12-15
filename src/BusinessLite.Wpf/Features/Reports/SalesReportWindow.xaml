@@ -12,7 +12,7 @@
     </Window.Resources>
     <DockPanel Margin="16">
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-            <TextBlock Text="Daily sales &amp; collections" FontSize="24" FontWeight="SemiBold"/>
+            <TextBlock Text="Business reports" FontSize="24" FontWeight="SemiBold"/>
             <TextBlock x:Name="identity" Margin="0,4,0,8"/>
             <WrapPanel x:Name="filters">
                 <TextBlock Text="From" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -28,6 +28,8 @@
             <TextBlock x:Name="status" TextWrapping="Wrap"/>
             <Button Content="Close" IsCancel="True" HorizontalAlignment="Right" Margin="0,6,0,0"/>
         </StackPanel>
+        <TabControl>
+            <TabItem Header="Sales &amp; collections">
         <DataGrid x:Name="rows" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" EnableRowVirtualization="True">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="100"/>
@@ -44,5 +46,46 @@
                 <DataGridTextColumn Header="Net collection" Binding="{Binding NetCollections}" Width="115"/>
             </DataGrid.Columns>
         </DataGrid>
+            </TabItem>
+            <TabItem Header="Purchases" x:Name="purchaseTab">
+                <DataGrid x:Name="purchaseRows" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" EnableRowVirtualization="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="*"/>
+                        <DataGridTextColumn Header="Purchases" Binding="{Binding Purchases}" Width="*"/>
+                        <DataGridTextColumn Header="Purchase returns" Binding="{Binding PurchaseReturns}" Width="*"/>
+                        <DataGridTextColumn Header="Net purchases" Binding="{Binding NetPurchases}" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem Header="Gross profit">
+                <DockPanel Margin="8">
+                    <TextBlock DockPanel.Dock="Top" x:Name="profitSummary" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <DataGrid x:Name="profitRows" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" EnableRowVirtualization="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="*"/>
+                            <DataGridTextColumn Header="Net sales" Binding="{Binding NetSales}" Width="*"/>
+                            <DataGridTextColumn Header="Known cost" Binding="{Binding KnownCost}" Width="*"/>
+                            <DataGridTextColumn Header="Known-cost profit only" Binding="{Binding KnownProfit}" Width="*"/>
+                            <DataGridTextColumn Header="Missing cost lines" Binding="{Binding MissingCosts}" Width="*"/>
+                            <DataGridTextColumn Header="Gross profit" Binding="{Binding GrossProfit}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Current stock" x:Name="stockTab">
+                <DockPanel Margin="8">
+                    <TextBlock DockPanel.Dock="Top" x:Name="stockSummary" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <DataGrid x:Name="stockRows" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" EnableRowVirtualization="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*"/>
+                            <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="*"/>
+                            <DataGridTextColumn Header="Current quantity" Binding="{Binding Quantity}" Width="*"/>
+                            <DataGridTextColumn Header="Stock cost value" Binding="{Binding Value}" Width="*"/>
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
     </DockPanel>
 </Window>

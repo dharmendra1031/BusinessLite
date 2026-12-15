@@ -163,7 +163,7 @@ try
         Check(workspace.ListStagedBusinesses().Count == 2 && first != second,
             "Second business can be created after installation completion");
         var creditShop = workspace.ListStagedBusinesses().Single(x => x.Id == second);
-        workspace.SaveModulesAndRefresh(creditShop, creditShop.Modules | ShopModules.CashRegister | ShopModules.SalesReturn | ShopModules.SalesReports, "owner", ownerPassword);
+        workspace.SaveModulesAndRefresh(creditShop, creditShop.Modules | ShopModules.CashRegister | ShopModules.SalesReturn | ShopModules.SalesReports | ShopModules.Purchase | ShopModules.Inventory, "owner", ownerPassword);
         Check(workspace.CompleteBusiness(workspace.ListStagedBusinesses().Single(x => x.Id == second),
             "owner", ownerPassword).All(x => x.SetupComplete), "One signed licence covers both businesses");
     }
@@ -470,6 +470,27 @@ try
         Check(dailyReport.Days.Sum(x => x.Sales) == 12000 && dailyReport.Days.Sum(x => x.Returns) == 9000 &&
             dailyReport.Days.Sum(x => x.NetSales) == 3000 && dailyReport.Days.Sum(x => x.NetCollections) == 3000 &&
             dailyReport.CurrentOutstanding == 0, "Sales report reconciles actual collections and non-cash exchange credit");
+        Check(dailyReport.Days.Any(x => x.MissingCostLines > 0 && x.GrossProfit is null),
+            "Unknown sale cost never appears as full gross profit");
+        long trackedId = creditSession.CreateStagedProduct(otherScope.BusinessId, otherScope.LocationId, otherScope.SettingsRevision,
+            new("Tracked report item", "PCS", 1000, TrackStock: true));
+        var trackedItem = creditSession.ReadPosPreviewProduct(otherScope.BusinessId, otherScope.LocationId, trackedId);
+        var trackedUnit = trackedItem.Units.Single(x => x.IsBase);
+        var purchase = creditSession.PostOperationalPurchase(otherScope,
+            [new ReceiptInput(trackedId, trackedItem.Revision, trackedUnit.Id, 10, 600)], 6000, null, null, 0, 6000, true, false);
+        creditSession.AcknowledgePendingPurchase(otherScope, purchase);
+        var trackedCart = new PosPreviewCart();
+        trackedCart.Add(trackedItem.Select(trackedUnit.Id), 3);
+        var trackedSale = creditSession.PostOperationalSale(otherScope, trackedCart.Lines, 3000, 0, 3000, 0, true);
+        creditSession.AcknowledgePendingSale(otherScope, trackedSale);
+        creditSession.ReturnFullSale(otherScope, trackedSale.Receipt!.Id, 0, 1000, "Report test return", 1, 3000, 3000, 1, 0);
+        var tradingReport = creditSession.ReadEssentialSalesReport(otherScope, reportDate.AddDays(-1), reportDate.AddDays(1));
+        var stockRow = tradingReport.Stock.Single(x => x.ProductId == trackedId);
+        Check(tradingReport.Days.Sum(x => x.NetPurchases) == 6000 &&
+            tradingReport.Days.Sum(x => x.KnownCost) == 1200 &&
+            tradingReport.Days.Sum(x => x.KnownGrossProfit) == 800 &&
+            stockRow.Quantity == 8 && stockRow.Value == 4800,
+            "Purchase, partial return, original cost profit and current stock reconcile");
         try
         {
             creditSession.PostExchange(otherScope, Guid.NewGuid().ToString("N"), originalId, null, null, null,
@@ -499,9 +520,9 @@ try
         using var db = LocalDatabase.Open(databasePath);
         using var command = db.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM Documents WHERE State='Posted';";
-        Check(Convert.ToInt64(command.ExecuteScalar()) == 12, "Denied sale preserves posted invoices");
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 15, "Denied sale preserves posted invoices");
         command.CommandText = "SELECT COUNT(*) FROM Payments;";
-        Check(Convert.ToInt64(command.ExecuteScalar()) == 17, "Denied sale creates no extra payment");
+        Check(Convert.ToInt64(command.ExecuteScalar()) == 20, "Denied sale creates no extra payment");
     }
     Check(new OfflineLicense(livePath, device, protector, keys).Check().Status == "Revoked",
         "Revoked business installation remains blocked after restart");

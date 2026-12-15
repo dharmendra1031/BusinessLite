@@ -17,6 +17,8 @@ internal sealed partial class SalesReportWindow : Window
         this.workspace = workspace;
         this.scope = scope;
         InitializeComponent();
+        purchaseTab.Visibility = scope.Modules.HasFlag(ShopModules.Purchase) ? Visibility.Visible : Visibility.Collapsed;
+        stockTab.Visibility = scope.Modules.HasFlag(ShopModules.Inventory) ? Visibility.Visible : Visibility.Collapsed;
         identity.Text = scope.BusinessName + " / " + scope.LocationName + " | " + scope.Currency;
         Loaded += async (_, _) => await ReadAsync(true);
         Closing += (_, e) => { if (busy) e.Cancel = true; };
@@ -35,8 +37,8 @@ internal sealed partial class SalesReportWindow : Window
         }
         busy = true;
         filters.IsEnabled = false;
-        rows.ItemsSource = null;
-        summary.Text = "";
+        rows.ItemsSource = purchaseRows.ItemsSource = profitRows.ItemsSource = stockRows.ItemsSource = null;
+        summary.Text = profitSummary.Text = stockSummary.Text = "";
         try
         {
             DateOnly start = initial ? DateOnly.FromDateTime(DateTime.UtcNow) : DateOnly.FromDateTime(from.SelectedDate!.Value);
@@ -55,7 +57,18 @@ internal sealed partial class SalesReportWindow : Window
                 status.Text = result.Message ?? "Report unavailable.";
                 return;
             }
-            rows.ItemsSource = report.Days.Select(x => new ReportRow(x)).ToArray();
+            var daily = report.Days.Select(x => new ReportRow(x)).ToArray();
+            rows.ItemsSource = profitRows.ItemsSource = daily;
+            purchaseRows.ItemsSource = report.PurchaseEnabled ? daily : null;
+            stockRows.ItemsSource = report.Stock.Select(x => new StockRow(x)).ToArray();
+            long missing = report.Days.Sum(x => x.MissingCostLines);
+            profitSummary.Text = missing == 0
+                ? "Gross profit: " + Money(report.Days.Sum(x => x.GrossProfit!.Value)) + " (before operating expenses)"
+                : "Total gross profit unavailable: " + missing + " lines have unknown cost. Known-cost profit only: " +
+                    Money(report.Days.Sum(x => x.KnownGrossProfit)) + ". Not net profit.";
+            stockSummary.Text = "Current snapshot (not historical stock) | Products: " + report.Stock.Count +
+                " | Known stock cost value: " + Money(report.Stock.Sum(x => x.Value ?? 0)) +
+                " | Unknown/reconcile: " + report.Stock.Count(x => !x.Value.HasValue);
             summary.Text = "Sales: " + Money(report.Days.Sum(x => x.Sales)) + " | Returns: " + Money(report.Days.Sum(x => x.Returns)) +
                 " | Net sales: " + Money(report.Days.Sum(x => x.NetSales)) +
                 "\nNet collections: " + Money(report.Days.Sum(x => x.NetCollections)) +
@@ -80,5 +93,21 @@ internal sealed partial class SalesReportWindow : Window
         public string CashRefunds => Format(Source.CashRefunds);
         public string UpiRefunds => Format(Source.UpiRefunds);
         public string NetCollections => Format(Source.NetCollections);
+        public string Purchases => Format(Source.Purchases);
+        public string PurchaseReturns => Format(Source.PurchaseReturns);
+        public string NetPurchases => Format(Source.NetPurchases);
+        public string KnownCost => Format(Source.KnownCost);
+        public string KnownProfit => Format(Source.KnownGrossProfit);
+        public long MissingCosts => Source.MissingCostLines;
+        public string GrossProfit => Source.GrossProfit is long amount ? Format(amount) : "Unavailable";
+    }
+
+    private sealed record StockRow(StockReportRow Source)
+    {
+        public string Name => Source.Name;
+        public string Unit => Source.Unit;
+        public string Quantity => Source.Quantity is decimal qty ? QuantityConversion.FormatQuantity(qty) : "Unknown";
+        public string Value => Source.Value is long amount ? ProductApplicationService.FormatPrice(amount) : "Unknown";
+        public string Status => Source.Status;
     }
 }
