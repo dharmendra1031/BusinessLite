@@ -30,6 +30,9 @@ internal sealed class ProductFeature
         this.test = test;
         List = new ProductListView(() => ShowEditor(null), EditSelectedProduct,
             SearchAsync, exception => ReportFailure(DiagnosticOperation.ProductSearch, exception));
+        List.manageCategories.Content = ShopUi.Text("Group / Category masters", "वर्ग / श्रेणी मास्टर");
+        List.manageCategories.Command = new AsyncCommand(ManageCategoriesAsync,
+            exception => ReportFailure(DiagnosticOperation.ProductSave, exception));
         List.manageUnits.Command = new AsyncCommand(ManageUnitsAsync,
             exception => ReportFailure(DiagnosticOperation.ProductSave, exception));
         Editor = new ProductEditorView(SaveAsync, () => ShowListAsync(),
@@ -71,6 +74,7 @@ internal sealed class ProductFeature
 
         var panel = host.OpenPage(SetupPage.Products);
         List.Render(panel);
+        List.manageCategories.Content = ShopUi.Text("Group / Category masters", "वर्ग / श्रेणी मास्टर");
         host.ShowActions(List.productAdd, List.productEdit, List.productFind, List.productSearch);
         // Lay out the complete UserControl before showing the initial busy overlay.
         panel.UpdateLayout();
@@ -98,6 +102,20 @@ internal sealed class ProductFeature
         Editor.Render(panel, row, business.Currency, business.Modules.HasFlag(ShopModules.Inventory));
         host.ShowActions(Editor.productSave, Editor.productCancel, Editor.productSave,
             row is null ? Editor.productName : Editor.productPrice);
+    }
+
+    private async Task ManageCategoriesAsync()
+    {
+        if (!CanOperate || List.Parent is null || workspace.SelectedBusiness is not { } scope) return;
+        var dialog = new CategoryMasterWindow(workspace, scope);
+        if (Window.GetWindow(List) is Window owner) dialog.Owner = owner;
+        dialog.ShowDialog();
+        if (dialog.AccessDenied)
+        {
+            host.ReturnToOwnerLogin();
+            return;
+        }
+        if (dialog.Changed) await ShowListAsync(afterSave: true);
     }
 
     private async Task ManageUnitsAsync()

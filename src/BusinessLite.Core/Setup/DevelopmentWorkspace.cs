@@ -232,6 +232,15 @@ public sealed class DevelopmentWorkspace : IDisposable
         return Task.Run(() => RunBusinessOperation(() => action(session, scope), fallback, failureMessage));
     }
 
+    internal Task<ProductOperationResult<IReadOnlyList<CategoryMasterRow>>> ReadCategoryMasterAsync(OwnerBusinessPreview expected)
+        => RunScopedOperation(expected, (session, scope) => session.ReadCategoryMaster(scope.BusinessId, scope.LocationId),
+            (IReadOnlyList<CategoryMasterRow>)Array.Empty<CategoryMasterRow>(), "Category master unavailable.");
+
+    internal Task<ProductOperationResult<long>> SaveCategoryMasterAsync(OwnerBusinessPreview expected,
+        CategoryMasterRow? current, long? parentId, string name, bool active)
+        => RunScopedOperation(expected, (session, scope) => session.SaveCategoryMaster(scope.BusinessId, scope.LocationId,
+            scope.SettingsRevision, current, parentId, name, active), 0L, "Category save could not be confirmed. Refresh before retrying.");
+
     internal Task<ProductOperationResult<PosPreviewProduct?>> ReadPurchaseProductAsync(OwnerBusinessPreview expected, long id)
         => RunScopedOperation<PosPreviewProduct?>(expected, (session, scope) => session.ReadPurchaseProduct(scope, id), null, "Purchase product unavailable. Try again.");
 

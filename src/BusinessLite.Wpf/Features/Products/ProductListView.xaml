@@ -54,9 +54,13 @@
                          MaxLength="300" Style="{StaticResource CommonTextBox}"
                          Text="{Binding SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             </DockPanel>
+            <WrapPanel>
+            <Button x:Name="manageCategories" Content="Group / Category masters"
+                    Style="{StaticResource CommonButton}" Margin="0,0,8,8" MinHeight="40"/>
             <Button x:Name="manageUnits" Content="Units and barcodes"
                     AutomationProperties.Name="Manage product units" Style="{StaticResource CommonButton}"
                     HorizontalAlignment="Left" Margin="0,0,0,8" />
+            </WrapPanel>
             <DataGrid x:Name="productGrid" AutomationProperties.Name="Products" Style="{StaticResource CommonDataGrid}"
                       ItemsSource="{Binding Rows, Mode=OneWay}"
                       IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"

@@ -116,6 +116,21 @@ internal static class StagedProductTests
         Check(Convert.ToInt64(cmd.ExecuteScalar()) == 6, "Category path creation is atomic and failed parent creation rolled back");
         cmd.CommandText = "SELECT COUNT(*) FROM Documents;";
         Check(Convert.ToInt64(cmd.ExecuteScalar()) == 0, "Classification does not post invoices");
+        var masters = session.ReadCategoryMaster(a, x.LocationId);
+        Check(masters.Count == 3 && masters.Single(r => r.Id == first.CategoryId).ProductCount == 2,
+            "Category master shows direct product counts");
+        var root = masters.Single(r => r.Depth == 1);
+        Reject<ArgumentException>(() => session.SaveCategoryMaster(a, x.LocationId, x.SettingsRevision, root, null, root.Name, false),
+            "Active children prevent deactivation");
+        long emptyId = session.SaveCategoryMaster(a, x.LocationId, x.SettingsRevision, null, root.Id, "Spices", true);
+        var empty = session.ReadCategoryMaster(a, x.LocationId).Single(r => r.Id == emptyId);
+        Check(session.SaveCategoryMaster(a, x.LocationId, x.SettingsRevision, empty, root.Id, "Masala", false) == emptyId,
+            "Unused category may be renamed and deactivated");
+        Reject<InvalidOperationException>(() => session.SaveCategoryMaster(a, x.LocationId, x.SettingsRevision, empty, root.Id, "Stale", true),
+            "Stale category edit rejected");
+        var foreign = session.ReadCategoryMaster(b, y.LocationId).Single(r => r.Depth == 1);
+        Reject<ArgumentException>(() => session.SaveCategoryMaster(a, x.LocationId, x.SettingsRevision, null, foreign.Id, "Other child", true),
+            "Cross-business category parent rejected");
     }
 
     private static void AlternateUnitTests(string folder)
