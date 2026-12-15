@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="BusinessLite — POS preview" WindowState="Maximized" Width="1100" Height="720"
-        MinWidth="780" MinHeight="530" Background="{DynamicResource CanvasBrush}" PreviewKeyDown="KeyboardShortcut" FontFamily="Segoe UI" FontSize="13">
+        MinWidth="780" MinHeight="530" Background="{DynamicResource CanvasBrush}" PreviewKeyDown="KeyboardShortcut" FontFamily="Segoe UI" FontSize="15">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -88,17 +88,23 @@
         </Border>
         <Grid Margin="12">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="50*" />
+                <ColumnDefinition Width="53*" />
                 <ColumnDefinition Width="8" />
-                <ColumnDefinition Width="50*" />
+                <ColumnDefinition Width="47*" />
             </Grid.ColumnDefinitions>
             <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top">
-                        <TextBlock x:Name="productsTitle" Text="Products" FontSize="20" FontWeight="SemiBold" />
+                        <DockPanel>
+                            <WrapPanel DockPanel.Dock="Right">
+                                <Button x:Name="listViewButton" Content="List" Click="ListViewClick" MinHeight="38" />
+                                <Button x:Name="cardViewButton" Content="Cards" Click="CardViewClick" MinHeight="38" />
+                            </WrapPanel>
+                            <TextBlock x:Name="productsTitle" Text="Products" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </DockPanel>
                         <DockPanel Margin="0,8,0,8">
                             <Button DockPanel.Dock="Right" x:Name="findProductButton" Content="Find / scan (Enter)" Click="SearchClick" />
-                            <TextBox x:Name="search" MinHeight="44" FontSize="16" KeyDown="SearchKey" MaxLength="300" AutomationProperties.Name="Search products or scan barcode" />
+                            <TextBox x:Name="search" MinHeight="48" FontSize="18" KeyDown="SearchKey" MaxLength="300" AutomationProperties.Name="Search products or scan barcode" />
                         </DockPanel>
                         <TextBlock x:Name="searchHint" Text="F2: find • Enter: scan or search • Down: results • F8: payment" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                     </StackPanel>
@@ -110,14 +116,16 @@
                             <Button x:Name="addProductButton" Content="Add to cart" Click="AddClick" Background="{StaticResource PrimaryBrush}" Foreground="White" />
                         </WrapPanel>
                     </StackPanel>
+                    <Grid>
                     <DataGrid x:Name="products" AutomationProperties.Name="Billing product list" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single"
+                              FontSize="15" MinRowHeight="36" EnableRowVirtualization="True" EnableColumnVirtualization="True"
                               SelectionChanged="ProductSelected" PreviewKeyDown="ProductGridKey">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="Product" SortMemberPath="Name" Width="2*" >
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <DockPanel>
-                                    <Image Source="{Binding Photo}" MaxWidth="40" Height="30" Stretch="Uniform" />
+                                    <Image Source="{Binding Photo}" Width="44" Height="36" Stretch="Uniform" />
                                     <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Margin="5,0" TextTrimming="CharacterEllipsis" />
                                 </DockPanel>
                             </DataTemplate>
@@ -127,6 +135,43 @@
                             <DataGridTextColumn Header="Price" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Price}" Width="*" />
                         </DataGrid.Columns>
                     </DataGrid>
+                    <ScrollViewer x:Name="cardScroll" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl x:Name="productCards">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Width="142" Margin="3" Padding="6" CornerRadius="6" BorderThickness="1" BorderBrush="{StaticResource LineBrush}">
+                                        <StackPanel>
+                                            <Button Click="QuickAddClick" AutomationProperties.Name="{Binding AddLabel}" ToolTip="{Binding AddLabel}"
+                                                    Style="{StaticResource CommonButton}" Margin="0" MinHeight="94" Padding="6">
+                                                <StackPanel>
+                                                    <Grid Height="48">
+                                                        <Image Source="{Binding Photo}" Height="46" Stretch="Uniform"/>
+                                                        <TextBlock Text="&#xE719;" FontFamily="Segoe MDL2 Assets" Foreground="{StaticResource PrimaryBrush}" FontSize="26" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding Photo}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </Grid>
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="44" TextAlignment="Center"/>
+                                                    <TextBlock Text="{Binding CardPrice}" FontWeight="SemiBold" Foreground="{StaticResource PrimaryBrush}" TextAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Content="{Binding OptionsLabel}" Click="CardOptionsClick" AutomationProperties.Name="{Binding OptionsLabel}" MinHeight="32" FontSize="12" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    </Grid>
                 </DockPanel>
             </Border>
             <Border Grid.Column="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
@@ -137,14 +182,18 @@
                             <TextBlock x:Name="billTitle" Text="Current bill" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </DockPanel>
                         <StackPanel x:Name="customerPanel" Visibility="Collapsed" Margin="0,5">
+                            <Expander x:Name="customerExpander" Header="Walk-in customer • F4" IsExpanded="False">
+                            <StackPanel Margin="0,4,0,0">
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" x:Name="clearCustomerButton" Content="Clear" Click="CustomerClearClick" />
                                 <Button DockPanel.Dock="Right" x:Name="findCustomerButton" Content="Find" Click="CustomerSearchClick" />
                                 <TextBox x:Name="customerSearch" Height="34" MaxLength="100" AutomationProperties.Name="Customer name or phone" KeyDown="CustomerKey" />
                             </DockPanel>
-                            <ComboBox x:Name="customerChoice" MinHeight="32" DisplayMemberPath="Label" AutomationProperties.Name="Select customer" />
-
+                            <ComboBox x:Name="customerChoice" MinHeight="36" DisplayMemberPath="Label" AutomationProperties.Name="Select customer" />
+                            </StackPanel>
+                            </Expander>
                         </StackPanel>
+                        <TextBlock x:Name="billCount" Foreground="{StaticResource MutedBrush}" FontSize="13" Margin="0,3,0,4"/>
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
                         <WrapPanel>
@@ -160,16 +209,37 @@
                             </StackPanel>
                         </Border>
                         <Button x:Name="paymentButton" Content="Preview payment (F8)" Click="PaymentClick"
-                                Style="{StaticResource CommonPrimaryButton}" FontSize="18" MinHeight="52" Margin="0,4" />
+                                Style="{StaticResource CommonPrimaryButton}" FontSize="20" MinHeight="60" Margin="0,4" />
                         <TextBlock x:Name="settlement" TextWrapping="Wrap" Foreground="{StaticResource PrimaryBrush}" FontWeight="SemiBold" />
                     </StackPanel>
                     <DataGrid x:Name="basket" AutomationProperties.Name="Current bill items" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                              SelectionMode="Single" SelectionChanged="CartSelectionChanged">
+                              SelectionMode="Single" SelectionChanged="CartSelectionChanged" MinRowHeight="44" FontSize="15"
+                              EnableRowVirtualization="True" EnableColumnVirtualization="True">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" />
                             <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="*" />
-                            <DataGridTextColumn Header="Qty" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Quantity}" Width="*" />
+                            <DataGridTemplateColumn Header="Qty" Width="112">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
+                                            <Button Content="−" Click="DecreaseLineClick" AutomationProperties.Name="{Binding DecreaseLabel}" MinWidth="30" MinHeight="32" Padding="0" Margin="0" FontSize="18"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Quantity}" VerticalAlignment="Center" TextAlignment="Center" ToolTip="{Binding Quantity}"/>
+                                            <Button Grid.Column="2" Content="+" Click="IncreaseLineClick" AutomationProperties.Name="{Binding IncreaseLabel}" MinWidth="30" MinHeight="32" Padding="0" Margin="0" FontSize="18"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Rate" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Rate}" Width="*" />
                             <DataGridTextColumn Header="Amount" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Amount}" Width="*" />
+                            <DataGridTemplateColumn Header="" Width="40">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Content="&#xE74D;" FontFamily="Segoe MDL2 Assets" Click="RemoveRowClick" AutomationProperties.Name="{Binding RemoveLabel}" ToolTip="{Binding RemoveLabel}"
+                                                Style="{StaticResource CommonDestructiveButton}" MinHeight="32" MinWidth="32" Margin="0" Padding="0"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>
