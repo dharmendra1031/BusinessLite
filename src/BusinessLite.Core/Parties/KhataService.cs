@@ -29,6 +29,8 @@ internal static class KhataService
     {
         string partyFilter = party.HasValue ? "d.PartyId=$p" : "1=1";
         string locationFilter = allLocations ? "1=1" : "d.LocationId=$l";
+        // Individual statements are chronological; bulk totals do not need sorting.
+        string ordering = party.HasValue ? "ORDER BY d.BusinessDate,d.Id" : "";
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = $"""
@@ -41,7 +43,7 @@ internal static class KhataService
             FROM KhataEntries d LEFT JOIN KhataEntries k ON k.BusinessId=d.BusinessId AND k.DebtId=d.Id
             LEFT JOIN Payments p ON p.BusinessId=k.BusinessId AND p.Id=k.PaymentId
             WHERE d.BusinessId=$b AND {partyFilter} AND d.DebtId IS NULL AND {locationFilter}
-            GROUP BY d.Id ORDER BY d.BusinessDate,d.Id;
+            GROUP BY d.Id {ordering};
             """;
         cmd.Parameters.AddWithValue("$b", scope.BusinessId);
         if (!allLocations) cmd.Parameters.AddWithValue("$l", scope.LocationId);

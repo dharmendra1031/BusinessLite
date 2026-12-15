@@ -67,7 +67,7 @@ public sealed partial class OwnerPreviewSession
             if (section.HasFlag(ReportSection.Outstanding))
             {
                 cmd.CommandText = $"""
-                    WITH balances AS (
+                    WITH balances AS MATERIALIZED (
                         SELECT {FullSaleReturn.NetTotal} AS Net,
                             COALESCE((SELECT SUM(CASE WHEN p.Direction='OUT' THEN -a.AppliedPaise ELSE a.AppliedPaise END)
                                 FROM PaymentAllocations a JOIN Payments p ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId

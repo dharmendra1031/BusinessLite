@@ -183,6 +183,8 @@ internal static class PartyLedgerService
     {
         string partyFilter = party.HasValue ? "d.PartyId=$p" : "d.PartyId IS NOT NULL";
         string locationFilter = allLocations ? "1=1" : "d.LocationId=$l";
+        // Individual statements are chronological; bulk totals do not need sorting.
+        string ordering = party.HasValue ? "ORDER BY d.BusinessDate,d.Id" : "";
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = $"""
@@ -202,7 +204,7 @@ internal static class PartyLedgerService
             LEFT JOIN Payments p ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
             WHERE d.BusinessId=$b AND {locationFilter} AND {partyFilter} AND d.State='Posted'
                 AND d.Type IN ('Sale','PurchaseInvoice') AND ($sales=0 OR d.Type='Sale') AND ($doc IS NULL OR d.Id=$doc)
-            GROUP BY d.Id ORDER BY d.BusinessDate,d.Id;
+            GROUP BY d.Id {ordering};
             """;
         cmd.Parameters.AddWithValue("$b", scope.BusinessId);
         if (!allLocations) cmd.Parameters.AddWithValue("$l", scope.LocationId);
