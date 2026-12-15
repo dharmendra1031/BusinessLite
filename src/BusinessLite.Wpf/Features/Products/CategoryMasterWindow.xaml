@@ -35,6 +35,7 @@
             <WrapPanel>
                 <Button x:Name="newButton" Click="NewClick" Content="{shop:ShopText English='New', Hindi='नया बनाएं'}" MinHeight="44" Margin="0,0,6,0"/>
                 <Button x:Name="saveButton" Click="SaveClick" Content="{shop:ShopText English='Save', Hindi='सेव करें'}" Style="{StaticResource CommonPrimaryButton}" MinHeight="44" Margin="0,0,6,0"/>
+                <Button x:Name="photoButton" Click="PhotoClick" Content="{shop:ShopText English='Photo', Hindi='फोटो'}" MinHeight="44" Margin="0,0,6,0" IsEnabled="False"/>
                 <Button x:Name="refreshButton" Click="RefreshClick" Content="{shop:ShopText English='Refresh', Hindi='फिर देखें'}" MinHeight="44" Margin="0,0,6,0"/>
                 <Button x:Name="closeButton" Click="CloseClick" Content="{shop:ShopText English='Close', Hindi='बंद करें'}" MinHeight="44"/>
             </WrapPanel>

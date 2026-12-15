@@ -33,6 +33,8 @@ internal sealed class ProductFeature
         List.manageCategories.Content = ShopUi.Text("Group / Category masters", "वर्ग / श्रेणी मास्टर");
         List.manageCategories.Command = new AsyncCommand(ManageCategoriesAsync,
             exception => ReportFailure(DiagnosticOperation.ProductSave, exception));
+        List.managePhoto.Command = new AsyncCommand(ManagePhotoAsync,
+            exception => ReportFailure(DiagnosticOperation.ProductSave, exception));
         List.manageUnits.Command = new AsyncCommand(ManageUnitsAsync,
             exception => ReportFailure(DiagnosticOperation.ProductSave, exception));
         Editor = new ProductEditorView(SaveAsync, () => ShowListAsync(),
@@ -74,6 +76,7 @@ internal sealed class ProductFeature
 
         var panel = host.OpenPage(SetupPage.Products);
         List.Render(panel);
+        List.managePhoto.Content = ShopUi.Text("Product photo", "सामान की फोटो");
         List.manageCategories.Content = ShopUi.Text("Group / Category masters", "वर्ग / श्रेणी मास्टर");
         host.ShowActions(List.productAdd, List.productEdit, List.productFind, List.productSearch);
         // Lay out the complete UserControl before showing the initial busy overlay.
@@ -116,6 +119,21 @@ internal sealed class ProductFeature
             return;
         }
         if (dialog.Changed) await ShowListAsync(afterSave: true);
+    }
+
+    private async Task ManagePhotoAsync()
+    {
+        if (!CanOperate || List.Parent is null || workspace.SelectedBusiness is not { } scope) return;
+        if (List.SelectedProduct is not StagedProduct product)
+        {
+            status.Text = ShopUi.Text("Select a product first.", "पहले सामान चुनें।");
+            return;
+        }
+        var dialog = new MasterPhotoWindow(workspace, scope, MasterImageKind.Product, product.Id, product.Name);
+        if (Window.GetWindow(List) is Window owner) dialog.Owner = owner;
+        dialog.ShowDialog();
+        if (dialog.AccessDenied) host.ReturnToOwnerLogin();
+        else if (dialog.Changed) await ShowListAsync(afterSave: true);
     }
 
     private async Task ManageUnitsAsync()

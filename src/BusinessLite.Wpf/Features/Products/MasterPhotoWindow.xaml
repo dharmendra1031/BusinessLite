@@ -1,0 +1,39 @@
+<Window x:Class="BusinessLite.Wpf.MasterPhotoWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shop="clr-namespace:BusinessLite.Wpf"
+        Title="{shop:ShopText English='Manage photo', Hindi='फोटो लगाएं'}"
+        Width="460" Height="510" MinWidth="340" MinHeight="390"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource CanvasBrush}" FontFamily="Segoe UI" FontSize="15">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/BusinessLite.Wpf;component/Themes/ThemeResources.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <Style TargetType="Button" BasedOn="{StaticResource CommonButton}"/>
+        </ResourceDictionary>
+    </Window.Resources>
+    <DockPanel Margin="18">
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock x:Name="heading" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <TextBlock Text="{shop:ShopText English='Choose a JPG or PNG. The photo is resized and saved offline.', Hindi='JPG या PNG फोटो चुनें। छोटी फोटो ऑफलाइन सेव होगी।'}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <WrapPanel>
+                <Button x:Name="chooseButton" Click="ChooseClick" Content="{shop:ShopText English='Choose photo', Hindi='फोटो चुनें'}" MinHeight="44" Margin="0,0,8,6"/>
+                <Button x:Name="removeButton" Click="RemoveClick" Content="{shop:ShopText English='Remove', Hindi='फोटो हटाएं'}" MinHeight="44" Margin="0,0,8,6"/>
+            </WrapPanel>
+            <WrapPanel>
+                <Button x:Name="saveButton" Click="SaveClick" Content="{shop:ShopText English='Save', Hindi='सेव करें'}" Style="{StaticResource CommonPrimaryButton}" MinHeight="44" Margin="0,0,8,6"/>
+                <Button x:Name="closeButton" Click="CloseClick" Content="{shop:ShopText English='Cancel / close', Hindi='वापस'}" MinHeight="44" Margin="0,0,8,6"/>
+            </WrapPanel>
+            <TextBlock x:Name="status" TextWrapping="Wrap"/>
+        </StackPanel>
+        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8">
+            <Grid>
+                <TextBlock x:Name="placeholder" Text="{shop:ShopText English='No photo', Hindi='फोटो नहीं है'}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <Image x:Name="preview" Stretch="Uniform" Margin="12" MaxWidth="256" MaxHeight="256"/>
+            </Grid>
+        </Border>
+    </DockPanel>
+</Window>

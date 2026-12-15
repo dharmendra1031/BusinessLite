@@ -57,6 +57,8 @@
             <WrapPanel>
             <Button x:Name="manageCategories" Content="Group / Category masters"
                     Style="{StaticResource CommonButton}" Margin="0,0,8,8" MinHeight="40"/>
+            <Button x:Name="managePhoto" Content="Product photo"
+                    Style="{StaticResource CommonButton}" Margin="0,0,8,8" MinHeight="40"/>
             <Button x:Name="manageUnits" Content="Units and barcodes"
                     AutomationProperties.Name="Manage product units" Style="{StaticResource CommonButton}"
                     HorizontalAlignment="Left" Margin="0,0,0,8" />

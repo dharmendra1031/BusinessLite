@@ -32,6 +32,7 @@ internal sealed partial class CategoryMasterWindow : Window
         levels.IsEnabled = query.IsEnabled = grid.IsEnabled = name.IsEnabled = active.IsEnabled =
             newButton.IsEnabled = saveButton.IsEnabled = refreshButton.IsEnabled = closeButton.IsEnabled = !value;
         parentChoice.IsEnabled = !value && editing is null;
+        photoButton.IsEnabled = !value && editing is not null;
         if (!value && AccessDenied) Close();
     }
 
@@ -76,6 +77,7 @@ internal sealed partial class CategoryMasterWindow : Window
     private void ClearDraft()
     {
         editing = null;
+        photoButton.IsEnabled = false;
         grid.SelectedItem = null;
         name.Clear();
         active.IsChecked = true;
@@ -97,6 +99,7 @@ internal sealed partial class CategoryMasterWindow : Window
     {
         if (binding || busy || grid.SelectedItem is not CategoryMasterRow row) return;
         editing = row;
+        photoButton.IsEnabled = true;
         name.Text = row.Name;
         active.IsChecked = row.Active;
         parentChoice.ItemsSource = rows.Where(r => r.Id == row.ParentId).ToArray();
@@ -146,6 +149,19 @@ internal sealed partial class CategoryMasterWindow : Window
             await ReadAsync();
         }
         finally { SetBusy(false); }
+    }
+
+    private void PhotoClick(object sender, RoutedEventArgs e)
+    {
+        if (busy || editing is not { } row) return;
+        var dialog = new MasterPhotoWindow(workspace, scope, MasterImageKind.Category, row.Id, row.Path) { Owner = this };
+        dialog.ShowDialog();
+        if (dialog.AccessDenied)
+        {
+            AccessDenied = true;
+            Close();
+        }
+        Changed |= dialog.Changed;
     }
 
     private void CloseClick(object sender, RoutedEventArgs e) { if (!busy) Close(); }
