@@ -22,3 +22,8 @@ Pending: active-tab report loading and batched SQL, payment field simplification
 
 ## UX-02B
 - Payment preset controls field visibility; no new posting rule. Selected cart quantity uses the same quote and conversion engine. Explicitly submitted rapid inputs use a bounded FIFO; rejected items require review before payment. Physical scanner timing and payment dialog acceptance remain required.
+
+## UX-02C
+- Debounced nonnumeric name search (160 ms); at most one search in flight. Ignore stale responses or results during a different operation. Exact scanner input still submitted by Enter.
+- After durable checkout acknowledgment, authorize and snapshot invoice, then enqueue at most eight waiting automatic print jobs per POS window. Sequential worker submits to Windows without holding the billing busy state. On driver error stop auto-print, identify unsubmitted jobs and never retry automatically. Closing or opening Order Management while printing is blocked; a stuck driver can delay these actions. Queue is deliberately not durable: after restart use saved invoices and verify actual paper output before reprinting. Windows spool submission is not proof of physical printing.
+- Acceptance: slow/offline printer, queue saturation, rapid scans during type-ahead, stale results, app exit during print, physical receipt verification. No claim of measured latency yet.

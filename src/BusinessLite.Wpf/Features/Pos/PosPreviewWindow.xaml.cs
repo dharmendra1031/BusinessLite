@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using BusinessLite.Core.Products;
 using BusinessLite.Core.Setup;
 
@@ -23,7 +24,16 @@ internal sealed partial class PosPreviewWindow : Window
     private readonly List<string> scanIssues = new();
     private int scanIssueCount;
     private bool scanning;
+    private readonly DispatcherTimer searchTimer = new() { Interval = TimeSpan.FromMilliseconds(160) };
+    private bool searchReading;
+    private bool closed;
+    private long searchVersion;
+    private string? resultsTerm;
+    private readonly Queue<PrintJob> printQueue = new();
+    private bool printing;
     private InvoiceHistoryWindow.PrintChoice? printChoice;
+
+    private sealed record PrintJob(InvoiceSnapshot Invoice, InvoiceHistoryWindow.PrintChoice Choice);
     private bool Operational => scope.InstallationSetupComplete && scope.BusinessSetupComplete;
     internal bool AccessDenied { get; private set; }
 
@@ -33,6 +43,9 @@ internal sealed partial class PosPreviewWindow : Window
         this.scope = scope;
         InitializeComponent();
         basket.ItemsSource = cartRows;
+        search.TextChanged += (_, _) => ScheduleSearch();
+        searchTimer.Tick += SearchTimerTick;
+        Closed += (_, _) => { closed = true; searchTimer.Stop(); };
         identity.Text = scope.BusinessName + "  /  " + scope.LocationName + "  •  " + scope.Currency;
         customerPanel.Visibility = scope.Modules.HasFlag(ShopModules.Customer) ? Visibility.Visible : Visibility.Collapsed;
         creditPanel.Visibility = fullCreditButton.Visibility = scope.Modules.HasFlag(ShopModules.CustomerCredit) ? Visibility.Visible : Visibility.Collapsed;
@@ -62,6 +75,7 @@ internal sealed partial class PosPreviewWindow : Window
         Closing += (_, e) =>
         {
             if (busy) { e.Cancel = true; return; }
+            if (printing) { e.Cancel = true; printStatus.Text = "Print work still pending. Billing is available; close after submission finishes."; return; }
             if (!AccessDenied && cart.Lines.Count > 0 && !ActionFeedback.Confirm(this,
                 "Discard the current cart? A pending checkout, if any, remains recoverable.", "Exit billing")) e.Cancel = true;
         };
@@ -78,28 +92,64 @@ internal sealed partial class PosPreviewWindow : Window
         return false;
     }
 
+    private void ScheduleSearch()
+    {
+        searchVersion++;
+        searchTimer.Stop();
+        string term = search.Text.Trim();
+        // Numeric scanner input uses the exact lookup on Enter, not type-ahead.
+        if (!closed && term.Length >= 2 && !term.All(char.IsDigit))
+            searchTimer.Start();
+    }
+
+    private async void SearchTimerTick(object? sender, EventArgs e)
+    {
+        searchTimer.Stop();
+        if (closed || AccessDenied) return;
+        if (!Ready || searchReading)
+        {
+            searchTimer.Start();
+            return;
+        }
+        await SearchAsync();
+    }
+
     private async Task SearchAsync()
     {
-        if (!Ready) return;
-        busy = true;
+        if (closed || !Ready) return;
+        searchTimer.Stop();
+        if (searchReading) { searchTimer.Start(); return; }
+        string term = search.Text;
+        long version = searchVersion;
+        searchReading = true;
         try
         {
-            var result = await workspace.SearchProductsAsync(search.Text);
+            var result = await workspace.SearchProductsAsync(term);
+            // Never replace a newer query, selected product or a busy checkout.
+            if (closed || version != searchVersion || !Ready || search.Text != term) return;
             if (!Accepted(result)) return;
             binding = true;
             selected = null;
             units.ItemsSource = null;
             selection.Text = "Select a product";
             products.ItemsSource = result.Value.Select(p => new PosProductDisplay(p)).ToArray();
+            resultsTerm = term;
             status.Text = result.Value.Count == 0 ? "No matching products. Try a name, item code or barcode." :
                 result.Value.Count + " matching products (maximum 100).";
         }
-        finally { binding = false; busy = false; if (AccessDenied) Close(); }
+        finally
+        {
+            binding = false;
+            searchReading = false;
+            if (AccessDenied && !closed) Close();
+        }
     }
 
     private async void ProductSelected(object sender, SelectionChangedEventArgs e)
     {
         if (binding || !Ready || products.SelectedItem is not PosProductDisplay row) return;
+        searchVersion++;
+        searchTimer.Stop();
         busy = true;
         products.IsEnabled = false;
         selected = null;
@@ -624,16 +674,18 @@ internal sealed partial class PosPreviewWindow : Window
             settlement.Text = text;
             if (pending.Receipt is not null) status.Text = text;
             if (printNow && pending.Receipt is { } committed && printChoice is { } choice)
-                await PrintCommittedAsync(committed.Id, choice, text);
+                await PreparePrintAsync(committed.Id, choice);
         }
     }
 
-    private async Task PrintCommittedAsync(long id, InvoiceHistoryWindow.PrintChoice choice, string savedMessage)
+    private async Task PreparePrintAsync(long id, InvoiceHistoryWindow.PrintChoice choice)
     {
-        // Invoice already committed and pending request acknowledged. A failed print
-        // cannot post, reverse or retry the sale. No automatic retry of print jobs.
+        // Only an acknowledged, committed invoice can enter the in-memory queue.
+        // Read and authorize its immutable snapshot before releasing the checkout.
         try
         {
+            if (printQueue.Count >= 8)
+                throw new InvalidOperationException("Print queue is full.");
             var printerResult = await workspace.ReadPrinterAsync(scope);
             AccessDenied = printerResult.Error == ProductOperationError.AccessDenied;
             if (!printerResult.Succeeded || !string.Equals(printerResult.Value, choice.Printer, StringComparison.Ordinal))
@@ -642,24 +694,66 @@ internal sealed partial class PosPreviewWindow : Window
             AccessDenied = result.Error == ProductOperationError.AccessDenied;
             if (!result.Succeeded || result.Value is not { } invoice)
                 throw new InvalidOperationException("Posted receipt unavailable.");
-            await Task.Run(() => InvoicePrinter.Print(invoice, choice.Layout, choice.Printer, choice.Paper));
-            settlement.Text = savedMessage + " Print job submitted to Windows.";
+            printQueue.Enqueue(new(invoice, choice));
+            printStatus.Text = "Print pending: " + invoice.Number;
+            if (!printing) _ = DrainPrintQueueAsync();
         }
         catch (Exception ex)
         {
             BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(
                 BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave, ex);
-            autoPrint.IsChecked = false;
-            printChoice = null;
-            autoPrint.Content = "Auto-print off (configure in Order Management)";
-            settlement.Text = savedMessage + " Printing failed or is uncertain. Check printer; reprint from history.";
-            ActionFeedback.Notify(this, settlement.Text, "Invoice saved — print not confirmed", false);
+            StopAutoPrint("Invoice saved; automatic print not queued. Check printer and reprint from Order Management.");
         }
+    }
+
+    private async Task DrainPrintQueueAsync()
+    {
+        printing = true;
+        try
+        {
+            while (printQueue.TryDequeue(out var job))
+            {
+                printStatus.Text = "Printing " + job.Invoice.Number + " | waiting: " + printQueue.Count;
+                try
+                {
+                    // No live workspace/session calls from the print worker.
+                    // A driver failure cannot alter financial records.
+                    await Task.Run(() => InvoicePrinter.Print(job.Invoice, job.Choice.Layout, job.Choice.Printer, job.Choice.Paper));
+                    printStatus.Text = "Print job submitted to Windows: " + job.Invoice.Number;
+                }
+                catch (Exception ex)
+                {
+                    BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(
+                        BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave, ex);
+                    string notSubmitted = string.Join(", ", printQueue.Select(x => x.Invoice.Number));
+                    printQueue.Clear();
+                    StopAutoPrint("Print uncertain: " + job.Invoice.Number +
+                        (notSubmitted.Length == 0 ? "" : ". Not submitted: " + notSubmitted) +
+                        ". Invoices saved; check printer and reprint from Order Management.");
+                    return;
+                }
+            }
+        }
+        finally
+        {
+            printing = false;
+            if (AccessDenied && !busy && !closed) Close();
+        }
+    }
+
+    private void StopAutoPrint(string message)
+    {
+        autoPrint.IsChecked = false;
+        autoPrint.IsEnabled = false;
+        printChoice = null;
+        autoPrint.Content = "Auto-print off (configure in Order Management)";
+        printStatus.Text = message;
     }
 
     private void InvoiceHistoryClick(object sender, RoutedEventArgs e)
     {
         if (!Ready || !Operational) return;
+        if (printing) { printStatus.Text = "Wait for current print submission before opening Order Management."; return; }
         var window = new InvoiceHistoryWindow(workspace, scope) { Owner = this };
         window.ShowDialog();
         if (window.AccessDenied) { AccessDenied = true; Close(); return; }
@@ -678,7 +772,7 @@ internal sealed partial class PosPreviewWindow : Window
     private async void SearchKey(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter) { e.Handled = true; if (!e.IsRepeat) await ScanAsync(); }
-        else if (e.Key == Key.Down && Ready && products.Items.Count > 0)
+        else if (e.Key == Key.Down && Ready && resultsTerm == search.Text && products.Items.Count > 0)
         {
             e.Handled = true;
             if (products.SelectedIndex < 0) products.SelectedIndex = 0;

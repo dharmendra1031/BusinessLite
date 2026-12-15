@@ -75,7 +75,10 @@
             </DockPanel>
         </Border>
         <Border DockPanel.Dock="Bottom" Padding="12,8" Background="{StaticResource ToolbarBrush}">
-            <TextBlock x:Name="status" TextWrapping="Wrap" Foreground="{StaticResource NavyBrush}" />
+            <StackPanel>
+                <TextBlock x:Name="status" TextWrapping="Wrap" Foreground="{StaticResource NavyBrush}" />
+                <TextBlock x:Name="printStatus" TextWrapping="Wrap" Foreground="{StaticResource NavyBrush}" />
+            </StackPanel>
         </Border>
         <Grid Margin="12">
             <Grid.ColumnDefinitions>
