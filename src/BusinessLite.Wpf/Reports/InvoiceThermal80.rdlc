@@ -138,10 +138,9 @@
 <TablixMember><Visibility><Hidden>=Len(First(Fields!CustomerName.Value, &quot;InvoiceHeader&quot;)) = 0</Hidden></Visibility><KeepWithGroup>After</KeepWithGroup><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember>
 <TablixMember><KeepWithGroup>After</KeepWithGroup><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember>
 <TablixMember><Group Name="ReceiptLineDetailGroup" /></TablixMember>
+<TablixMember><Visibility><Hidden>=First(Fields!DiscountAmount.Value, &quot;InvoiceHeader&quot;) = 0 And First(Fields!RoundOffAmount.Value, &quot;InvoiceHeader&quot;) = 0</Hidden></Visibility><KeepWithGroup>Before</KeepWithGroup></TablixMember>
 <TablixMember><Visibility><Hidden>=First(Fields!DiscountAmount.Value, &quot;InvoiceHeader&quot;) = 0</Hidden></Visibility><KeepWithGroup>Before</KeepWithGroup></TablixMember>
-          <TablixMember><Visibility><Hidden>=First(Fields!RoundOffAmount.Value, &quot;InvoiceHeader&quot;) = 0</Hidden></Visibility><KeepWithGroup>Before</KeepWithGroup></TablixMember>
-<TablixMember><Visibility><Hidden>=First(Fields!DiscountAmount.Value, &quot;InvoiceHeader&quot;) = 0</Hidden></Visibility><KeepWithGroup>Before</KeepWithGroup></TablixMember>
-          <TablixMember><Visibility><Hidden>=First(Fields!RoundOffAmount.Value, &quot;InvoiceHeader&quot;) = 0</Hidden></Visibility><KeepWithGroup>Before</KeepWithGroup></TablixMember>
+<TablixMember><Visibility><Hidden>=First(Fields!RoundOffAmount.Value, &quot;InvoiceHeader&quot;) = 0</Hidden></Visibility><KeepWithGroup>Before</KeepWithGroup></TablixMember>
 <TablixMember><KeepWithGroup>Before</KeepWithGroup></TablixMember>
 <TablixMember><KeepWithGroup>Before</KeepWithGroup></TablixMember>
 <TablixMember><Visibility><Hidden>=First(Fields!CashReceived.Value, &quot;InvoiceHeader&quot;) = 0</Hidden></Visibility><KeepWithGroup>Before</KeepWithGroup></TablixMember>
