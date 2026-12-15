@@ -5,7 +5,22 @@ namespace BusinessLite.Core.Database;
 // A single canonical schema comparison for backups and explicit upgrade preparation.
 internal static class DatabaseSchemaContract
 {
-    internal const string RoundOffColumnDdl = "ALTER TABLE Documents ADD COLUMN RoundOffPaise INTEGER;";
+    // One nullable column, no new table or index. SQLite checks existing rows
+    // when adding a CHECK constraint; old NULL values pass without a backfill.
+    internal const string RoundOffColumnDdl = """
+        ALTER TABLE Documents ADD COLUMN RoundOffPaise INTEGER
+        CHECK(RoundOffPaise IS NULL OR (
+            typeof(RoundOffPaise)='integer' AND typeof(TotalPaise)='integer'
+            AND Currency='INR' AND TotalPaise+RoundOffPaise BETWEEN 0 AND 1000000000000
+            AND (TotalPaise+RoundOffPaise)%100=0
+            AND (
+                (Type='Sale' AND RoundOffPaise BETWEEN -49 AND 50
+                    AND RoundOffPaise=((TotalPaise+50)/100)*100-TotalPaise
+                    AND (TotalPaise=0 OR TotalPaise+RoundOffPaise>0))
+                OR (Type='SaleReturn' AND RoundOffPaise BETWEEN -99 AND 99)
+            )
+        ));
+        """;
 
     internal static void Validate(SqliteConnection db, SqliteTransaction? transaction, int version)
     {
