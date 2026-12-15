@@ -142,32 +142,7 @@ internal static class LocalBackup
         using var cmd = db.CreateCommand();
         cmd.CommandText = "PRAGMA trusted_schema=OFF;";
         cmd.ExecuteNonQuery();
-        using var expected = new SqliteConnection("Data Source=:memory:;Pooling=False");
-        expected.Open();
-        using (var schema = expected.CreateCommand())
-        using (var resource = typeof(LocalDatabase).Assembly.GetManifestResourceStream("BusinessLite.Schema.sql")
-            ?? throw new InvalidOperationException("Missing canonical schema."))
-        using (var reader = new StreamReader(resource))
-        {
-            schema.CommandText = reader.ReadToEnd();
-            schema.ExecuteNonQuery();
-        }
-        const string ddl = "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name;";
-        cmd.CommandText = ddl;
-        using (var expectedCommand = expected.CreateCommand())
-        {
-            expectedCommand.CommandText = ddl;
-            using var referenceRows = expectedCommand.ExecuteReader();
-            using var rows = cmd.ExecuteReader();
-            while (referenceRows.Read())
-            {
-                if (!rows.Read()) throw new InvalidDataException("Backup schema mismatch.");
-                for (int i = 0; i < 4; i++)
-                    if (!Equals(referenceRows.GetValue(i), rows.GetValue(i)))
-                        throw new InvalidDataException("Backup schema mismatch.");
-            }
-            if (rows.Read()) throw new InvalidDataException("Backup schema mismatch.");
-        }
+        DatabaseSchemaContract.Validate(db, null, LocalDatabase.SchemaVersion);
         cmd.CommandText = "PRAGMA integrity_check;";
         using (var rows = cmd.ExecuteReader())
             if (!rows.Read() || rows.GetString(0) != "ok" || rows.Read())

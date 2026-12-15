@@ -1,3 +1,4 @@
+using BusinessLite.Core.Database;
 using Microsoft.Data.Sqlite;
 
 internal static class RoundOffMigrationProbe
@@ -24,7 +25,7 @@ internal static class RoundOffMigrationProbe
         // A failure before commit must roll back both the DDL and the version marker.
         using (var tx = candidate.BeginTransaction(deferred: false))
         {
-            ApplyCandidateSchema(candidate, tx);
+            RoundOffSchemaMigration.Apply(candidate, tx);
             tx.Rollback();
         }
         Require(Scalar(candidate, "PRAGMA user_version;") == 9 &&
@@ -34,10 +35,28 @@ internal static class RoundOffMigrationProbe
 
         using (var tx = candidate.BeginTransaction(deferred: false))
         {
-            ApplyCandidateSchema(candidate, tx);
+            RoundOffSchemaMigration.Apply(candidate, tx);
             tx.Commit();
         }
         Require(Scalar(candidate, "PRAGMA user_version;") == 10, "Candidate upgrade version");
+        using (var tx = candidate.BeginTransaction(deferred: false))
+        {
+            RoundOffSchemaMigration.Apply(candidate, tx);
+            tx.Commit();
+        }
+        // A tampered schema must never be accepted solely because its version is correct.
+        using (var tx = candidate.BeginTransaction(deferred: false))
+        {
+            using var command = candidate.CreateCommand();
+            command.Transaction = tx;
+            command.CommandText = "CREATE VIEW UnexpectedUpgradeView AS SELECT Id FROM Documents;";
+            command.ExecuteNonQuery();
+            bool rejected = false;
+            try { RoundOffSchemaMigration.Apply(candidate, tx); }
+            catch (InvalidDataException) { rejected = true; }
+            Require(rejected, "Changed schema rejected");
+            tx.Rollback();
+        }
         Require(Scalar(candidate, "SELECT COUNT(*) FROM pragma_table_info('Documents') WHERE name='RoundOffPaise' AND type='INTEGER';") == 1,
             "One nullable integer column");
         Require(Scalar(candidate, "SELECT COUNT(*) FROM Documents WHERE RoundOffPaise IS NOT NULL;") == 0,
@@ -59,15 +78,6 @@ internal static class RoundOffMigrationProbe
             Scalar(source, "SELECT COUNT(*) FROM pragma_table_info('Documents') WHERE name='RoundOffPaise';") == 0,
             "Source database remains unchanged");
         Console.WriteLine("FINANCIAL migration_probe=v9_to_v10; history_preserved=true; rollback=true; additional_tables=0");
-    }
-
-    // Experimental DDL only, deliberately not wired to application startup.
-    private static void ApplyCandidateSchema(SqliteConnection db, SqliteTransaction tx)
-    {
-        using var command = db.CreateCommand();
-        command.Transaction = tx;
-        command.CommandText = "ALTER TABLE Documents ADD COLUMN RoundOffPaise INTEGER; PRAGMA user_version=10;";
-        command.ExecuteNonQuery();
     }
 
     private static long Scalar(SqliteConnection db, string sql)
