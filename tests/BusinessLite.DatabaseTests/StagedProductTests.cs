@@ -149,6 +149,10 @@ internal static class StagedProductTests
             "Product photo persisted");
         Check(session.SaveMasterImage(a, x.LocationId, x.SettingsRevision, MasterImageKind.Category, root.Id, null) &&
             session.ReadMasterImage(a, x.LocationId, MasterImageKind.Category, root.Id) is null, "Photo removal does not delete category");
+        session.SaveMasterImage(a, x.LocationId, x.SettingsRevision, MasterImageKind.Category, root.Id, png);
+        var landing = session.ReadPosCatalogue(a, x.LocationId, null, "", 0, 0);
+        Check(landing.Categories.Single(c => c.Id == root.Id).Photo!.SequenceEqual(png), "POS group photo read");
+        session.SaveMasterImage(a, x.LocationId, x.SettingsRevision, MasterImageKind.Category, root.Id, null);
         var browse = session.ReadPosCatalogue(a, x.LocationId, root.Id, "", 0, 0);
         Check(browse.Items.Count == 2 && browse.Categories.Count == 1 &&
             browse.Items.Single(p => p.Product.Id == dal).Photo!.SequenceEqual(png), "POS descendant browse and product photo");

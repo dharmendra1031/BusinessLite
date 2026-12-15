@@ -183,7 +183,8 @@ internal sealed partial class PosPreviewWindow : Window
         searchTimer.Stop();
         string term = search.Text.Trim();
         // Numeric scanner input uses the exact lookup on Enter, not type-ahead.
-        if (!closed && term.Length >= 2 && !term.All(char.IsDigit))
+        // Clearing a text query returns to the current category.
+        if (!closed && (term.Length == 0 || !term.All(char.IsDigit)))
             searchTimer.Start();
     }
 
@@ -356,7 +357,7 @@ internal sealed partial class PosPreviewWindow : Window
 
     private async Task OpenProductAsync(PosProductDisplay row, bool forceQuantity)
     {
-        if (!Ready) return;
+        if (!Ready || searchReading) return;
         busy = true;
         searchVersion++;
         searchTimer.Stop();

@@ -66,6 +66,22 @@ internal sealed partial class PosPreviewWindow
             }
             if (pos.cart.Lines.Count != 3 || pos.cart.TotalPaise != 19500)
                 throw new InvalidOperationException("POS preview cart total is incorrect.");
+            var group = pos.categoryTiles.Items.Cast<PosCategoryDisplay>().Single(c => c.Name == "राशन");
+            if (group.Photo is null) throw new InvalidOperationException("Stored group photo did not decode.");
+            await pos.BrowseCategoryAsync(group.Id);
+            var subgroup = pos.categoryTiles.Items.Cast<PosCategoryDisplay>().Single(c => c.Name == "दालें");
+            await pos.BrowseCategoryAsync(subgroup.Id);
+            var category = pos.categoryTiles.Items.Cast<PosCategoryDisplay>().Single(c => c.Name == "अरहर");
+            await pos.BrowseCategoryAsync(category.Id);
+            if (pos.resultRows.Length != 1 || pos.resultRows[0].Name != "अरहर दाल" || pos.resultRows[0].Photo is null)
+                throw new InvalidOperationException("Visual category drill-down or stored product photo failed.");
+            pos.search.Text = "बिस्कुट";
+            await pos.SearchAsync();
+            if (pos.resultRows.Length != 1 || pos.resultRows[0].Name != "बिस्कुट 10")
+                throw new InvalidOperationException("Global search from selected category failed.");
+            await pos.BrowseCategoryAsync(null);
+            if (pos.resultRows.Length < 12 || pos.cart.TotalPaise != 19500)
+                throw new InvalidOperationException("Category reset lost products or cart.");
             foreach (var (width, height, size) in new[] { (1280, 720, "wide"), (1024, 600, "compact") })
             {
                 pos.Width = width;

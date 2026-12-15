@@ -498,8 +498,36 @@ internal sealed partial class SetupWindow
                 ("नमक 1 KG", "PCS", 2500), ("बिस्कुट 10", "PCS", 1000), ("साबुन", "PCS", 3500),
                 ("हल्दी", "KG", 24000), ("जीरा", "KG", 48000), ("चायपत्ती", "KG", 40000)
             })
-                posSession.CreateStagedProduct(posScope.BusinessId, posScope.LocationId, posScope.SettingsRevision,
-                    new(item, unit, price));
+            {
+                string[] category = item switch
+                {
+                    "अरहर दाल" => ["राशन", "दालें", "अरहर"],
+                    "चना दाल" => ["राशन", "दालें", "चना"],
+                    "बासमती चावल" => ["राशन", "चावल"],
+                    "चीनी" => ["राशन", "चीनी"],
+                    "बिस्कुट 10" => ["पैक सामान", "बिस्कुट"],
+                    _ => ["अन्य"]
+                };
+                long id = posSession.CreateStagedProduct(posScope.BusinessId, posScope.LocationId, posScope.SettingsRevision,
+                    new(item, unit, price, CategoryPath: category));
+                if (item == "अरहर दाल")
+                {
+                    // Synthetic in-memory fixture, not a real product photo.
+                    var pixels = new byte[] { 30, 190, 240, 255 };
+                    var frame = System.Windows.Media.Imaging.BitmapSource.Create(1, 1, 96, 96,
+                        PixelFormats.Bgra32, null, pixels, 4);
+                    var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(frame));
+                    using var photo = new MemoryStream();
+                    encoder.Save(photo);
+                    byte[] bytes = photo.ToArray();
+                    var group = posSession.ReadCategoryMaster(posScope.BusinessId, posScope.LocationId).Single(c => c.Name == "राशन");
+                    posSession.SaveMasterImage(posScope.BusinessId, posScope.LocationId, posScope.SettingsRevision,
+                        MasterImageKind.Category, group.Id, bytes);
+                    posSession.SaveMasterImage(posScope.BusinessId, posScope.LocationId, posScope.SettingsRevision,
+                        MasterImageKind.Product, id, bytes);
+                }
+            }
             await PosPreviewWindow.CaptureSmokeAsync(this, workspaceState, posScope);
             Click(ownerSwitch);
             if (ownerBusinesses.Items.Count != 2 || password.Password.Length != 0) throw new Exception("Business switch list failed");
