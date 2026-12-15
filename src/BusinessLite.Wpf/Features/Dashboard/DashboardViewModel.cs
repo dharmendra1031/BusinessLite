@@ -10,11 +10,11 @@ internal sealed class DashboardViewModel
     {
         BusinessName = selected.BusinessName;
         BusinessLocation = selected.BusinessType + " • " + selected.LocationName;
-        OwnerLabel = "Owner: " + selected.OwnerName;
-        BusinessIdentity = "Currency: " + selected.Currency;
+        OwnerLabel = ShopUi.Text("Owner: ", "मालिक: ") + selected.OwnerName;
+        BusinessIdentity = ShopUi.Text("Currency: ", "मुद्रा: ") + selected.Currency;
         SetupStatus = selected.InstallationSetupComplete && selected.BusinessSetupComplete
-            ? "Setup complete. A valid licence is required for live transactions."
-            : "Setup incomplete. Complete setup and activation before live transactions.";
+            ? ShopUi.Text("Setup complete. A valid licence is required for live transactions.", "दुकान तैयार है। असली बिल के लिए वैध लाइसेंस जरूरी है।")
+            : ShopUi.Text("Setup incomplete. Complete setup and activation before live transactions.", "दुकान का सेटअप और लाइसेंस पूरा करें।");
         EnabledModules = Enum.GetValues<ShopModules>()
             .Where(flag => flag != ShopModules.None && selected.Modules.HasFlag(flag))
             .Select(SetupNavigation.ModuleLabel)

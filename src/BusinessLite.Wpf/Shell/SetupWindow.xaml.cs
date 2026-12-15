@@ -559,7 +559,8 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private void ShowDashboard(OwnerBusinessPreview selected)
     {
         Page(SetupPage.Dashboard);
-        var dashboard = new DashboardView(selected, posPreview, purchaseNav, inventoryNav, partiesNav, productFeature.NavigationButton);
+        var dashboard = new DashboardView(selected, posPreview, purchaseNav, inventoryNav, partiesNav,
+            productFeature.NavigationButton, ordersNav, cashNav, reportsNav, workspaceState);
         dashboard.ResizeFor(body);
         body.Children.Add(dashboard);
         FitPage();
