@@ -19,19 +19,20 @@ internal static class SidebarView
         navigation.Children.Add(Copy("BusinessLite", 29, Brushes.White, true));
         if (kind is SetupWorkspaceKind.OwnerBusiness or SetupWorkspaceKind.OwnerSelection)
         {
+            var template = (DataTemplate)navigation.FindResource("ShopActionTemplate");
             // Existing native controls and commands are reused, not duplicated.
-            ShopUi.Action(dashboardNav, "Home", "मुख्य पेज", "\uE80F");
-            ShopUi.Action(posPreview, "New bill", "नया बिल", "\uE7BF");
-            ShopUi.Action(ordersNav, "Old bills", "पुराने बिल", "\uE8A5");
-            ShopUi.Action(purchaseNav, "Buy stock", "माल खरीदें", "\uE7B8");
-            ShopUi.Action(inventoryNav, "Stock", "बचा हुआ माल", "\uE7B8");
-            ShopUi.Action(cashNav, "Cash drawer", "गल्ला", "\uE8C7");
-            ShopUi.Action(reportsNav, "Reports", "हिसाब देखें", "\uE9D2");
-            ShopUi.Action(productsNav, "Products", "सामान", "\uE8B7");
-            ShopUi.Action(partiesNav, "Customers / suppliers", "ग्राहक / सप्लायर", "\uE716");
-            ShopUi.Action(backupNav, "Backup & restore", "डेटा की कॉपी", "\uE74E");
-            ShopUi.Action(ownerSwitch, "Switch shop", "दुकान बदलें", "\uE8AB");
-            ShopUi.Action(ownerBack, "Sign out", "बाहर निकलें", "\uE8AC");
+            ", template);
+            ", template);
+            ", template);
+            ", template);
+            ", template);
+            ", template);
+            ", template);
+            ", template);
+            ", template);
+            ", template);
+            ", template);
+            ", template);
         }
         if (developerSignedIn || page is SetupPage.Commission or SetupPage.DeveloperLogin)
         {

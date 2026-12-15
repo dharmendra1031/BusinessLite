@@ -25,7 +25,7 @@
         <!-- Reparent this single set of payment fields into the owned payment dialog only while it is open. -->
         <Border x:Name="paymentHost" DockPanel.Dock="Bottom" Visibility="Collapsed">
             <StackPanel x:Name="paymentFields">
-                <TextBlock Text="Payment method" FontWeight="SemiBold" Margin="0,8,0,4" />
+                <TextBlock x:Name="paymentMethodTitle" Text="Payment method" FontWeight="SemiBold" Margin="0,8,0,4" />
                 <WrapPanel>
                     <Button x:Name="cashMode" Content="Cash" Click="FullCash" Style="{StaticResource CommonButton}" Margin="0,0,6,6" />
                     <Button x:Name="upiMode" Content="UPI" Click="FullUpi" Style="{StaticResource CommonButton}" Margin="0,0,6,6" />
@@ -35,27 +35,33 @@
                 <TextBlock x:Name="paymentModeLabel" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
                 <UniformGrid x:Name="splitAmounts" Columns="2" Margin="0,8,0,4">
                     <StackPanel Margin="0,0,8,0">
-                        <TextBlock Text="Cash applied" />
+                        <TextBlock x:Name="cashAppliedLabel" Text="Cash applied" />
                         <TextBox x:Name="cash" Style="{StaticResource CommonTextBox}" Text="0" MaxLength="20" AutomationProperties.Name="Cash applied" />
                     </StackPanel>
                     <StackPanel>
-                        <TextBlock Text="UPI applied" />
+                        <TextBlock x:Name="upiAppliedLabel" Text="UPI applied" />
                         <TextBox x:Name="upi" Style="{StaticResource CommonTextBox}" Text="0" MaxLength="20" AutomationProperties.Name="UPI applied" />
                     </StackPanel>
                 </UniformGrid>
                 <StackPanel x:Name="tenderPanel">
-                    <TextBlock Text="Cash received from customer" Margin="0,8,0,4" />
-                    <TextBox x:Name="tender" Style="{StaticResource CommonTextBox}" Text="0" MaxLength="20" AutomationProperties.Name="Cash received" />
+                    <TextBlock x:Name="tenderLabel" Text="Cash received from customer" Margin="0,8,0,4" />
+                    <TextBox x:Name="tender" Style="{StaticResource CommonTextBox}" Text="0" MaxLength="20" MinHeight="44" FontSize="20" AutomationProperties.Name="Cash received" />
+                    <WrapPanel x:Name="cashShortcuts" Margin="0,6,0,0">
+                        <Button x:Name="exactCashButton" Content="Exact amount" Click="ExactCashClick" MinHeight="44" Margin="0,0,6,4"/>
+                        <Button Content="₹200" Tag="200" Click="CashNoteClick" MinHeight="44" Margin="0,0,6,4"/>
+                        <Button Content="₹500" Tag="500" Click="CashNoteClick" MinHeight="44" Margin="0,0,6,4"/>
+                        <Button Content="₹1000" Tag="1000" Click="CashNoteClick" MinHeight="44" Margin="0,0,6,4"/>
+                    </WrapPanel>
                 </StackPanel>
                 <CheckBox x:Name="upiConfirmed" Content="UPI received and confirmed" Margin="0,10,0,2" />
                 <StackPanel x:Name="creditPanel" Visibility="Collapsed" Margin="0,8,0,0">
                     <CheckBox x:Name="creditConfirmed" Content="Confirm remaining Udhar" Margin="0,0,0,6" />
-                    <TextBlock Text="Credit due date" />
+                    <TextBlock x:Name="dueLabel" Text="Credit due date" />
                     <DatePicker x:Name="creditDue" AutomationProperties.Name="Credit due date" Margin="0,4,0,0" />
                 </StackPanel>
                 <Border Background="{StaticResource CanvasBrush}" Padding="12" CornerRadius="6" Margin="0,12,0,0">
                     <StackPanel>
-                        <TextBlock x:Name="paymentSummary" TextWrapping="Wrap" FontWeight="SemiBold"
+                        <TextBlock x:Name="paymentSummary" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="20"
                                    Foreground="{StaticResource InkBrush}" />
                         <TextBlock x:Name="paymentValidation" TextWrapping="Wrap"
                                    Foreground="{StaticResource ErrorTextBrush}" Margin="0,6,0,0" Visibility="Collapsed" />
@@ -65,7 +71,7 @@
         </Border>
         <Border DockPanel.Dock="Top" Background="{StaticResource NavyBrush}" Padding="16,10">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Content="Exit (Esc)" Click="ExitClick" />
+                <Button DockPanel.Dock="Right" x:Name="exitButton" Content="Exit (Esc)" Click="ExitClick" />
                 <Button x:Name="invoiceHistory" DockPanel.Dock="Right" Content="Order Management" Click="InvoiceHistoryClick" Visibility="Collapsed" />
                 <StackPanel>
                     <TextBlock x:Name="identity" Foreground="White" FontSize="20" FontWeight="SemiBold" />
@@ -89,19 +95,19 @@
             <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top">
-                        <TextBlock Text="Products" FontSize="20" FontWeight="SemiBold" />
+                        <TextBlock x:Name="productsTitle" Text="Products" FontSize="20" FontWeight="SemiBold" />
                         <DockPanel Margin="0,8,0,8">
-                            <Button DockPanel.Dock="Right" Content="Find / scan (Enter)" Click="SearchClick" />
-                            <TextBox x:Name="search" Height="36" KeyDown="SearchKey" MaxLength="300" AutomationProperties.Name="Search products or scan barcode" />
+                            <Button DockPanel.Dock="Right" x:Name="findProductButton" Content="Find / scan (Enter)" Click="SearchClick" />
+                            <TextBox x:Name="search" MinHeight="44" FontSize="16" KeyDown="SearchKey" MaxLength="300" AutomationProperties.Name="Search products or scan barcode" />
                         </DockPanel>
-                        <TextBlock Text="F2: find • Enter: scan or search • Down: results • F8: payment" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="searchHint" Text="F2: find • Enter: scan or search • Down: results • F8: payment" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
                         <TextBlock x:Name="selection" Text="Select a product" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <WrapPanel Margin="0,6,0,0">
                             <ComboBox x:Name="units" Width="155" Height="34" AutomationProperties.Name="Selected unit" DisplayMemberPath="Label" />
                             <TextBox x:Name="quantity" Width="75" Height="34" Text="1" Margin="8,0" MaxLength="24" AutomationProperties.Name="Quantity" KeyDown="QuantityKey" />
-                            <Button Content="Add to cart" Click="AddClick" Background="{StaticResource PrimaryBrush}" Foreground="White" />
+                            <Button x:Name="addProductButton" Content="Add to cart" Click="AddClick" Background="{StaticResource PrimaryBrush}" Foreground="White" />
                         </WrapPanel>
                     </StackPanel>
                     <DataGrid x:Name="products" AutomationProperties.Name="Billing product list" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single"
@@ -118,13 +124,13 @@
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top">
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="Clear cart" Click="ClearClick" />
-                            <TextBlock Text="Current bill" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Button DockPanel.Dock="Right" x:Name="clearBillButton" Content="Clear cart" Click="ClearClick" />
+                            <TextBlock x:Name="billTitle" Text="Current bill" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </DockPanel>
                         <StackPanel x:Name="customerPanel" Visibility="Collapsed" Margin="0,5">
                             <DockPanel>
-                                <Button DockPanel.Dock="Right" Content="Clear" Click="CustomerClearClick" />
-                                <Button DockPanel.Dock="Right" Content="Find" Click="CustomerSearchClick" />
+                                <Button DockPanel.Dock="Right" x:Name="clearCustomerButton" Content="Clear" Click="CustomerClearClick" />
+                                <Button DockPanel.Dock="Right" x:Name="findCustomerButton" Content="Find" Click="CustomerSearchClick" />
                                 <TextBox x:Name="customerSearch" Height="34" MaxLength="100" AutomationProperties.Name="Customer name or phone" KeyDown="CustomerKey" />
                             </DockPanel>
                             <ComboBox x:Name="customerChoice" MinHeight="32" DisplayMemberPath="Label" AutomationProperties.Name="Select customer" />
@@ -133,19 +139,19 @@
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
                         <WrapPanel>
-                            <TextBlock Text="Selected qty (F6)" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                            <TextBlock x:Name="qtyLabel" Text="Selected qty (F6)" VerticalAlignment="Center" Margin="0,0,5,0"/>
                             <TextBox x:Name="cartQuantity" Width="85" MaxLength="24" KeyDown="CartQuantityKey" IsEnabled="False" AutomationProperties.Name="Selected cart line quantity"/>
                             <Button x:Name="updateQuantity" Content="Update" Click="UpdateQuantityClick" IsEnabled="False"/>
-                            <Button Content="Remove (Del)" Style="{StaticResource CommonDestructiveButton}" Click="RemoveClick"/>
+                            <Button x:Name="removeLineButton" Content="Remove (Del)" Style="{StaticResource CommonDestructiveButton}" Click="RemoveClick"/>
                         </WrapPanel>
                         <Border Background="{StaticResource NavyBrush}" CornerRadius="6" Padding="12" Margin="0,6">
                             <StackPanel>
-                                <TextBlock Text="Total payable" Foreground="{StaticResource HeaderTextBrush}" />
-                                <TextBlock x:Name="total" Foreground="White" FontSize="34" FontWeight="SemiBold" />
+                                <TextBlock x:Name="totalLabel" Text="Total payable" Foreground="{StaticResource HeaderTextBrush}" />
+                                <TextBlock x:Name="total" Foreground="White" FontSize="38" FontWeight="SemiBold" />
                             </StackPanel>
                         </Border>
                         <Button x:Name="paymentButton" Content="Preview payment (F8)" Click="PaymentClick"
-                                Style="{StaticResource CommonPrimaryButton}" FontSize="17" MinHeight="44" Margin="0,4" />
+                                Style="{StaticResource CommonPrimaryButton}" FontSize="18" MinHeight="52" Margin="0,4" />
                         <TextBlock x:Name="settlement" TextWrapping="Wrap" Foreground="{StaticResource PrimaryBrush}" FontWeight="SemiBold" />
                     </StackPanel>
                     <DataGrid x:Name="basket" AutomationProperties.Name="Current bill items" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"

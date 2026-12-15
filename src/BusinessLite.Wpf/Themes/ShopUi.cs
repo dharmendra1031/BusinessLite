@@ -50,12 +50,12 @@ internal static class ShopUi
 
     // Native Windows pictograms with accessible text. No external image
     // requests, decoded bitmaps, or changes to the button's command.
-    internal static void Action(Button button, string english, string hindi, string glyph, double height = 44)
+    internal static void Action(Button button, string english, string hindi, string glyph, DataTemplate template, double height = 44)
     {
         string label = Text(english, hindi);
         button.Content = label;
         button.Tag = glyph;
-        button.ContentTemplate = (DataTemplate)button.FindResource("ShopActionTemplate");
+        button.ContentTemplate = template;
         button.MinHeight = height;
         button.FontSize = 16;
         AutomationProperties.SetName(button, label);

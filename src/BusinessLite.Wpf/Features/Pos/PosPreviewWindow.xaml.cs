@@ -56,6 +56,7 @@ internal sealed partial class PosPreviewWindow : Window
             paymentButton.Content = "Payment (F8)";
             invoiceHistory.Visibility = autoPrint.Visibility = Visibility.Visible;
         }
+        ApplyShopLanguage();
         Loaded += async (_, _) =>
         {
             RefreshCart();
@@ -79,6 +80,65 @@ internal sealed partial class PosPreviewWindow : Window
             if (!AccessDenied && cart.Lines.Count > 0 && !ActionFeedback.Confirm(this,
                 "Discard the current cart? A pending checkout, if any, remains recoverable.", "Exit billing")) e.Cancel = true;
         };
+    }
+
+    private void ApplyShopLanguage()
+    {
+        var template = (DataTemplate)FindResource("ShopActionTemplate");
+        paymentMethodTitle.Text = ShopUi.Text("Payment method", "पैसे कैसे मिले?");
+        cashAppliedLabel.Text = ShopUi.Text("Cash applied", "बिल में नकद");
+        upiAppliedLabel.Text = ShopUi.Text("UPI applied", "बिल में UPI");
+        tenderLabel.Text = ShopUi.Text("Cash received from customer", "ग्राहक ने कितने नकद पैसे दिए?");
+        dueLabel.Text = ShopUi.Text("Credit due date", "पैसे कब मिलेंगे?");
+        productsTitle.Text = ShopUi.Text("Products", "सामान");
+        searchHint.Text = ShopUi.Text("F2: find • Enter: scan or search • Down: results • F8: payment", "सामान का नाम लिखें या बारकोड स्कैन करें।");
+        billTitle.Text = ShopUi.Text("Current bill", "अभी का बिल");
+        qtyLabel.Text = ShopUi.Text("Selected qty (F6)", "मात्रा बदलें");
+        totalLabel.Text = ShopUi.Text("Total payable", "कुल पैसे लेने हैं");
+        ShopUi.Action(exitButton, "Exit (Esc)", "बाहर (Esc)", "\uE8BB", template);
+        ShopUi.Action(findProductButton, "Find / scan (Enter)", "खोजें / स्कैन करें", "\uE721", template);
+        ShopUi.Action(addProductButton, "Add to cart", "बिल में जोड़ें", "\uE710", template);
+        ShopUi.Action(clearBillButton, "Clear cart", "बिल खाली करें", "\uE74D", template);
+        ShopUi.Action(clearCustomerButton, "Clear", "हटाएं", "\uE711", template);
+        ShopUi.Action(findCustomerButton, "Find", "ग्राहक खोजें", "\uE721", template);
+        ShopUi.Action(removeLineButton, "Remove (Del)", "सामान हटाएं", "\uE74D", template);
+        ShopUi.Action(invoiceHistory, "Old bills", "पुराने बिल", "\uE8A5", template);
+        ShopUi.Action(cashMode, "Cash", "नकद", "\uE8C7", template, 52);
+        ShopUi.Action(upiMode, "UPI", "UPI", "\uE8C8", template, 52);
+        ShopUi.Action(mixedMode, "Mixed / partial", "कुछ नकद / UPI", "\uE8AB", template, 52);
+        ShopUi.Action(fullCreditButton, "Udhar", "उधार", "\uE82D", template, 52);
+        ShopUi.Action(updateQuantity, "Update", "बदलें", "\uE73E", template);
+        ShopUi.Action(paymentButton, Operational ? "Take payment (F8)" : "Payment preview (F8)",
+            Operational ? "पैसे लें (F8)" : "पैसे लेने का अभ्यास", "\uE8C7", template, 52);
+        ShopUi.Action(exactCashButton, "Exact amount", "पूरे पैसे", "\uE73E", template);
+        upiConfirmed.Content = ShopUi.Text("UPI received and confirmed", "UPI में पैसे आ गए हैं");
+        creditConfirmed.Content = ShopUi.Text("Confirm remaining Udhar", "बाकी पैसे उधार रखें");
+        if (ShopUi.Hindi)
+        {
+            Title = Operational ? "BusinessLite — नया बिल" : "BusinessLite — बिल का अभ्यास";
+            billingMode.Text = Operational ? "बिक्री काउंटर" : "अभ्यास — असली बिल नहीं बनेगा";
+            selection.Text = "सामान चुनें";
+            products.Columns[0].Header = "सामान";
+            products.Columns[1].Header = "इकाई";
+            products.Columns[2].Header = "भाव";
+            basket.Columns[0].Header = "सामान";
+            basket.Columns[1].Header = "इकाई";
+            basket.Columns[2].Header = "मात्रा";
+            basket.Columns[3].Header = "रकम";
+        }
+    }
+
+    private void ExactCashClick(object sender, RoutedEventArgs e)
+    {
+        if (paymentOpen && paymentPreset == cashMode)
+            tender.Text = ProductApplicationService.FormatPrice(cart.TotalPaise);
+    }
+
+    private void CashNoteClick(object sender, RoutedEventArgs e)
+    {
+        if (!paymentOpen || paymentPreset != cashMode || scope.Currency != "INR" ||
+            sender is not Button { Tag: string note }) return;
+        tender.Text = note;
     }
 
     private bool Ready => !busy && !AccessDenied && workspace.HasProductScope &&
@@ -131,7 +191,7 @@ internal sealed partial class PosPreviewWindow : Window
             binding = true;
             selected = null;
             units.ItemsSource = null;
-            selection.Text = "Select a product";
+            selection.Text = ShopUi.Text("Select a product", "सामान चुनें");
             products.ItemsSource = result.Value.Select(p => new PosProductDisplay(p)).ToArray();
             resultsTerm = term;
             status.Text = result.Value.Count == 0 ? "No matching products. Try a name, item code or barcode." :
@@ -410,11 +470,14 @@ internal sealed partial class PosPreviewWindow : Window
         paymentPreset = preset;
         splitAmounts.Visibility = preset == mixedMode ? Visibility.Visible : Visibility.Collapsed;
         tenderPanel.Visibility = preset == cashMode || preset == mixedMode ? Visibility.Visible : Visibility.Collapsed;
+        cashShortcuts.Visibility = preset == cashMode && scope.Currency == "INR" ? Visibility.Visible : Visibility.Collapsed;
         upiConfirmed.Visibility = preset == upiMode || preset == mixedMode ? Visibility.Visible : Visibility.Collapsed;
         creditPanel.Visibility = scope.Modules.HasFlag(ShopModules.CustomerCredit) &&
             (preset == mixedMode || preset == fullCreditButton) ? Visibility.Visible : Visibility.Collapsed;
-        ShowPaymentMode(preset, preset == cashMode ? "Cash payment" : preset == upiMode ? "UPI payment" :
-            preset == fullCreditButton ? "Full Udhar" : "Mixed / partial payment");
+        ShowPaymentMode(preset, preset == cashMode ? ShopUi.Text("Cash payment", "नकद पैसे") :
+            preset == upiMode ? ShopUi.Text("UPI payment", "UPI से पैसे") :
+            preset == fullCreditButton ? ShopUi.Text("Full Udhar", "पूरा उधार") :
+            ShopUi.Text("Mixed / partial payment", "कुछ नकद / UPI / उधार"));
     }
 
     private (long Cash, long Upi, long Tender) ReadPaymentAmounts()
@@ -439,10 +502,10 @@ internal sealed partial class PosPreviewWindow : Window
     {
         var dialog = new Window
         {
-            Title = Operational ? "Receive payment" : "Payment preview",
+            Title = Operational ? ShopUi.Text("Receive payment", "पैसे लें") : ShopUi.Text("Payment preview", "पैसे लेने का अभ्यास"),
             Owner = this,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Width = Math.Min(460, SystemParameters.WorkArea.Width),
+            Width = Math.Min(560, SystemParameters.WorkArea.Width),
             MaxHeight = Math.Max(200, SystemParameters.WorkArea.Height - 24),
             SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize,
@@ -458,14 +521,14 @@ internal sealed partial class PosPreviewWindow : Window
         var layout = new DockPanel { Margin = new Thickness(18) };
         var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
         DockPanel.SetDock(actions, Dock.Bottom);
-        var cancel = new Button { Content = "Cancel", IsCancel = true, Style = (Style)FindResource("CommonButton"), Margin = new Thickness(0, 0, 8, 0) };
-        var confirm = new Button { Content = Operational ? "Confirm & save (F8)" : "Verify preview (F8)", Style = (Style)FindResource("CommonPrimaryButton") };
+        var cancel = new Button { Content = ShopUi.Text("Cancel", "वापस"), MinHeight = 48, IsCancel = true, Style = (Style)FindResource("CommonButton"), Margin = new Thickness(0, 0, 8, 0) };
+        var confirm = new Button { Content = Operational ? ShopUi.Text("Save bill (F8)", "बिल बनाएं (F8)") : ShopUi.Text("Verify preview (F8)", "अभ्यास जांचें (F8)"), MinHeight = 52, FontSize = 17, Style = (Style)FindResource("CommonPrimaryButton") };
         actions.Children.Add(cancel);
         actions.Children.Add(confirm);
         layout.Children.Add(actions);
         var content = new StackPanel();
         var customer = (customerChoice.SelectedItem as CustomerDisplay)?.Source;
-        content.Children.Add(new TextBlock { Text = "Bill total", Foreground = ThemePalette.Get("Muted") });
+        content.Children.Add(new TextBlock { Text = ShopUi.Text("Bill total", "बिल के कुल पैसे"), Foreground = ThemePalette.Get("Muted") });
         content.Children.Add(new TextBlock
         {
             Text = scope.Currency + " " + ProductApplicationService.FormatPrice(cart.TotalPaise),
@@ -473,7 +536,7 @@ internal sealed partial class PosPreviewWindow : Window
             FontWeight = FontWeights.SemiBold,
             Foreground = ThemePalette.Get("Primary")
         });
-        content.Children.Add(new TextBlock { Text = customer?.Name ?? "Walk-in customer", TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(new TextBlock { Text = customer?.Name ?? ShopUi.Text("Walk-in customer", "बिना नाम का ग्राहक"), TextWrapping = TextWrapping.Wrap });
         layout.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         SetCashPayment();
         SetPaymentPreset(cashMode);
@@ -491,16 +554,16 @@ internal sealed partial class PosPreviewWindow : Window
                 long outstanding = cart.TotalPaise - cashAmount - upiAmount;
                 if (outstanding < 0)
                 {
-                    ShowPaymentMode(null, "Payment exceeds bill total");
-                    paymentSummary.Text = "Reduce the payment amounts.";
+                    ShowPaymentMode(null, ShopUi.Text("Payment exceeds bill total", "बिल से ज्यादा रकम भरी है"));
+                    paymentSummary.Text = ShopUi.Text("Reduce the payment amounts.", "भरी हुई रकम कम करें।");
                 }
                 else
                 {
                     SetPaymentPreset(paymentPreset ?? cashMode);
                     paymentSummary.Text = (received < cashAmount
-                        ? "Cash short: " + scope.Currency + " " + ProductApplicationService.FormatPrice(cashAmount - received)
-                        : "Change: " + scope.Currency + " " + ProductApplicationService.FormatPrice(received - cashAmount)) +
-                        "\nOutstanding: " + scope.Currency + " " + ProductApplicationService.FormatPrice(outstanding);
+                        ? ShopUi.Text("Cash short: ", "और नकद लें: ") + scope.Currency + " " + ProductApplicationService.FormatPrice(cashAmount - received)
+                        : ShopUi.Text("Change: ", "वापस दें: ") + scope.Currency + " " + ProductApplicationService.FormatPrice(received - cashAmount)) +
+                        ShopUi.Text("\nOutstanding: ", "\nउधार बाकी: ") + scope.Currency + " " + ProductApplicationService.FormatPrice(outstanding);
                 }
                 _ = ReadPaymentQuote(cashAmount, upiAmount, received);
                 confirm.IsEnabled = true;
@@ -511,8 +574,8 @@ internal sealed partial class PosPreviewWindow : Window
                 paymentValidation.Visibility = Visibility.Visible;
                 if (!amountsRead)
                 {
-                    ShowPaymentMode(null, "Review payment amounts");
-                    paymentSummary.Text = "Enter valid amounts.";
+                    ShowPaymentMode(null, ShopUi.Text("Review payment amounts", "रकम जांचें"));
+                    paymentSummary.Text = ShopUi.Text("Enter valid amounts.", "सही रकम भरें।");
                 }
             }
         }
