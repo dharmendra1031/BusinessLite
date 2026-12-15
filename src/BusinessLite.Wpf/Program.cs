@@ -1,4 +1,5 @@
 using BusinessLite.Core.Setup;
+using BusinessLite.Core.Database;
 using BusinessLite.Licensing;
 using BusinessLite.Core.Diagnostics;
 
@@ -50,6 +51,15 @@ internal static class Program
         LocalDiagnostics.Record(DiagnosticOperation.ApplicationStart);
         try
         {
+            InstallationLease lease;
+            try { lease = InstallationLease.OpenHost(Path.Combine(folder, "BusinessLite.db")); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                MessageBox.Show("Another BusinessLite session is open, or restore recovery is pending. Close the other session or contact authorized support. Do not delete recovery files.",
+                    "BusinessLite maintenance", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return 1;
+            }
+            using var installation = lease;
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             var licence = new OfflineLicense(Path.Combine(folder, "licence.state"));
             using var workspace = new DevelopmentWorkspace(Path.Combine(folder, "BusinessLite.db"),

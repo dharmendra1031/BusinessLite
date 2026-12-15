@@ -129,7 +129,7 @@ internal static class LocalBackup
             throw new InvalidOperationException("Snapshot has uncheckpointed WAL data.");
     }
 
-    private static BackupInfo ValidateSnapshot(string path, DateTimeOffset created)
+    internal static BackupInfo ValidateSnapshot(string path, DateTimeOffset created)
     {
         // LocalDatabase.Open checks application identity, schema version and table set.
         // Exact DDL comparison also rejects changed triggers, indexes and added views.
