@@ -38,12 +38,13 @@ public sealed partial class OwnerPreviewSession
             }
             // Fail known cart validation before reserving a request. The writer
             // repeats these checks atomically; a late failure leaves the marker.
+            bool roundCash = scope.Currency == "INR" && upi == 0 && !confirmed && !dueDate.HasValue;
             ValidatePosPreviewCheckout(scope.BusinessId, scope.LocationId, scope.SettingsRevision,
-                lines, total, cash, upi, tender, confirmed, customerId, dueDate);
+                lines, total, cash, upi, tender, confirmed, customerId, dueDate, roundCash);
             string key = Guid.NewGuid().ToString("N");
             WritePendingMarker(marker, key);
             if (!licenceValid()) throw new UnauthorizedAccessException("A valid licence is required.");
-            var receipt = SaleWriter.Post(path, scope, key, lines, total, cash, upi, tender, confirmed, customerId, dueDate);
+            var receipt = SaleWriter.Post(path, scope, key, lines, total, cash, upi, tender, confirmed, customerId, dueDate, roundCash);
             lastAccess = System.Diagnostics.Stopwatch.GetTimestamp();
             return new(key, receipt);
         }
@@ -112,9 +113,10 @@ public sealed partial class OwnerPreviewSession
             throw new UnauthorizedAccessException("Business access denied.");
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = """
-            SELECT Id,Series,Number,TotalPaise,Type,State,LocationId,ActorUserId
-            FROM Documents WHERE BusinessId=$b AND RequestKey=$key;
+        bool v10 = DocumentPayable.HasRoundOff(db, tx);
+        cmd.CommandText = $"""
+            SELECT Id,Series,Number,{DocumentPayable.Sql("d", v10)},Type,State,LocationId,ActorUserId
+            FROM Documents d WHERE BusinessId=$b AND RequestKey=$key;
             """;
         cmd.Parameters.AddWithValue("$b", scope.BusinessId);
         cmd.Parameters.AddWithValue("$key", key);

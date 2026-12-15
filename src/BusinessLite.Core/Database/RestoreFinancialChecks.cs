@@ -53,9 +53,16 @@ internal static class RestoreFinancialChecks
         using var right = after.BeginTransaction(deferred: true);
         Validate(before, left);
         Validate(after, right);
+        bool leftV10 = DocumentPayable.HasRoundOff(before, left);
+        bool rightV10 = DocumentPayable.HasRoundOff(after, right);
         var changes = new List<string>();
         foreach (var (name, query) in Histories)
-            if (!SameRows(before, left, after, right, query)) changes.Add(name);
+        {
+            const string legacyDocuments = "SELECT *,NULL AS RoundOffPaise FROM Documents ORDER BY Id;";
+            string leftQuery = name == "Documents" && !leftV10 && rightV10 ? legacyDocuments : query;
+            string rightQuery = name == "Documents" && leftV10 && !rightV10 ? legacyDocuments : query;
+            if (!SameRows(before, left, after, right, leftQuery, rightQuery)) changes.Add(name);
+        }
         using var command = after.CreateCommand();
         command.Transaction = right;
         command.CommandText = "SELECT COUNT(*) FROM CashRegisterSessions WHERE State='Open';";
@@ -66,15 +73,17 @@ internal static class RestoreFinancialChecks
     }
 
     private static bool SameRows(SqliteConnection before, SqliteTransaction left,
-        SqliteConnection after, SqliteTransaction right, string sql)
+        SqliteConnection after, SqliteTransaction right, string leftSql, string rightSql)
     {
         using var a = before.CreateCommand();
         using var b = after.CreateCommand();
         a.Transaction = left;
         b.Transaction = right;
-        a.CommandText = b.CommandText = sql;
+        a.CommandText = leftSql;
+        b.CommandText = rightSql;
         using var x = a.ExecuteReader();
         using var y = b.ExecuteReader();
+        if (x.FieldCount != y.FieldCount) return false;
         while (x.Read())
         {
             if (!y.Read()) return false;

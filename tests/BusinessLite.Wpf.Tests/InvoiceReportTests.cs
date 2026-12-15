@@ -15,9 +15,18 @@ public sealed class InvoiceReportTests
                 new InvoiceLine(2, "Oil", 3m, "LTR", 20000, 60000)]);
         var rounded = invoice with
         {
-            Number = "S-2", Subtotal = 3318, Discount = 0, Total = 3300,
-            Cash = 3300, Upi = 0, Tender = 5000, Change = 1700, Outstanding = 0,
-            DueDate = "", RoundOffPaise = -18, Lines = [new InvoiceLine(1, "Rice", 0.553m, "KG", 6000, 3318)]
+            Number = "S-2",
+            Subtotal = 3318,
+            Discount = 0,
+            Total = 3300,
+            Cash = 3300,
+            Upi = 0,
+            Tender = 5000,
+            Change = 1700,
+            Outstanding = 0,
+            DueDate = "",
+            RoundOffPaise = -18,
+            Lines = [new InvoiceLine(1, "Rice", 0.553m, "KG", 6000, 3318)]
         };
         foreach (var snapshot in new[] { invoice, rounded })
         {

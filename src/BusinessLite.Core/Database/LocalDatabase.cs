@@ -4,7 +4,9 @@ namespace BusinessLite.Core.Database;
 
 public static class LocalDatabase
 {
+    // Fresh installations start at V9; the first eligible cash posting upgrades atomically.
     public const int SchemaVersion = 9;
+    internal const int LatestSchemaVersion = 10;
     private const int ApplicationId = 0x424C4954; // BLIT
     private static readonly string[] Tables =
     [
@@ -119,9 +121,10 @@ public static class LocalDatabase
 
     private static void Validate(SqliteConnection connection)
     {
+        long version = Convert.ToInt64(Scalar(connection, "PRAGMA user_version;"));
         if (Convert.ToInt64(Scalar(connection, "PRAGMA application_id;")) != ApplicationId ||
-            Convert.ToInt64(Scalar(connection, "PRAGMA user_version;")) != SchemaVersion)
-            throw new InvalidOperationException("Unsupported database. BusinessLite requires a fresh installation database; no legacy upgrade is supported.");
+            version is not (SchemaVersion or LatestSchemaVersion))
+            throw new InvalidOperationException("Unsupported database version. Recovery required.");
         if (!string.Equals(Convert.ToString(Scalar(connection, "PRAGMA journal_mode;")),
             "wal", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Unexpected journal mode.");
@@ -134,6 +137,10 @@ public static class LocalDatabase
             if (!names.SetEquals(Tables))
                 throw new InvalidOperationException("Unexpected database schema. Recovery required.");
         }
+        long roundColumns = Convert.ToInt64(Scalar(connection,
+            "SELECT COUNT(*) FROM pragma_table_info('Documents') WHERE name='RoundOffPaise' AND type='INTEGER';"));
+        if (roundColumns != (version == LatestSchemaVersion ? 1 : 0))
+            throw new InvalidOperationException("Unexpected round-off schema. Recovery required.");
         if (Convert.ToInt64(Scalar(connection, "SELECT COUNT(*) FROM InstallationSettings WHERE Id=1;")) != 1)
             throw new InvalidOperationException("Installation identity missing.");
     }

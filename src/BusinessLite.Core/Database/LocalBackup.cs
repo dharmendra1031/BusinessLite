@@ -142,7 +142,8 @@ internal static class LocalBackup
         using var cmd = db.CreateCommand();
         cmd.CommandText = "PRAGMA trusted_schema=OFF;";
         cmd.ExecuteNonQuery();
-        DatabaseSchemaContract.Validate(db, null, LocalDatabase.SchemaVersion);
+        cmd.CommandText = "PRAGMA user_version;";
+        DatabaseSchemaContract.Validate(db, null, Convert.ToInt32(cmd.ExecuteScalar()));
         cmd.CommandText = "PRAGMA integrity_check;";
         using (var rows = cmd.ExecuteReader())
             if (!rows.Read() || rows.GetString(0) != "ok" || rows.Read())

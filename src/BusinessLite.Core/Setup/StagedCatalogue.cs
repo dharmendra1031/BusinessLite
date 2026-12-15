@@ -181,7 +181,7 @@ public sealed partial class OwnerPreviewSession
 
     public PosSettlement ValidatePosPreviewCheckout(long businessId, long locationId, long expectedSettingsRevision,
         IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender, bool upiConfirmed,
-        long? customerId = null, DateOnly? dueDate = null)
+        long? customerId = null, DateOnly? dueDate = null, bool roundCash = false)
     {
         ArgumentNullException.ThrowIfNull(lines);
         if (lines.Count is < 1 or > 200) throw new ArgumentException("Select 1–200 cart lines.");
@@ -189,7 +189,7 @@ public sealed partial class OwnerPreviewSession
         return ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, false, (db, tx, scope) =>
         {
             var payment = ProductRepository.ValidatePosPreviewCheckout(db, tx, scope,
-                snapshot, expectedTotal, cash, upi, tender, upiConfirmed, credit: dueDate.HasValue);
+                snapshot, expectedTotal, cash, upi, tender, upiConfirmed, credit: dueDate.HasValue, roundCash: roundCash);
             using var cmd = db.CreateCommand();
             cmd.Transaction = tx;
             cmd.Parameters.AddWithValue("$b", scope.BusinessId);

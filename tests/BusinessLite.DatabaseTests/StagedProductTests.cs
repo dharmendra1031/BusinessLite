@@ -843,7 +843,9 @@ internal static class StagedProductTests
             CREATE TRIGGER TestCheckoutFailure BEFORE INSERT ON AuditEvents
             WHEN NEW.Action='PostSale' BEGIN SELECT RAISE(ABORT,'Synthetic checkout failure'); END;
             """);
-        Reject<SqliteException>(() => session.PostOperationalSale(scope, cart.Lines, 2000, 2000, 0, 2000, false),
+        // Keep this injected trigger on V9: the canonical migration must reject
+        // unexpected DDL, so test the late posting failure with exact UPI instead.
+        Reject<SqliteException>(() => session.PostOperationalSale(scope, cart.Lines, 2000, 0, 2000, 0, true),
             "Late failure retains pending request");
         var failed = session.ResolvePendingSale(scope) ?? throw new InvalidOperationException("Missing pending marker");
         Check(failed.Receipt is null && Count("SELECT COUNT(*) FROM Documents;") == 0,
@@ -853,7 +855,8 @@ internal static class StagedProductTests
         session.AcknowledgePendingSale(scope, failed);
         Execute("DROP TRIGGER TestCheckoutFailure;");
         var saved = session.PostOperationalSale(scope, cart.Lines, 2000, 2000, 0, 2000, false);
-        Check(saved.Receipt is { Number: 1, TotalPaise: 2000 }, "Actual invoice posted");
+        Check(saved.Receipt is { Number: 1, TotalPaise: 2000 } &&
+            Count("PRAGMA user_version;") == 10, "Actual invoice posted with atomic V10 upgrade");
         using var restarted = OwnerAccess.SignIn(path, "owner", pw, () => valid);
         var refreshed = restarted.ListBusinesses().Single();
         Check(restarted.ResolvePendingSale(refreshed) == saved, "Restart recovers committed invoice by durable key");
@@ -928,6 +931,21 @@ internal static class StagedProductTests
         var originalInvoice = restarted.ReadPostedInvoice(refreshed, credit.Receipt.Id);
         Check(originalInvoice.Total == 2000 && originalInvoice.Lines.Single().RatePaise == receipt.Lines.Single().RatePaise &&
             Count("SELECT COUNT(*) FROM Documents;") == 3, "Live catalogue edits preserve posted invoice values");
+        long fractional = restarted.CreateStagedProduct(a, refreshed.LocationId, refreshed.SettingsRevision,
+            new("Rounded item", "PCS", 3320));
+        var roundedProduct = restarted.ReadPosPreviewProduct(a, refreshed.LocationId, fractional);
+        var roundedCart = new PosPreviewCart();
+        roundedCart.Add(roundedProduct.Select(roundedProduct.Units.Single().Id), 1);
+        Reject<ArgumentException>(() => restarted.PostOperationalSale(refreshed, roundedCart.Lines, 3320, 3320, 0, 5000, false),
+            "Operational full cash cannot bypass rounding");
+        var roundedSale = restarted.PostOperationalSale(refreshed, roundedCart.Lines, 3320, 3300, 0, 5000, false);
+        Check(roundedSale.Receipt is { TotalPaise: 3300 } &&
+            restarted.ResolvePendingSale(refreshed) == roundedSale, "Operational rounded posting and pending recovery");
+        var roundedInvoice = restarted.ReadPostedInvoice(refreshed, roundedSale.Receipt!.Id);
+        Check(roundedInvoice.Total == 3300 && roundedInvoice.RoundOffPaise == -20 &&
+            roundedInvoice.Lines.Single().TotalPaise == 3320 && roundedInvoice.Outstanding == 0 &&
+            roundedInvoice.Change == 1700, "Rounded original receipt snapshot");
+        restarted.AcknowledgePendingSale(refreshed, roundedSale);
         Execute($"UPDATE BusinessUsers SET Active=0 WHERE BusinessId={a};");
         Reject<UnauthorizedAccessException>(() => restarted.ResolvePendingSale(refreshed), "Revoked owner cannot recover or post");
         Check(b != a, "Independent business fixture");

@@ -334,7 +334,7 @@ public sealed class DevelopmentWorkspace : IDisposable
 
     public Task<ProductOperationResult<PosSettlement?>> ValidatePosPreviewCheckoutAsync(
         IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender, bool upiConfirmed,
-        long? customerId = null, DateOnly? dueDate = null)
+        long? customerId = null, DateOnly? dueDate = null, bool roundCash = false)
     {
         if (!TryGetBusinessContext(out var session, out var scope))
             return Task.FromResult(new ProductOperationResult<PosSettlement?>(null,
@@ -342,7 +342,7 @@ public sealed class DevelopmentWorkspace : IDisposable
         var snapshot = lines.ToArray();
         return Task.Run(() => RunBusinessOperation<PosSettlement?>(() =>
             session.ValidatePosPreviewCheckout(scope.BusinessId, scope.LocationId, scope.SettingsRevision,
-                snapshot, expectedTotal, cash, upi, tender, upiConfirmed, customerId, dueDate), null, SaleFailure));
+                snapshot, expectedTotal, cash, upi, tender, upiConfirmed, customerId, dueDate, roundCash), null, SaleFailure));
     }
 
     public Task<ProductOperationResult<PosPreviewProduct?>> ReadPosPreviewProductAsync(long listingId)

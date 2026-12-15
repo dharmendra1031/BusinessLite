@@ -131,7 +131,7 @@ internal sealed partial class PosPreviewWindow : Window
     private void ExactCashClick(object sender, RoutedEventArgs e)
     {
         if (paymentOpen && paymentPreset == cashMode)
-            tender.Text = ProductApplicationService.FormatPrice(cart.TotalPaise);
+            tender.Text = cash.Text;
     }
 
     private void CashNoteClick(object sender, RoutedEventArgs e)
@@ -374,9 +374,18 @@ internal sealed partial class PosPreviewWindow : Window
             (cart.Lines.Count == 0 ? "Cart is empty. Scan or select a product." : cart.Lines.Count + " cart lines.");
     }
 
+    private bool RoundCash => scope.Currency == "INR" && paymentPreset == cashMode;
+
+    private long PaymentPayable => CashRoundOff.SalePayable(cart.TotalPaise, scope.Currency, RoundCash);
+
     private void SetCashPayment()
     {
-        cash.Text = ProductApplicationService.FormatPrice(cart.TotalPaise);
+        // Keep the cart usable even for a tiny sale that cannot be rounded to
+        // zero. The cash quote rejects it; the UPI preset remains available.
+        long amount = cart.TotalPaise;
+        if (scope.Currency == "INR" && amount >= 50)
+            amount = CashRoundOff.SalePayable(amount, scope.Currency, true);
+        cash.Text = ProductApplicationService.FormatPrice(amount);
         tender.Text = cash.Text;
         upi.Text = "0.00";
         upiConfirmed.IsChecked = creditConfirmed.IsChecked = false;
@@ -490,12 +499,17 @@ internal sealed partial class PosPreviewWindow : Window
 
     private PosSettlement ReadPaymentQuote(long cashAmount, long upiAmount, long received)
     {
-        bool credit = cashAmount + upiAmount < cart.TotalPaise;
+        long payable = PaymentPayable;
+        bool credit = cashAmount + upiAmount < payable;
+        if (!RoundCash && scope.Currency == "INR" && upiAmount == 0 && !credit && cashAmount > 0)
+            throw new ArgumentException("Choose Cash for a fully cash-paid bill.");
+        if (RoundCash && (upiAmount != 0 || cashAmount != payable))
+            throw new ArgumentException("Cash payment must equal the rounded payable amount.");
         if (credit && (!scope.Modules.HasFlag(ShopModules.CustomerCredit) ||
             creditConfirmed.IsChecked != true || customerChoice.SelectedItem is not CustomerDisplay ||
             creditDue.SelectedDate is null))
             throw new ArgumentException("Select a customer in the bill, enter a due date and confirm remaining Udhar.");
-        return SaleSettlement.Calculate(cart.TotalPaise, cashAmount, upiAmount, received, credit, upiConfirmed.IsChecked == true);
+        return SaleSettlement.Calculate(payable, cashAmount, upiAmount, received, credit, upiConfirmed.IsChecked == true);
     }
 
     private PosSettlement? OpenPaymentDialog()
@@ -529,13 +543,16 @@ internal sealed partial class PosPreviewWindow : Window
         var content = new StackPanel();
         var customer = (customerChoice.SelectedItem as CustomerDisplay)?.Source;
         content.Children.Add(new TextBlock { Text = ShopUi.Text("Bill total", "बिल के कुल पैसे"), Foreground = ThemePalette.Get("Muted") });
-        content.Children.Add(new TextBlock
+        var payableText = new TextBlock
         {
             Text = scope.Currency + " " + ProductApplicationService.FormatPrice(cart.TotalPaise),
             FontSize = 30,
             FontWeight = FontWeights.SemiBold,
             Foreground = ThemePalette.Get("Primary")
-        });
+        };
+        content.Children.Add(payableText);
+        var roundOffText = new TextBlock { Foreground = ThemePalette.Get("Muted"), TextWrapping = TextWrapping.Wrap };
+        content.Children.Add(roundOffText);
         content.Children.Add(new TextBlock { Text = customer?.Name ?? ShopUi.Text("Walk-in customer", "बिना नाम का ग्राहक"), TextWrapping = TextWrapping.Wrap });
         layout.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         SetCashPayment();
@@ -551,7 +568,13 @@ internal sealed partial class PosPreviewWindow : Window
             {
                 var (cashAmount, upiAmount, received) = ReadPaymentAmounts();
                 amountsRead = true;
-                long outstanding = cart.TotalPaise - cashAmount - upiAmount;
+                long payable = PaymentPayable;
+                payableText.Text = scope.Currency + " " + ProductApplicationService.FormatPrice(payable);
+                long adjustment = payable - cart.TotalPaise;
+                roundOffText.Text = adjustment == 0 ? "" :
+                    ShopUi.Text("Bill: ", "सामान की कीमत: ") + ProductApplicationService.FormatPrice(cart.TotalPaise) +
+                    ShopUi.Text(" | Round off: ", " | राउंड ऑफ: ") + ProductApplicationService.FormatPrice(adjustment);
+                long outstanding = payable - cashAmount - upiAmount;
                 if (outstanding < 0)
                 {
                     ShowPaymentMode(null, ShopUi.Text("Payment exceeds bill total", "बिल से ज्यादा रकम भरी है"));
@@ -667,7 +690,7 @@ internal sealed partial class PosPreviewWindow : Window
             bool confirmed = upiConfirmed.IsChecked == true;
             var customer = (customerChoice.SelectedItem as CustomerDisplay)?.Source;
             DateOnly? due = null;
-            if (cashAmount + upiAmount < cart.TotalPaise)
+            if (approved.OutstandingPaise > 0)
             {
                 if (!scope.Modules.HasFlag(ShopModules.CustomerCredit) || creditConfirmed.IsChecked != true ||
                     customer is null || creditDue.SelectedDate is not DateTime selectedDate)
@@ -675,7 +698,7 @@ internal sealed partial class PosPreviewWindow : Window
                 due = DateOnly.FromDateTime(selectedDate);
             }
             var result = await workspace.ValidatePosPreviewCheckoutAsync(cart.Lines, cart.TotalPaise,
-                cashAmount, upiAmount, received, confirmed, customer?.Id, due);
+                cashAmount, upiAmount, received, confirmed, customer?.Id, due, RoundCash);
             if (!Accepted(result) || result.Value is not { } quote)
             {
                 settlement.Text = result.Message ?? "Checkout could not be verified.";

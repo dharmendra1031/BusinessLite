@@ -30,6 +30,10 @@ internal static class RestorePreparation
         using var current = live.BeginTransaction(deferred: true);
         using var candidate = LocalDatabase.Open(candidatePath);
         using var staged = candidate.BeginTransaction(deferred: false);
+        // An authenticated V9 backup is upgraded only in private staging if the
+        // current installation already uses V10. No live downgrade or backfill.
+        if (DocumentPayable.HasRoundOff(live, current) && !DocumentPayable.HasRoundOff(candidate, staged))
+            RoundOffSchemaMigration.Apply(candidate, staged);
 
         // Conservative first release: never resurrect old users, grants, credentials,
         // lockout state, or business/location configuration. Changed identities require

@@ -88,7 +88,7 @@ internal sealed partial class OrderDetailsWindow : Window
             {
                 quantity = string.IsNullOrWhiteSpace(returnQuantity.Text) ? item.State.Remaining :
                     QuantityConversion.ParseScaled(returnQuantity.Text, item.State.Scale, QuantityConversion.MaximumQuantityTicks);
-                value = item.State.Quote(quantity.Value).Net;
+                value = settlement.QuoteReturnPayable(item.State.Quote(quantity.Value).Net);
                 description = item.Name + " / " + QuantityConversion.FormatQuantity((decimal)quantity.Value / item.State.Scale) + " " + item.Unit;
             }
             catch (ArgumentException ex) { returnStatus.Text = ex.Message; return; }
@@ -124,7 +124,7 @@ internal sealed partial class OrderDetailsWindow : Window
             {
                 quantity = string.IsNullOrWhiteSpace(returnQuantity.Text) ? item.State.Remaining :
                     QuantityConversion.ParseScaled(returnQuantity.Text, item.State.Scale, QuantityConversion.MaximumQuantityTicks);
-                value = item.State.Quote(quantity.Value).Net;
+                value = settlement.QuoteReturnPayable(item.State.Quote(quantity.Value).Net);
             }
             catch (ArgumentException ex) { returnStatus.Text = ex.Message; return; }
         }

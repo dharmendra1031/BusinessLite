@@ -17,11 +17,14 @@ internal sealed record SaleReceipt(long Id, string Series, long Number, long Tot
 internal static class SaleWriter
 {
     internal static SaleReceipt Post(string path, OwnerBusinessPreview identity, string requestKey,
-        IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender, bool upiConfirmed, long? customerId = null, DateOnly? dueDate = null)
+        IReadOnlyList<PosPreviewLine> lines, long expectedTotal, long cash, long upi, long tender, bool upiConfirmed, long? customerId = null, DateOnly? dueDate = null, bool roundCash = false)
     {
         using var db = LocalDatabase.Open(path);
         using var tx = db.BeginTransaction(deferred: false);
-        var receipt = PostInTransaction(db, tx, identity, requestKey, lines, expectedTotal, cash, upi, tender, upiConfirmed, customerId, dueDate);
+        if (roundCash && !DocumentPayable.HasRoundOff(db, tx))
+            RoundOffSchemaMigration.Apply(db, tx);
+        var receipt = PostInTransaction(db, tx, identity, requestKey, lines, expectedTotal, cash, upi, tender, upiConfirmed,
+            customerId, dueDate, roundCash: roundCash);
         tx.Commit();
         return receipt;
     }
@@ -34,15 +37,14 @@ internal static class SaleWriter
         ArgumentNullException.ThrowIfNull(lines);
         if (lines.Count is < 1 or > 200 || !Guid.TryParseExact(requestKey, "N", out _))
             throw new ArgumentException("A valid sale request identity and 1–200 lines are required.");
-        // Only the explicit staged V10 path may request rounding. V9 operational
-        // callers remain exact until all financial readers and restore are ready.
+        // Rounding is only valid after the atomic schema upgrade.
         if (roundCash)
         {
             using var version = db.CreateCommand();
             version.Transaction = tx;
             version.CommandText = "PRAGMA user_version;";
             if (Convert.ToInt64(version.ExecuteScalar()) != 10)
-                throw new InvalidOperationException("Cash round-off requires the staged V10 schema.");
+                throw new InvalidOperationException("Cash round-off requires the V10 schema.");
         }
         var snapshot = lines.ToArray();
         string hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
