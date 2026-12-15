@@ -1,4 +1,5 @@
 using BusinessLite.Core.Parties;
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -12,6 +13,7 @@ internal sealed partial class PosPreviewWindow : Window
     private readonly DevelopmentWorkspace workspace;
     private readonly OwnerBusinessPreview scope;
     private readonly PosPreviewCart cart = new();
+    private readonly ObservableCollection<PosLineDisplay> cartRows = [];
     private PosPreviewProduct? selected;
     private bool busy;
     private bool binding;
@@ -25,6 +27,7 @@ internal sealed partial class PosPreviewWindow : Window
         this.workspace = workspace;
         this.scope = scope;
         InitializeComponent();
+        basket.ItemsSource = cartRows;
         identity.Text = scope.BusinessName + "  /  " + scope.LocationName + "  •  " + scope.Currency;
         customerPanel.Visibility = scope.Modules.HasFlag(ShopModules.Customer) ? Visibility.Visible : Visibility.Collapsed;
         creditPanel.Visibility = fullCreditButton.Visibility = scope.Modules.HasFlag(ShopModules.CustomerCredit) ? Visibility.Visible : Visibility.Collapsed;
@@ -93,47 +96,54 @@ internal sealed partial class PosPreviewWindow : Window
     {
         if (binding || !Ready || products.SelectedItem is not PosProductDisplay row) return;
         busy = true;
+        products.IsEnabled = false;
         selected = null;
         units.ItemsSource = null;
         try
         {
             var result = await workspace.ReadPosPreviewProductAsync(row.Source.Id);
-            if (!Accepted(result) || result.Value is not { } data) return;
+            if (!Accepted(result) || result.Value is not { } data || products.SelectedItem is not PosProductDisplay current ||
+                current.Source.Id != data.Id) return;
             selected = data;
             selection.Text = data.Name;
             units.ItemsSource = data.Units.Select(u => new PosUnitDisplay(u, data.Units.Single(b => b.IsBase).UnitCode)).ToArray();
             units.SelectedItem = units.Items.Cast<PosUnitDisplay>().Single(u => u.Source.IsBase);
             quantity.Text = "1";
         }
-        finally { busy = false; if (AccessDenied) Close(); }
+        finally { products.IsEnabled = true; busy = false; if (AccessDenied) Close(); }
     }
 
     private async Task ScanAsync()
     {
         if (!Ready) return;
+        string term = search.Text;
+        if (string.IsNullOrWhiteSpace(term)) { await SearchAsync(); return; }
+        bool find = false;
         busy = true;
         try
         {
-            var result = await workspace.ScanPosPreviewAsync(search.Text);
+            var result = await workspace.ScanPosPreviewAsync(term);
             if (!Accepted(result)) return;
             if (result.Value is not { } match)
+                find = search.Text == term;
+            else
             {
-                status.Text = "No exact barcode. Use Search for name or SKU.";
-                return;
+                cart.Add(match, match.Unit.TicksPerUnit);
+                RefreshCart();
+                if (search.Text == term) search.Clear();
+                search.Focus();
             }
-            cart.Add(match, match.Unit.TicksPerUnit);
-            RefreshCart();
-            search.Clear();
-            search.Focus();
         }
         catch (ArgumentException ex) { status.Text = ex.Message; }
         catch (InvalidOperationException ex) { status.Text = ex.Message; }
         finally { busy = false; if (AccessDenied) Close(); }
+        if (find && Ready) await SearchAsync();
     }
 
     private void AddClick(object sender, RoutedEventArgs e)
     {
-        if (!Ready || selected is null || units.SelectedItem is not PosUnitDisplay unit) return;
+        if (!Ready || selected is null || products.SelectedItem is not PosProductDisplay row ||
+            row.Source.Id != selected.Id || units.SelectedItem is not PosUnitDisplay unit) return;
         try
         {
             long ticks = QuantityConversion.ParseScaled(quantity.Text, unit.Source.TicksPerUnit, QuantityConversion.MaximumQuantityTicks);
@@ -147,7 +157,20 @@ internal sealed partial class PosPreviewWindow : Window
 
     private void RefreshCart()
     {
-        basket.ItemsSource = cart.Lines.Select(l => new PosLineDisplay(l)).ToArray();
+        // The cart engine owns order and values. Preserve unchanged row objects and
+        // remove/replace only affected rows instead of resetting the entire grid.
+        for (int i = cartRows.Count - 1; i >= 0; i--)
+        {
+            var old = cartRows[i].Source.Match;
+            if (!cart.Lines.Any(l => l.Match.ProductId == old.ProductId && l.Match.Unit.Id == old.Unit.Id))
+                cartRows.RemoveAt(i);
+        }
+        for (int i = 0; i < cart.Lines.Count; i++)
+        {
+            var line = cart.Lines[i];
+            if (i == cartRows.Count) cartRows.Add(new(line));
+            else if (cartRows[i].Source != line) cartRows[i] = new(line);
+        }
         total.Text = scope.Currency + " " + ProductApplicationService.FormatPrice(cart.TotalPaise);
         SetCashPayment();
         settlement.Text = "";
@@ -451,7 +474,7 @@ internal sealed partial class PosPreviewWindow : Window
             var posted = await workspace.PostSaleAsync(scope, cart.Lines, cart.TotalPaise, cashAmount,
                 upiAmount, received, confirmed, customer?.Id, due);
             if (Accepted(posted) && posted.Value is { } outcome)
-                await ConfirmOutcomeAsync(outcome, freshSale: true);
+                await ConfirmOutcomeAsync(outcome, freshSale: true, change: quote.ChangePaise);
             else settlement.Text = posted.Message ?? "Checkout not confirmed. Press F8 to resolve.";
         }
         catch (ArgumentException ex) { settlement.Text = ex.Message; }
@@ -461,6 +484,7 @@ internal sealed partial class PosPreviewWindow : Window
             autoPrint.IsEnabled = printChoice is not null;
             busy = false;
             if (AccessDenied) Close();
+            else if (cart.Lines.Count == 0) search.Focus();
         }
     }
 
@@ -477,20 +501,25 @@ internal sealed partial class PosPreviewWindow : Window
         finally { busy = false; if (AccessDenied) Close(); }
     }
 
-    private async Task ConfirmOutcomeAsync(PendingSale pending, bool freshSale = false)
+    private async Task ConfirmOutcomeAsync(PendingSale pending, bool freshSale = false, long change = 0)
     {
         string text = pending.Receipt is { } receipt
             ? $"Invoice {receipt.Series}-{receipt.Number} saved: {scope.Currency} {ProductApplicationService.FormatPrice(receipt.TotalPaise)}."
             : "No invoice was committed for the pending request. Review the cart before starting another sale.";
         // A recovered request may already have printed before a crash. Never auto-print it.
         bool printNow = freshSale && pending.Receipt is not null && autoPrint.IsChecked == true && printChoice is not null;
-        if (!printNow)
+        if (freshSale && pending.Receipt is not null && change > 0)
+            text += " Return change: " + scope.Currency + " " + ProductApplicationService.FormatPrice(change) + ".";
+        // Only recovered or ambiguous outcomes require an interruption. A normal
+        // committed checkout is acknowledged first, then displayed in the bill.
+        if (!freshSale || pending.Receipt is null)
             ActionFeedback.Notify(this, text, "Checkout result", pending.Receipt is not null);
         var acknowledged = await workspace.AcknowledgeSaleAsync(scope, pending);
         if (Accepted(acknowledged))
         {
             if (pending.Receipt is not null) { cart.Clear(); ResetCustomer(); RefreshCart(); }
             settlement.Text = text;
+            if (pending.Receipt is not null) status.Text = text;
             if (printNow && pending.Receipt is { } committed && printChoice is { } choice)
                 await PrintCommittedAsync(committed.Id, choice, text);
         }
@@ -541,9 +570,40 @@ internal sealed partial class PosPreviewWindow : Window
     }
 
     private async void PaymentClick(object sender, RoutedEventArgs e) => await ShowPaymentAsync();
-    private async void SearchClick(object sender, RoutedEventArgs e) => await SearchAsync();
-    private async void ScanClick(object sender, RoutedEventArgs e) => await ScanAsync();
-    private async void SearchKey(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; await ScanAsync(); } }
+    private async void SearchClick(object sender, RoutedEventArgs e) => await ScanAsync();
+
+    private async void SearchKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { e.Handled = true; if (!e.IsRepeat) await ScanAsync(); }
+        else if (e.Key == Key.Down && Ready && products.Items.Count > 0)
+        {
+            e.Handled = true;
+            if (products.SelectedIndex < 0) products.SelectedIndex = 0;
+            products.ScrollIntoView(products.SelectedItem);
+            products.Focus();
+        }
+    }
+
+    private void ProductGridKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        if (Ready && !e.IsRepeat) AddClick(sender, e);
+    }
+
+    private void QuantityKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        if (!e.IsRepeat) AddClick(sender, e);
+    }
+
+    private void CustomerKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        if (!e.IsRepeat) CustomerSearchClick(sender, e);
+    }
     private void RemoveClick(object sender, RoutedEventArgs e) { if (Ready && basket.SelectedIndex >= 0) { cart.RemoveAt(basket.SelectedIndex); RefreshCart(); } }
     private void ClearClick(object sender, RoutedEventArgs e)
     {
@@ -553,7 +613,17 @@ internal sealed partial class PosPreviewWindow : Window
     private async void KeyboardShortcut(object sender, KeyEventArgs e)
     {
         if (PageElements.HandleSearchShortcut(e, search)) return;
-        if (e.Key == Key.F8) { e.Handled = true; if (!e.IsRepeat) await ShowPaymentAsync(); }
+        if (e.Key == Key.F4 && Ready && customerPanel.IsVisible)
+        {
+            e.Handled = true;
+            PageElements.FocusAndSelect(customerSearch);
+        }
+        else if (e.Key == Key.Delete && Ready && basket.IsKeyboardFocusWithin && basket.SelectedIndex >= 0)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) RemoveClick(sender, e);
+        }
+        else if (e.Key == Key.F8) { e.Handled = true; if (!e.IsRepeat) await ShowPaymentAsync(); }
         else if (e.Key == Key.Escape && !busy) { Close(); e.Handled = true; }
     }
 

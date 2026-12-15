@@ -86,22 +86,21 @@
                     <StackPanel DockPanel.Dock="Top">
                         <TextBlock Text="Products" FontSize="20" FontWeight="SemiBold" />
                         <DockPanel Margin="0,8,0,8">
-                            <Button DockPanel.Dock="Right" Content="Scan / add" Click="ScanClick" />
-                            <Button DockPanel.Dock="Right" Content="Search" Click="SearchClick" />
+                            <Button DockPanel.Dock="Right" Content="Find / scan (Enter)" Click="SearchClick" />
                             <TextBox x:Name="search" Height="36" KeyDown="SearchKey" MaxLength="300" AutomationProperties.Name="Search products or scan barcode" />
                         </DockPanel>
-                        <TextBlock Text="F2: find product • Enter: scan barcode • F8: payment" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="F2: find • Enter: scan or search • Down: results • F8: payment" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
                         <TextBlock x:Name="selection" Text="Select a product" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <WrapPanel Margin="0,6,0,0">
                             <ComboBox x:Name="units" Width="155" Height="34" AutomationProperties.Name="Selected unit" DisplayMemberPath="Label" />
-                            <TextBox x:Name="quantity" Width="75" Height="34" Text="1" Margin="8,0" MaxLength="24" AutomationProperties.Name="Quantity" />
+                            <TextBox x:Name="quantity" Width="75" Height="34" Text="1" Margin="8,0" MaxLength="24" AutomationProperties.Name="Quantity" KeyDown="QuantityKey" />
                             <Button Content="Add to cart" Click="AddClick" Background="{StaticResource PrimaryBrush}" Foreground="White" />
                         </WrapPanel>
                     </StackPanel>
                     <DataGrid x:Name="products" AutomationProperties.Name="Billing product list" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single"
-                              SelectionChanged="ProductSelected">
+                              SelectionChanged="ProductSelected" PreviewKeyDown="ProductGridKey">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" />
                             <DataGridTextColumn Header="Base" Binding="{Binding BaseUnitCode}" Width="*" />
@@ -121,7 +120,7 @@
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Content="Clear" Click="CustomerClearClick" />
                                 <Button DockPanel.Dock="Right" Content="Find" Click="CustomerSearchClick" />
-                                <TextBox x:Name="customerSearch" Height="34" MaxLength="100" AutomationProperties.Name="Customer name or phone" />
+                                <TextBox x:Name="customerSearch" Height="34" MaxLength="100" AutomationProperties.Name="Customer name or phone" KeyDown="CustomerKey" />
                             </DockPanel>
                             <ComboBox x:Name="customerChoice" MinHeight="32" DisplayMemberPath="Label" AutomationProperties.Name="Select customer" />
 
@@ -132,7 +131,7 @@
                         <Border Background="{StaticResource NavyBrush}" CornerRadius="6" Padding="12" Margin="0,6">
                             <StackPanel>
                                 <TextBlock Text="Total payable" Foreground="{StaticResource HeaderTextBrush}" />
-                                <TextBlock x:Name="total" Foreground="White" FontSize="28" FontWeight="SemiBold" />
+                                <TextBlock x:Name="total" Foreground="White" FontSize="34" FontWeight="SemiBold" />
                             </StackPanel>
                         </Border>
                         <Button x:Name="paymentButton" Content="Preview payment (F8)" Click="PaymentClick"

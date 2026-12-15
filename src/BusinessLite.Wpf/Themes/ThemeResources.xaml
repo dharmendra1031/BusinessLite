@@ -23,6 +23,7 @@
 
     <Style x:Key="CommonButton" TargetType="Button">
         <Setter Property="MinHeight" Value="36" />
+        <Setter Property="FontSize" Value="14" />
         <Setter Property="Padding" Value="12,5" />
         <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
         <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
@@ -100,12 +101,15 @@
         <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="HeadersVisibility" Value="Column" />
-        <Setter Property="MinRowHeight" Value="32" />
+        <Setter Property="MinRowHeight" Value="34" />
+        <Setter Property="FontSize" Value="14" />
         <Setter Property="AlternatingRowBackground" Value="{StaticResource CanvasBrush}" />
         <Setter Property="GridLinesVisibility" Value="Horizontal" />
         <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource GridLineBrush}" />
         <Setter Property="ColumnHeaderStyle" Value="{StaticResource CommonColumnHeader}" />
         <Setter Property="EnableRowVirtualization" Value="True" />
         <Setter Property="EnableColumnVirtualization" Value="True" />
+        <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+        <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
     </Style>
 </ResourceDictionary>
