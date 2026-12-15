@@ -19,6 +19,8 @@ internal sealed partial class PosPreviewWindow : Window
     private bool busy;
     private bool binding;
     private bool paymentOpen;
+    private bool customerReading;
+    private Action? paymentCustomerUpdate;
     private Button? paymentPreset;
     private readonly Queue<string> scanQueue = new();
     private readonly List<string> scanIssues = new();
@@ -61,7 +63,7 @@ internal sealed partial class PosPreviewWindow : Window
             invoiceHistory.Visibility = autoPrint.Visibility = Visibility.Visible;
         }
         ApplyShopLanguage();
-        ShowCatalogueView(false);
+        ShowCatalogueView(ShopUi.PosCards);
         UpdateCustomerHeader();
         Loaded += async (_, _) =>
         {
@@ -76,6 +78,7 @@ internal sealed partial class PosPreviewWindow : Window
             creditConfirmed.IsChecked = false;
             settlement.Text = "";
             UpdateCustomerHeader();
+            paymentCustomerUpdate?.Invoke();
         };
         creditDue.SelectedDateChanged += (_, _) => { creditConfirmed.IsChecked = false; settlement.Text = ""; };
         creditConfirmed.Checked += (_, _) => settlement.Text = "";
@@ -270,12 +273,20 @@ internal sealed partial class PosPreviewWindow : Window
 
     private void ListViewClick(object sender, RoutedEventArgs e)
     {
-        if (Ready) ShowCatalogueView(false);
+        if (Ready)
+        {
+            ShowCatalogueView(false);
+            ShopUi.RememberPosView(false);
+        }
     }
 
     private void CardViewClick(object sender, RoutedEventArgs e)
     {
-        if (Ready) ShowCatalogueView(true);
+        if (Ready)
+        {
+            ShowCatalogueView(true);
+            ShopUi.RememberPosView(true);
+        }
     }
 
     private async void CardOptionsClick(object sender, RoutedEventArgs e)
@@ -299,6 +310,7 @@ internal sealed partial class PosPreviewWindow : Window
             {
                 cart.Add(data.Select(picked.Unit.Id), picked.Ticks);
                 RefreshCart();
+                HighlightAdded(data.Id, picked.Unit.Id);
             }
         }
         catch (ArgumentException ex) { status.Text = ex.Message; }
@@ -331,19 +343,40 @@ internal sealed partial class PosPreviewWindow : Window
         var panel = new StackPanel { Margin = new Thickness(18) };
         panel.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, FontSize = 20, TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(new TextBlock { Text = ShopUi.Text("Unit", "इकाई"), Margin = new Thickness(0, 12, 0, 4) });
-        var unitBox = new ComboBox { ItemsSource = choices, DisplayMemberPath = "UnitCode", SelectedItem = initial,
-            IsEnabled = choices.Count > 1, MinHeight = 42, Style = (Style)FindResource("CommonComboBox") };
+        var unitBox = new ComboBox
+        {
+            ItemsSource = choices,
+            DisplayMemberPath = "UnitCode",
+            SelectedItem = initial,
+            IsEnabled = choices.Count > 1,
+            MinHeight = 42,
+            Style = (Style)FindResource("CommonComboBox")
+        };
         panel.Children.Add(unitBox);
         panel.Children.Add(new TextBlock { Text = ShopUi.Text("Quantity", "मात्रा"), Margin = new Thickness(0, 12, 0, 4) });
-        var amount = new TextBox { Text = initialQuantity, MaxLength = 24, MinHeight = 48, FontSize = 23,
-            Style = (Style)FindResource("CommonTextBox") };
+        var amount = new TextBox
+        {
+            Text = initialQuantity,
+            MaxLength = 24,
+            MinHeight = 48,
+            FontSize = 23,
+            Style = (Style)FindResource("CommonTextBox")
+        };
         panel.Children.Add(amount);
+        var shortcuts = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+        panel.Children.Add(shortcuts);
         var summary = new TextBlock { Margin = new Thickness(0, 10, 0, 0), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold };
         panel.Children.Add(summary);
         var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
         var cancel = new Button { Content = ShopUi.Text("Cancel", "वापस"), IsCancel = true, MinHeight = 44, Style = (Style)FindResource("CommonButton") };
-        var confirm = new Button { Content = adding ? ShopUi.Text("Add to bill", "बिल में जोड़ें") : ShopUi.Text("Update", "बदलें"),
-            IsDefault = true, MinHeight = 44, Margin = new Thickness(8, 0, 0, 0), Style = (Style)FindResource("CommonPrimaryButton") };
+        var confirm = new Button
+        {
+            Content = adding ? ShopUi.Text("Add to bill", "बिल में जोड़ें") : ShopUi.Text("Update", "बदलें"),
+            IsDefault = true,
+            MinHeight = 44,
+            Margin = new Thickness(8, 0, 0, 0),
+            Style = (Style)FindResource("CommonPrimaryButton")
+        };
         buttons.Children.Add(cancel);
         buttons.Children.Add(confirm);
         panel.Children.Add(buttons);
@@ -370,14 +403,44 @@ internal sealed partial class PosPreviewWindow : Window
                 summary.Text = ex.Message;
             }
         }
+        void RefreshShortcuts()
+        {
+            shortcuts.Children.Clear();
+            if (unitBox.SelectedItem is not StagedProductUnit unit || unit.UnitCode is not ("KG" or "G")) return;
+            foreach (int grams in new[] { 100, 250, 500, 750, 1000 })
+            {
+                decimal value = unit.UnitCode == "KG" ? grams / 1000m : grams;
+                string text = QuantityConversion.FormatQuantity(value);
+                try
+                {
+                    long ticks = QuantityConversion.ParseScaled(text, unit.TicksPerUnit, QuantityConversion.MaximumQuantityTicks);
+                    if (quote(unit, ticks) is null) continue;
+                }
+                catch (ArgumentException) { continue; }
+                var button = new Button
+                {
+                    Content = grams == 1000 ? "1 kg" : grams + " g",
+                    MinHeight = 40,
+                    Margin = new Thickness(0, 0, 5, 5),
+                    Style = (Style)FindResource("CommonButton")
+                };
+                button.Click += (_, _) => amount.Text = text;
+                shortcuts.Children.Add(button);
+            }
+        }
         amount.TextChanged += (_, _) => Update();
-        unitBox.SelectionChanged += (_, _) => Update();
+        unitBox.SelectionChanged += (_, _) =>
+        {
+            RefreshShortcuts();
+            Update();
+        };
         confirm.Click += (_, _) =>
         {
             Update();
             if (approved.HasValue) dialog.DialogResult = true;
         };
         dialog.Loaded += (_, _) => PageElements.FocusAndSelect(amount);
+        RefreshShortcuts();
         Update();
         return dialog.ShowDialog() == true ? approved : null;
     }
@@ -428,6 +491,7 @@ internal sealed partial class PosPreviewWindow : Window
             }
             cart.Add(data.Select(unit.Id), unit.TicksPerUnit);
             RefreshCart();
+            HighlightAdded(data.Id, unit.Id);
             search.Focus();
         }
         catch (ArgumentException ex) { status.Text = ex.Message; }
@@ -562,6 +626,7 @@ internal sealed partial class PosPreviewWindow : Window
                     {
                         cart.Add(match, match.Unit.TicksPerUnit);
                         RefreshCart();
+                        HighlightAdded(match.ProductId, match.Unit.Id);
                     }
                     else if (scanQueue.Count == 0 && search.Text.Length == 0 && !input.All(char.IsDigit))
                         find = input;
@@ -583,13 +648,15 @@ internal sealed partial class PosPreviewWindow : Window
             await SearchAsync();
         }
         if (scanIssueCount > 0)
-            status.Text = scanIssueCount + " submitted inputs not added: " + string.Join(", ", scanIssues) + ". Review before payment.";
+            status.Text = scanIssueCount + ShopUi.Text(" scanned inputs not added: ", " स्कैन किए सामान नहीं जुड़े: ") +
+                string.Join(", ", scanIssues) + ShopUi.Text(". Review before payment.", "। भुगतान से पहले बिल जांचें।");
         search.Focus();
     }
 
     private void RecordScanIssue(string input)
     {
         scanIssueCount++;
+        System.Media.SystemSounds.Exclamation.Play();
         if (scanIssues.Count == 8) scanIssues.RemoveAt(0);
         scanIssues.Add(input);
     }
@@ -635,10 +702,20 @@ internal sealed partial class PosPreviewWindow : Window
             long ticks = QuantityConversion.ParseScaled(quantity.Text, unit.Source.TicksPerUnit, QuantityConversion.MaximumQuantityTicks);
             cart.Add(selected.Select(unit.Source.Id), ticks);
             RefreshCart();
+            HighlightAdded(selected.Id, unit.Source.Id);
             PageElements.FocusAndSelect(search);
         }
         catch (ArgumentException ex) { status.Text = ex.Message; }
         catch (InvalidOperationException ex) { status.Text = ex.Message; }
+    }
+
+    private void HighlightAdded(long productId, long unitId)
+    {
+        var row = cartRows.FirstOrDefault(r => r.Source.Match.ProductId == productId && r.Source.Match.Unit.Id == unitId);
+        if (row is null) return;
+        basket.SelectedItem = row;
+        basket.ScrollIntoView(row);
+        status.Text = ShopUi.Text("Added: ", "बिल में जुड़ा: ") + row.Name + " • " + row.Quantity + " " + row.Unit;
     }
 
     private void RefreshCart()
@@ -710,30 +787,53 @@ internal sealed partial class PosPreviewWindow : Window
         PageElements.FocusAndSelect(cash);
     }
 
+    private bool CanChooseCustomer => !customerReading && !AccessDenied && workspace.HasProductScope &&
+        workspace.SelectedBusiness == scope && (Ready || paymentOpen);
+
     private async void CustomerSearchClick(object sender, RoutedEventArgs e)
     {
-        if (!Ready) return;
+        if (!CanChooseCustomer) return;
         string term = customerSearch.Text.Trim();
-        if (term.Length < 2) { status.Text = "Enter at least two characters of customer name or phone."; return; }
-        busy = true;
+        if (term.Length < 2)
+        {
+            customerStatus.Text = ShopUi.Text("Enter at least two characters.", "नाम या नंबर के कम से कम दो अक्षर भरें।");
+            return;
+        }
+        bool inPayment = paymentOpen;
+        if (!inPayment) busy = true;
+        customerReading = true;
         customerPanel.IsEnabled = false;
+        paymentCustomerUpdate?.Invoke();
         try
         {
             customerChoice.ItemsSource = null;
             var result = await workspace.SearchCheckoutCustomersAsync(scope, term);
-            if (!Accepted(result)) return;
+            if (!Accepted(result))
+            {
+                customerStatus.Text = result.Message ?? ShopUi.Text("Customer search unavailable.", "ग्राहक खोज नहीं सके।");
+                return;
+            }
             customerChoice.ItemsSource = result.Value.Take(50).Select(p => new CustomerDisplay(p)).ToArray();
-            status.Text = result.Value.Count == 0 ? "No active matching customer." :
-                result.Value.Count > 50 ? "More than 50 matches. Refine the search." : "Select a customer, or clear selection for a walk-in sale.";
+            customerStatus.Text = result.Value.Count == 0 ? ShopUi.Text("No matching customer.", "ग्राहक नहीं मिला।") :
+                result.Value.Count > 50 ? ShopUi.Text("More than 50 matches; refine search.", "50 से अधिक ग्राहक मिले। पूरा नाम या नंबर लिखें।") :
+                ShopUi.Text("Choose customer.", "ग्राहक चुनें।");
         }
-        finally { customerPanel.IsEnabled = true; busy = false; if (AccessDenied) Close(); }
+        finally
+        {
+            customerReading = false;
+            customerPanel.IsEnabled = !AccessDenied;
+            if (!inPayment) busy = false;
+            paymentCustomerUpdate?.Invoke();
+            if (AccessDenied && !inPayment) Close();
+        }
         if (!AccessDenied && customerChoice.Items.Count > 0)
         {
             if (customerChoice.Items.Count == 1)
             {
                 customerChoice.SelectedIndex = 0;
                 customerExpander.IsExpanded = false;
-                search.Focus();
+                if (inPayment) creditDue.Focus();
+                else search.Focus();
             }
             else
             {
@@ -750,14 +850,23 @@ internal sealed partial class PosPreviewWindow : Window
         cash.Text = upi.Text = tender.Text = "0.00";
         creditConfirmed.IsChecked = true;
         upiConfirmed.IsChecked = false;
-        creditDue.Focus();
+        if (customerChoice.SelectedItem is null)
+        {
+            customerExpander.IsExpanded = true;
+            customerSearch.Focus();
+        }
+        else creditDue.Focus();
     }
 
-    private void CustomerClearClick(object sender, RoutedEventArgs e) { if (Ready) ResetCustomer(); }
+    private void CustomerClearClick(object sender, RoutedEventArgs e)
+    {
+        if (CanChooseCustomer) ResetCustomer();
+    }
 
     private void ResetCustomer()
     {
         customerSearch.Clear();
+        customerStatus.Text = "";
         customerChoice.ItemsSource = null;
         creditDue.SelectedDate = null;
         creditConfirmed.IsChecked = false;
@@ -844,7 +953,6 @@ internal sealed partial class PosPreviewWindow : Window
         actions.Children.Add(confirm);
         layout.Children.Add(actions);
         var content = new StackPanel();
-        var customer = (customerChoice.SelectedItem as CustomerDisplay)?.Source;
         content.Children.Add(new TextBlock { Text = ShopUi.Text("Bill total", "बिल के कुल पैसे"), Foreground = ThemePalette.Get("Muted") });
         var payableText = new TextBlock
         {
@@ -856,7 +964,8 @@ internal sealed partial class PosPreviewWindow : Window
         content.Children.Add(payableText);
         var roundOffText = new TextBlock { Foreground = ThemePalette.Get("Muted"), TextWrapping = TextWrapping.Wrap };
         content.Children.Add(roundOffText);
-        content.Children.Add(new TextBlock { Text = customer?.Name ?? ShopUi.Text("Walk-in customer", "बिना नाम का ग्राहक"), TextWrapping = TextWrapping.Wrap });
+        var customerHome = (Panel)customerPanel.Parent;
+        int customerIndex = customerHome.Children.IndexOf(customerPanel);
         layout.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         SetCashPayment();
         SetPaymentPreset(cashMode);
@@ -866,6 +975,7 @@ internal sealed partial class PosPreviewWindow : Window
             paymentValidation.Text = "";
             paymentValidation.Visibility = Visibility.Collapsed;
             confirm.IsEnabled = false;
+            if (customerReading || AccessDenied) return;
             bool amountsRead = false;
             try
             {
@@ -918,6 +1028,7 @@ internal sealed partial class PosPreviewWindow : Window
         creditDue.SelectedDateChanged += DateChanged;
         confirm.Click += (_, _) =>
         {
+            if (customerReading || AccessDenied) return;
             try
             {
                 var (cashAmount, upiAmount, received) = ReadPaymentAmounts();
@@ -935,10 +1046,18 @@ internal sealed partial class PosPreviewWindow : Window
             }
         };
         dialog.Loaded += (_, _) => PageElements.FocusAndSelect(tender);
+        dialog.Closing += (_, e) =>
+        {
+            if (customerReading) e.Cancel = true;
+        };
         paymentHost.Child = null;
+        customerHome.Children.Remove(customerPanel);
+        content.Children.Add(customerPanel);
+        customerPanel.IsEnabled = true;
         content.Children.Add(paymentFields);
         dialog.Content = layout;
         paymentOpen = true;
+        paymentCustomerUpdate = Update;
         try
         {
             Update();
@@ -947,6 +1066,10 @@ internal sealed partial class PosPreviewWindow : Window
         finally
         {
             paymentOpen = false;
+            paymentCustomerUpdate = null;
+            content.Children.Remove(customerPanel);
+            customerHome.Children.Insert(customerIndex, customerPanel);
+            customerPanel.IsEnabled = false;
             cash.TextChanged -= TextChanged;
             upi.TextChanged -= TextChanged;
             tender.TextChanged -= TextChanged;

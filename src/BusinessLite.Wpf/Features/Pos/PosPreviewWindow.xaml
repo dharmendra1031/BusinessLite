@@ -200,6 +200,7 @@
                                 <TextBox x:Name="customerSearch" Height="34" MaxLength="100" AutomationProperties.Name="Customer name or phone" KeyDown="CustomerKey" />
                             </DockPanel>
                             <ComboBox x:Name="customerChoice" MinHeight="36" DisplayMemberPath="Label" AutomationProperties.Name="Select customer" />
+                            <TextBlock x:Name="customerStatus" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0"/>
                             </StackPanel>
                             </Expander>
                         </StackPanel>

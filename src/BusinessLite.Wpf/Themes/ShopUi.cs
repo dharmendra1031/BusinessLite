@@ -10,11 +10,22 @@ namespace BusinessLite.Wpf;
 internal static class ShopUi
 {
     private static string? preference;
+    private static string? posPreference;
+    internal static bool PosCards { get; private set; }
     internal static bool Hindi { get; private set; }
 
     internal static void Initialize(string folder)
     {
         preference = Path.Combine(folder, "ui-language.txt");
+        posPreference = Path.Combine(folder, "pos-view.txt");
+        PosCards = false;
+        try
+        {
+            if (File.Exists(posPreference) && new FileInfo(posPreference).Length <= 8)
+                PosCards = File.ReadAllText(posPreference).Trim() == "cards";
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
         Hindi = false;
         try
         {
@@ -38,6 +49,26 @@ internal static class ShopUi
         }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
+        finally
+        {
+            try { File.Delete(temp); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    internal static void RememberPosView(bool cards)
+    {
+        PosCards = cards;
+        if (posPreference is null) return;
+        string temp = posPreference + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, cards ? "cards" : "list");
+            File.Move(temp, posPreference, overwrite: true);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
         finally
         {
             try { File.Delete(temp); }
