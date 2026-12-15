@@ -11,7 +11,7 @@ internal static class SidebarView
     internal static void Render(StackPanel navigation,
         SetupPage page, bool developerSignedIn, bool isOwnerMode, OwnerBusinessPreview? preview,
         Button newShop, Button listShops, Button licencePage, Button logout,
-        Button productsNav, Button ownerSwitch, Button ownerBack, Button databaseStudio, Button dashboardNav, Button posPreview, Button partiesNav, Button purchaseNav, Button inventoryNav, Button developerDashboardNav, Button cashNav, Button reportsNav, Button ordersNav)
+        Button productsNav, Button ownerSwitch, Button ownerBack, Button databaseStudio, Button dashboardNav, Button posPreview, Button partiesNav, Button purchaseNav, Button inventoryNav, Button developerDashboardNav, Button cashNav, Button reportsNav, Button ordersNav, Button backupNav)
     {
         bool signedOutPage = page is SetupPage.Commission or SetupPage.DeveloperLogin or SetupPage.OwnerLogin;
         var kind = signedOutPage ? SetupWorkspaceKind.SignedOut :
@@ -68,6 +68,8 @@ internal static class SidebarView
                 if ((preview.Modules & (ShopModules.Customer | ShopModules.Supplier)) != 0)
                     NavButton(navigation, partiesNav, false);
                 Section(navigation, "ACCOUNT");
+                if (preview.InstallationSetupComplete && preview.BusinessSetupComplete)
+                    NavButton(navigation, backupNav, false);
                 NavButton(navigation, ownerSwitch, false);
             }
             NavButton(navigation, ownerBack, false);
