@@ -55,6 +55,63 @@ internal static class QuantityConversionTests
             1_000_000_000_000, 1, 100_000_000_000), "Line amount overflow rejected");
         FinancialVolume();
         StockValueReconciliation();
+        CashRoundingReconciliation();
+    }
+
+    private static void CashRoundingReconciliation()
+    {
+        // All paise remainders and several large invoice bases, exact integer expectations.
+        foreach (long whole in new long[] { 100, 3300, 1_000_000_000, QuantityConversion.MaximumLinePaise - 100 })
+        {
+            for (int remainder = 0; remainder < 100; remainder++)
+            {
+                long total = whole + remainder;
+                long expected = whole + (remainder >= 50 ? 100 : 0);
+                if (CashRoundOff.SalePayable(total, "INR", true) != expected ||
+                    CashRoundOff.SalePayable(total, "INR", false) != total ||
+                    CashRoundOff.SalePayable(total, "KWD", true) != total)
+                    throw new InvalidOperationException("Cash rounding policy mismatch.");
+            }
+        }
+        Check(CashRoundOff.SalePayable(0, "INR", true) == 0 &&
+            CashRoundOff.SalePayable(50, "INR", true) == 100 &&
+            CashRoundOff.SalePayable(QuantityConversion.MaximumLinePaise, "INR", true) == QuantityConversion.MaximumLinePaise,
+            "Cash rounding zero, half-rupee and maximum");
+        for (long n = 1; n < 50; n++)
+            Reject<ArgumentException>(() => CashRoundOff.SalePayable(n, "INR", true), "Positive sale cannot round to free");
+        Reject<ArgumentOutOfRangeException>(() => CashRoundOff.SalePayable(-1, "INR", true), "Negative sale rejected");
+        Reject<ArgumentOutOfRangeException>(() => CashRoundOff.SalePayable(QuantityConversion.MaximumLinePaise + 1, "INR", true), "Maximum sale guard");
+
+        Check(CashRoundOff.ReturnPayable(3320, 0, 1660, true) == 1700 &&
+            CashRoundOff.ReturnPayable(3320, 1660, 1660, true) == 1600,
+            "33.20 cash sale refunds exactly 33.00");
+        Check(CashRoundOff.ReturnPayable(3320, 0, 1660, false) == 1660 &&
+            CashRoundOff.ReturnPayable(3320, 1660, 1660, false) == 1660,
+            "Legacy and exact payment returns unchanged");
+        Reject<ArgumentException>(() => CashRoundOff.ReturnPayable(3320, 3000, 321, true), "Over-return rejected");
+
+        // Test ten million rounded invoices, with three partial returns per invoice.
+        // Synthetic arithmetic only: no database rows or permanent storage are created.
+        long raw = 0, paid = 0, returned = 0, adjustment = 0;
+        for (int i = 0; i < 10_000_000; i++)
+        {
+            long total = 1950 + i % 100;
+            long final = CashRoundOff.SalePayable(total, "INR", true);
+            long a = total / 3, c = total - 2 * a;
+            long first = CashRoundOff.ReturnPayable(total, 0, a, true);
+            long second = CashRoundOff.ReturnPayable(total, a, a, true);
+            long third = CashRoundOff.ReturnPayable(total, 2 * a, c, true);
+            if (first + second + third != final || first % 100 != 0 || second % 100 != 0 || third % 100 != 0)
+                throw new InvalidOperationException("Cash return reconciliation mismatch.");
+            raw = checked(raw + total);
+            paid = checked(paid + final);
+            adjustment = checked(adjustment + final - total);
+            returned = checked(returned + first + second + third);
+        }
+        Check(raw == 19_995_000_000L && paid == 20_000_000_000L &&
+            adjustment == 5_000_000L && raw + adjustment == paid && returned == paid,
+            "Ten million rounded invoices and thirty million partial refunds reconcile");
+        Console.WriteLine("FINANCIAL cash_rounding_invoices=10000000; cash_paise=20000000000; roundoff_paise=5000000; reconciliation_difference_paise=0");
     }
 
     private static void StockValueReconciliation()
