@@ -3,7 +3,11 @@ using Microsoft.Data.Sqlite;
 namespace BusinessLite.Core.Database;
 
 internal sealed record RestoreReplacementResult(RestorePreparationInfo Preparation, BackupInfo Restored,
-    string OriginalPath, string SafetyPackage);
+    string OriginalPath, string SafetyPackage)
+{
+    internal RestoreFinancialReview? FinancialReview { get; init; }
+    internal string? AcceptedReviewArchive { get; init; }
+}
 
 // Unexposed maintenance primitive. The future recovery host must authenticate,
 // enforce filesystem ACL and bind explicit consent to the selected backup.

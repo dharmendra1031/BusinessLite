@@ -68,7 +68,7 @@ public sealed partial class OwnerPreviewSession
     // preview or reusable authorization token is accepted.
     internal static RestoreReplacementResult? ExecuteOfflineRestore(string database, string username,
         string password, string package, string passphrase, string safetyPackage, Func<bool> licenceValid,
-        Func<RestorePreparationInfo, bool> approve)
+        Func<RestorePreparationInfo, bool> approve, Func<RestoreFinancialReview, bool>? approveResume = null)
     {
         ArgumentNullException.ThrowIfNull(licenceValid);
         ArgumentNullException.ThrowIfNull(approve);
@@ -76,11 +76,12 @@ public sealed partial class OwnerPreviewSession
         if (!licenceValid())
             throw new UnauthorizedAccessException("A valid licence is required for restore.");
         using var session = OwnerAccess.SignIn(lease.DatabasePath, username, password, licenceValid);
-        return session.ExecuteRestoreUnderLease(lease, username, password, package, passphrase, safetyPackage, approve);
+        return session.ExecuteRestoreUnderLease(lease, username, password, package, passphrase, safetyPackage, approve, approveResume);
     }
 
     private RestoreReplacementResult? ExecuteRestoreUnderLease(InstallationLease lease, string username,
-        string password, string package, string passphrase, string safetyPackage, Func<RestorePreparationInfo, bool> approve)
+        string password, string package, string passphrase, string safetyPackage, Func<RestorePreparationInfo, bool> approve,
+        Func<RestoreFinancialReview, bool>? approveResume)
     {
         lock (gate)
         {
@@ -102,8 +103,12 @@ public sealed partial class OwnerPreviewSession
                     RequireBackupAuthority(path, credentialHash);
                     RequireBackupAuthority(snapshot, credentialHash);
                 });
-                // Replacement retains the recovery marker. A later authorized
-                // reconciliation workflow is required before billing can resume.
+                if (approveResume is not null)
+                {
+                    var reviewed = RestoreRecovery.ReviewReplacement(lease,
+                        () => RequireBackupAuthority(path, credentialHash), approveResume);
+                    result = result with { FinancialReview = reviewed.Review, AcceptedReviewArchive = reviewed.Archive };
+                }
             });
             return result;
         }

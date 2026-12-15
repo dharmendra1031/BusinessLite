@@ -207,6 +207,43 @@ public sealed class RestoreReplacementTests
             using (var lease = InstallationLease.OpenRecovery(path))
                 RestoreRecovery.Rollback(lease);
             Check(ReadPrice(path) == 2000, "Verified rollback after authorized replacement");
+
+            // Same row counts are insufficient: a changed master identity must
+            // block acceptance even if all invoices and payment counts match.
+            using (var db = LocalDatabase.Open(path))
+            using (var cmd = db.CreateCommand())
+            {
+                cmd.CommandText = "UPDATE BusinessProducts SET DisplayName='Changed item';";
+                cmd.ExecuteNonQuery();
+            }
+            string secondSafety = Path.Combine(output, "second.blbackup");
+            var blocked = OwnerPreviewSession.ExecuteOfflineRestore(path, "owner", pw, package, recovery,
+                secondSafety, () => valid, _ => true, _ => throw new InvalidOperationException("Must not offer resume"))
+                ?? throw new InvalidOperationException("Expected replacement review.");
+            Check(blocked.FinancialReview is { CanResume: false } review &&
+                review.ChangedTables.Contains("BusinessProducts") && blocked.AcceptedReviewArchive is null,
+                "Changed operational master blocks resume");
+            Reject<InvalidOperationException>(() => { using var host = InstallationLease.OpenHost(path); });
+            using (var lease = InstallationLease.OpenRecovery(path))
+                RestoreRecovery.Rollback(lease);
+            using (var db = LocalDatabase.Open(path))
+            using (var cmd = db.CreateCommand())
+            {
+                cmd.CommandText = "UPDATE BusinessProducts SET DisplayName='Item';";
+                cmd.ExecuteNonQuery();
+            }
+            int resumeApprovals = 0;
+            var accepted = OwnerPreviewSession.ExecuteOfflineRestore(path, "owner", pw, package, recovery,
+                Path.Combine(output, "third.blbackup"), () => valid, _ => true, review =>
+                {
+                    resumeApprovals++;
+                    return review.CanResume;
+                }) ?? throw new InvalidOperationException("Expected accepted replacement.");
+            Check(resumeApprovals == 1 && accepted.FinancialReview is { CanResume: true } &&
+                accepted.AcceptedReviewArchive is not null && File.Exists(accepted.AcceptedReviewArchive),
+                "No-loss restore with explicit second consent can archive review");
+            using (var host = InstallationLease.OpenHost(path))
+                Check(ReadPrice(path) == 1000, "Normal startup after no-loss restore");
         }
         finally { Directory.Delete(root, recursive: true); }
     }

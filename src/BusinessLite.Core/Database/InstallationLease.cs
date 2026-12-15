@@ -40,6 +40,13 @@ internal sealed class InstallationLease : IDisposable
             throw new InvalidOperationException("Exclusive recovery lease and review marker required.");
     }
 
+    internal void RequireReplacementReview()
+    {
+        if (!maintenance || recovery || handle.SafeFileHandle.IsClosed || handle.SafeFileHandle.IsInvalid ||
+            !File.Exists(ReviewMarker))
+            throw new InvalidOperationException("Active exclusive restore review required.");
+    }
+
     internal void RequireMaintenance()
     {
         if (!maintenance || recovery || handle.SafeFileHandle.IsClosed || handle.SafeFileHandle.IsInvalid)

@@ -95,6 +95,28 @@ internal static class RestoreRecovery
         return new(archive, hasOriginal ? original : null, abandoned);
     }
 
+    // Only the same authenticated offline operation may accept a replacement.
+    // If history differs or approval is declined, keep the review marker.
+    internal static (RestoreFinancialReview Review, string? Archive) ReviewReplacement(InstallationLease lease,
+        Action authorize, Func<RestoreFinancialReview, bool> approve)
+    {
+        lease.RequireReplacementReview();
+        var marker = ReadMarker(lease.ReviewMarker);
+        string live = lease.DatabasePath;
+        string original = live + ".pre-restore-" + marker.OperationId.ToString("N") + ".db";
+        VerifyExact(original, marker.OriginalHash);
+        VerifyExact(live, marker.CandidateHash);
+        var review = RestoreFinancialChecks.Compare(original, live);
+        if (!review.CanResume || !approve(review))
+            return (review, null);
+        authorize();
+        VerifyExact(original, marker.OriginalHash);
+        VerifyExact(live, marker.CandidateHash);
+        string archive = live + ".restore-accepted-" + marker.OperationId.ToString("N") + ".review";
+        File.Move(lease.ReviewMarker, archive, overwrite: false);
+        return (review, archive);
+    }
+
     private static RestoreReview ReadMarker(string path)
     {
         if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
