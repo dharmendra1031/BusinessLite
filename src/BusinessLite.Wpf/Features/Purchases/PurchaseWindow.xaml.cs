@@ -14,6 +14,7 @@ internal sealed partial class PurchaseWindow : Window
     private readonly List<PurchaseRow> rows = [];
     private PosPreviewProduct? selected;
     private bool busy;
+    private bool historyLoaded;
     private bool paymentEdited, refreshingPayment;
     private PurchaseItemInfo? currentInfo;
     internal bool AccessDenied { get; private set; }
@@ -27,7 +28,16 @@ internal sealed partial class PurchaseWindow : Window
             (scope.Modules.HasFlag(ShopModules.Inventory) ? " • Inventory ON" : " • Inventory OFF");
         supplierPanel.Visibility = scope.Modules.HasFlag(ShopModules.Supplier) ? Visibility.Visible : Visibility.Collapsed;
         credit.Visibility = scope.Modules.HasFlag(ShopModules.SupplierPayables) ? Visibility.Visible : Visibility.Collapsed;
-        Loaded += async (_, _) => await RunAsync(async () => { await ResolveAsync(); await SearchAsync(); await HistoryAsync(); });
+        Loaded += async (_, _) =>
+        {
+            await RunAsync(async () => { await ResolveAsync(); await SearchAsync(); });
+            if (!AccessDenied) search.Focus();
+        };
+        tabs.SelectionChanged += async (_, e) =>
+        {
+            if (e.Source == tabs && tabs.SelectedIndex == 1 && !historyLoaded)
+                await RunAsync(HistoryAsync);
+        };
         Closing += (_, e) =>
         {
             if (busy) { e.Cancel = true; return; }
@@ -153,6 +163,7 @@ internal sealed partial class PurchaseWindow : Window
     {
         if (AccessDenied) return;
         selected = null;
+        products.ItemsSource = null;
         units.ItemsSource = null;
         selection.Text = "Select product";
         currentInfo = null; useLastRate.IsEnabled = false; itemInfo.Text = ""; rate.Clear();
@@ -166,7 +177,14 @@ internal sealed partial class PurchaseWindow : Window
         }
     }
 
-    private async void SearchClick(object sender, RoutedEventArgs e) => await RunAsync(SearchAsync);
+    private async void SearchClick(object sender, RoutedEventArgs e)
+    {
+        if (busy || AccessDenied) return;
+        await RunAsync(SearchAsync);
+        if (AccessDenied) return;
+        if (products.Items.Count == 1) products.SelectedIndex = 0;
+        else search.Focus();
+    }
     private async void ProductSelected(object sender, SelectionChangedEventArgs e)
     {
         if (busy || products.SelectedItem is not StagedProduct row) return;
@@ -184,7 +202,7 @@ internal sealed partial class PurchaseWindow : Window
             quantity.Text = "1";
             await LoadItemInfoAsync();
         });
-        if (!AccessDenied) quantity.Focus();
+        if (!AccessDenied && selected is not null) PageElements.FocusAndSelect(quantity);
     }
 
     private void AddClick(object sender, RoutedEventArgs e)
@@ -236,16 +254,26 @@ internal sealed partial class PurchaseWindow : Window
         if (!busy && basket.SelectedItem is PurchaseRow row) { rows.Remove(row); Refresh(); }
     }
 
-    private async void SupplierSearchClick(object sender, RoutedEventArgs e) => await RunAsync(async () =>
+    private async void SupplierSearchClick(object sender, RoutedEventArgs e)
     {
-        suppliers.ItemsSource = null;
-        var result = await workspace.SearchPurchaseSuppliersAsync(scope, supplierSearch.Text);
-        if (Accepted(result))
+        if (busy || AccessDenied) return;
+        await RunAsync(async () =>
         {
-            suppliers.ItemsSource = result.Value.Take(50).Select(p => new SupplierChoice(p)).ToArray();
-            status.Text = result.Value.Count > 50 ? "Refine supplier search." : "Select a supplier.";
+            suppliers.ItemsSource = null;
+            var result = await workspace.SearchPurchaseSuppliersAsync(scope, supplierSearch.Text);
+            if (Accepted(result))
+            {
+                suppliers.ItemsSource = result.Value.Take(50).Select(p => new SupplierChoice(p)).ToArray();
+                status.Text = result.Value.Count == 0 ? "No active matching supplier." :
+                    result.Value.Count > 50 ? "Refine supplier search." : "Select a supplier.";
+            }
+        });
+        if (!AccessDenied && suppliers.Items.Count > 0)
+        {
+            suppliers.Focus();
+            suppliers.IsDropDownOpen = true;
         }
-    });
+    }
     private void SupplierClearClick(object sender, RoutedEventArgs e)
     { if (!busy) { suppliers.ItemsSource = null; supplierSearch.Clear(); reference.Clear(); } }
     private void FullCash(object sender, RoutedEventArgs e) { if (!busy) { cash.Text = ProductApplicationService.FormatPrice(Total); upi.Text = "0.00"; paymentEdited = false; } }
@@ -259,12 +287,13 @@ internal sealed partial class PurchaseWindow : Window
         return true;
     }
 
-    private async Task FinishAsync(PendingPurchase pending)
+    private async Task FinishAsync(PendingPurchase pending, bool fresh = false)
     {
         string message = pending.Receipt is { } receipt
             ? $"Purchase {receipt.Series}-{receipt.Number} saved: {scope.Currency} {ProductApplicationService.FormatPrice(receipt.TotalPaise)}."
             : "Pending purchase was not committed. Review the lines before trying again.";
-        ActionFeedback.Notify(this, message, "Purchase result", pending.Receipt is not null);
+        if (!fresh || pending.Receipt is null)
+            ActionFeedback.Notify(this, message, "Purchase result", pending.Receipt is not null);
         var ack = await workspace.AcknowledgePurchaseAsync(scope, pending);
         if (!Accepted(ack)) return;
         if (pending.Receipt is not null)
@@ -272,7 +301,7 @@ internal sealed partial class PurchaseWindow : Window
             rows.Clear(); reference.Clear(); suppliers.ItemsSource = null; supplierSearch.Clear(); paymentEdited = false; Refresh();
         }
         status.Text = message;
-        await HistoryAsync();
+        historyLoaded = false;
     }
 
     private async void SaveClick(object sender, RoutedEventArgs e) => await RunAsync(async () =>
@@ -293,7 +322,7 @@ internal sealed partial class PurchaseWindow : Window
             "Confirm purchase")) return;
         var result = await workspace.PostPurchaseAsync(scope, rows.Select(r => r.Input).ToArray(), Total,
             supplier, reference.Text, cashAmount, upiAmount, upiConfirmed.IsChecked == true, isCredit);
-        if (Accepted(result) && result.Value is { } pending) await FinishAsync(pending);
+        if (Accepted(result) && result.Value is { } pending) await FinishAsync(pending, fresh: true);
         else if (!AccessDenied) status.Text += " Resolve pending purchase before another save.";
     });
 
@@ -303,6 +332,7 @@ internal sealed partial class PurchaseWindow : Window
         var result = await workspace.ReadPurchaseHistoryAsync(scope);
         if (Accepted(result))
         {
+            historyLoaded = true;
             history.ItemsSource = result.Value.Select(r => new HistoryRow(r)).ToArray();
             historySummary.Text = result.Value.Count == 0 ? "No purchases recorded." : result.Value.Count + " recent purchases";
         }
@@ -311,9 +341,21 @@ internal sealed partial class PurchaseWindow : Window
     private async void HistoryClick(object sender, RoutedEventArgs e) => await RunAsync(HistoryAsync);
     private void KeyboardShortcut(object sender, KeyEventArgs e)
     {
-        if (busy) return;
+        if (busy || e.IsRepeat) return;
+        if (tabs.SelectedIndex != 0) return;
         if (PageElements.HandleSearchShortcut(e, search)) return;
-        if (e.Key == Key.F8 && tabs.SelectedIndex == 0) { e.Handled = true; SaveClick(sender, e); }
+        if (e.Key == Key.F4 && supplierPanel.IsVisible)
+        {
+            e.Handled = true;
+            PageElements.FocusAndSelect(supplierSearch);
+        }
+        else if (e.Key == Key.Down && search.IsKeyboardFocusWithin && products.Items.Count > 0)
+        {
+            e.Handled = true;
+            if (products.SelectedIndex < 0) products.SelectedIndex = 0;
+            products.Focus();
+        }
+        else if (e.Key == Key.F8 && tabs.SelectedIndex == 0) { e.Handled = true; SaveClick(sender, e); }
         else if (e.Key == Key.Enter && search.IsKeyboardFocusWithin) { e.Handled = true; SearchClick(sender, e); }
         else if (e.Key == Key.Enter && (quantity.IsKeyboardFocusWithin || rate.IsKeyboardFocusWithin))
         {

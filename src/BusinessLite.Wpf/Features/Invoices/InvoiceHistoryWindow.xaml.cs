@@ -25,11 +25,12 @@ internal sealed partial class InvoiceHistoryWindow : Window
     internal sealed record PrintChoice(string Printer, string Layout, InvoicePrinter.PaperChoice Paper);
     internal PrintChoice? AutoPrintChoice { get; private set; }
 
-    internal InvoiceHistoryWindow(DevelopmentWorkspace workspace, OwnerBusinessPreview scope)
+    internal InvoiceHistoryWindow(DevelopmentWorkspace workspace, OwnerBusinessPreview scope, bool allowAutoPrint = true)
     {
         this.workspace = workspace;
         this.scope = scope;
         InitializeComponent();
+        useAutoPrint.Visibility = allowAutoPrint ? Visibility.Visible : Visibility.Collapsed;
         collectPayment.Visibility = scope.Modules.HasFlag(ShopModules.CustomerCredit) ? Visibility.Visible : Visibility.Collapsed;
         identity.Text = scope.BusinessName + " / " + scope.LocationName + " • " + scope.Currency;
         Loaded += async (_, _) =>

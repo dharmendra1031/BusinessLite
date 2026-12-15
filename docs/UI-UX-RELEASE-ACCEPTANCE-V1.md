@@ -30,3 +30,8 @@ Pending: active-tab report loading and batched SQL, payment field simplification
 
 ## UX-03A
 - Product register: keyboard shortcuts, double-click to edit price; optional barcode/SKU panel, expands on barcode validation. WPF success status replaces normal product-save popup. Contact editor collapses optional details and adds shortcuts. Unit dialog reloads one transaction-consistent snapshot after each confirmed change and remains open; fresh revision and base price are used; failures do not allow stale retries. Test successive unit/price/barcode saves, concurrent edits, invalid barcode focus, and product-only profile. Physical UI acceptance pending.
+
+## UX-03B
+- Native smoke acceptance checks saved product, inline success, restored controls and no success popup; retains failure-dialog and responsive capture verification. WPF visual manifest uses inline success capture instead of the removed popup; WinForms unchanged.
+- Direct Order Management from sidebar for operational Billing profile. Standalone register hides session-specific auto-print setup, manual print remains available.
+- Purchase search selects a single matching product for quantity entry, supplier/customer search opens choices without silently assigning a party. Purchase history loads only when requested; fresh successful purchase uses inline status, pending recovery retains explicit acknowledgment and purchase confirmation remains required.

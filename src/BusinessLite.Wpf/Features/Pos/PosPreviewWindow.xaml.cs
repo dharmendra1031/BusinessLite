@@ -366,6 +366,11 @@ internal sealed partial class PosPreviewWindow : Window
                 result.Value.Count > 50 ? "More than 50 matches. Refine the search." : "Select a customer, or clear selection for a walk-in sale.";
         }
         finally { customerPanel.IsEnabled = true; busy = false; if (AccessDenied) Close(); }
+        if (!AccessDenied && customerChoice.Items.Count > 0)
+        {
+            customerChoice.Focus();
+            customerChoice.IsDropDownOpen = true;
+        }
     }
 
     private void FullCredit(object sender, RoutedEventArgs e)

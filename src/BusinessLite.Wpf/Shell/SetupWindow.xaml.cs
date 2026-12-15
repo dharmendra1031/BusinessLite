@@ -24,6 +24,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     private readonly Button databaseStudio = new() { Content = "SQLite Management Studio" };
     private readonly Button dashboardNav = new() { Content = "Dashboard" };
     private readonly Button posPreview = new() { Content = "Start billing" };
+    private readonly Button ordersNav = new() { Content = "Order Management" };
     private readonly Button partiesNav = new() { Content = "Party master" };
     private readonly Button purchaseNav = new() { Content = "Purchases" };
     private readonly Button inventoryNav = new() { Content = "Inventory" };
@@ -126,6 +127,15 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
                 return;
             }
             var window = new CashRegisterWindow(workspaceState, selected) { Owner = this };
+            window.ShowDialog();
+            if (window.AccessDenied) authentication.OwnerLoginPage();
+        };
+        ordersNav.Click += (_, _) =>
+        {
+            if (!workspaceState.HasProductScope || feedback.IsBusy || preview is not { } selected ||
+                !selected.InstallationSetupComplete || !selected.BusinessSetupComplete ||
+                !selected.Modules.HasFlag(ShopModules.Billing)) return;
+            var window = new InvoiceHistoryWindow(workspaceState, selected, allowAutoPrint: false) { Owner = this };
             window.ShowDialog();
             if (window.AccessDenied) authentication.OwnerLoginPage();
         };
@@ -306,7 +316,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         SidebarView.Render(navigation, page, signedIn, ownerMode, preview,
             businessFeature.View.NewShop, businessFeature.View.ListShops,
             licenceFeature.View.LicencePage, authentication.Logout,
-            productFeature.NavigationButton, authentication.OwnerSwitch, authentication.OwnerBack, databaseStudio, dashboardNav, posPreview, partiesNav, purchaseNav, inventoryNav, developerDashboardNav, cashNav, reportsNav);
+            productFeature.NavigationButton, authentication.OwnerSwitch, authentication.OwnerBack, databaseStudio, dashboardNav, posPreview, partiesNav, purchaseNav, inventoryNav, developerDashboardNav, cashNav, reportsNav, ordersNav);
         body.Children.Add(Copy(SetupNavigation.Breadcrumb(page, signedIn, preview is not null), 12, Muted, true));
         var heading = Copy(title, preview is not null ? 26 : 32, Ink, true);
         heading.Margin = new Thickness(0, 7, 0, 6);

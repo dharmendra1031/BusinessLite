@@ -437,6 +437,7 @@ internal sealed partial class SetupWindow
             if (invalidField != productFeature.Editor.productBarcode) throw new Exception("Invalid barcode not highlighted");
             productFeature.Editor.productBarcode.SetCurrentValue(TextBox.TextProperty, "4006381333931");
             Capture("10-product-create");
+            string outcomeBeforeProductSave = feedback.LastOutcome;
             Click(productFeature.Editor.productSave); await CommandCompletion(productFeature.Editor.productSave);
             if (productFeature.List.Parent != body ||
                 productFeature.List.productGrid.Parent is null ||
@@ -449,7 +450,10 @@ internal sealed partial class SetupWindow
                     x.Property == TextBlock.TextAlignmentProperty && Equals(x.Value, TextAlignment.Right)))
                 throw new InvalidOperationException("Product price column must use right-aligned numeric text.");
             Capture("09-products");
-            if (feedback.LastOutcome != "success" || feedback.IsBusy || !shell.IsEnabled) throw new Exception("Success feedback or action restoration missing");
+            if (feedback.LastOutcome != outcomeBeforeProductSave || status.Text != "Product saved." ||
+                feedback.IsBusy || !shell.IsEnabled || !productFeature.List.productAdd.IsEnabled)
+                throw new Exception("Inline success feedback, absence of outcome popup or action restoration missing");
+            CaptureAtCurrentSize("12-inline-success");
             Click(productFeature.List.productAdd);
             if (productFeature.Editor.productName.Text.Length != 0 || productFeature.Editor.productPrice.Text.Length != 0 ||
                 productFeature.Editor.productSku.Text.Length != 0 || productFeature.Editor.productBarcode.Text.Length != 0)

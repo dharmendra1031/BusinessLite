@@ -31,7 +31,7 @@
                     <DockPanel Margin="0,0,10,0">
                         <StackPanel DockPanel.Dock="Top">
                             <TextBlock Text="Find product" FontWeight="SemiBold" />
-                            <DockPanel><Button DockPanel.Dock="Right" Content="Search" Click="SearchClick" /><TextBox x:Name="search" MaxLength="300" AutomationProperties.Name="Search product name, item code or barcode" /></DockPanel>
+                            <DockPanel><Button DockPanel.Dock="Right" Content="Search (Enter)" Click="SearchClick" /><TextBox x:Name="search" MaxLength="300" AutomationProperties.Name="Search product name, item code or barcode" /></DockPanel>
                         </StackPanel>
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                             <TextBlock x:Name="selection" Text="Select product" FontWeight="SemiBold" />
@@ -60,7 +60,7 @@
                         <StackPanel DockPanel.Dock="Top" x:Name="supplierPanel">
                             <TextBlock Text="Supplier (optional for paid purchase)" FontWeight="SemiBold" />
                             <DockPanel><Button DockPanel.Dock="Right" Content="Clear" Click="SupplierClearClick" />
-                                <Button DockPanel.Dock="Right" Content="Find" Click="SupplierSearchClick" />
+                                <Button DockPanel.Dock="Right" Content="Find (F4)" Click="SupplierSearchClick" />
                                 <TextBox x:Name="supplierSearch" AutomationProperties.Name="Search supplier" MaxLength="100" /></DockPanel>
                             <ComboBox x:Name="suppliers" AutomationProperties.Name="Select supplier" DisplayMemberPath="Label" />
                             <TextBlock Text="Supplier invoice reference (if available)" />

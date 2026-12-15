@@ -17,7 +17,8 @@ $pages = @(
     '09-products', '10-product-create', '11-product-price'
 )
 if ($HostKind -eq 'Wpf') { $pages += '16-developer-dashboard' }
-$feedback = @('12-popup-success', '13-popup-failure', '14-state-processing', '15-state-loading')
+$feedback = @('13-popup-failure', '14-state-processing', '15-state-loading')
+if ($HostKind -eq 'WinForms') { $feedback += '12-popup-success' }
 $expected = @(
     foreach ($page in $pages) {
         $page
@@ -25,10 +26,11 @@ $expected = @(
         "$page-narrow"
     }
     $feedback
+    if ($HostKind -eq 'Wpf') { '12-inline-success' }
 )
 $actual = @(Get-ChildItem -LiteralPath $CaptureDirectory -Filter '*.png' -File | ForEach-Object { $_.BaseName })
 if (Compare-Object ($expected | Sort-Object) ($actual | Sort-Object)) {
-    throw 'Capture manifest mismatch: expected all declared page and four feedback images.'
+    throw 'Capture manifest mismatch: expected all declared page and feedback images.'
 }
 
 $metricsPath = Join-Path $CaptureDirectory 'display-metrics.txt'
