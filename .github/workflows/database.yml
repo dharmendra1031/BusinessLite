@@ -36,6 +36,40 @@ jobs:
           [xml]$report = Get-Content -Raw TestResults/database/database.trx
           $counts = $report.TestRun.ResultSummary.Counters
           if ([int]$counts.total -ne 7 -or [int]$counts.passed -ne 7) { throw "Expected seven passing database test scenarios." }
+      - name: Publish measured scale benchmark results
+        shell: pwsh
+        run: |
+          [xml]$report = Get-Content -Raw TestResults/database/database.trx
+          $nodes = $report.SelectNodes("//*[local-name()='StdOut']")
+          $lines = @($nodes | ForEach-Object { $_.InnerText -split '\r?\n' } |
+            ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^SCALE ' })
+          $expected = [ordered]@{
+            barcode_lookup = 30
+            sku_search = 20
+            name_prefix_search = 20
+            missing_product_search = 20
+            daily_sales_report = 5
+            order_register_100k = 5
+            outstanding_10k = 5
+            checkout_20_lines_and_ack = 20
+          }
+          $summary = @('## Core scale benchmark', '', 'Synthetic database; shared CI runner, not physical 4 GB PC.', '',
+            '| Operation | Samples | p50 ms | p95 ms | Max ms |', '|---|---:|---:|---:|---:|')
+          foreach ($entry in $expected.GetEnumerator()) {
+            $pattern = '^SCALE ' + [regex]::Escape($entry.Key) + ': n=(\d+); p50_ms=(\d+\.\d+); p95_ms=(\d+\.\d+); max_ms=(\d+\.\d+)$'
+            $found = @($lines | Where-Object { $_ -match $pattern })
+            if ($found.Count -ne 1) { throw "Missing or duplicate benchmark output: $($entry.Key)" }
+            $m = [regex]::Match($found[0], $pattern)
+            if ([int]$m.Groups[1].Value -ne $entry.Value) { throw "Unexpected sample count: $($entry.Key)" }
+            $summary += "| $($entry.Key) | $($m.Groups[1].Value) | $($m.Groups[2].Value) | $($m.Groups[3].Value) | $($m.Groups[4].Value) |"
+          }
+          if (@($lines | Where-Object { $_ -match '^SCALE fixture:' }).Count -ne 1 -or
+              @($lines | Where-Object { $_ -match '^SCALE database_bytes=' }).Count -ne 1) {
+            throw "Missing scale fixture or final database evidence."
+          }
+          $lines | ForEach-Object { Write-Host $_ }
+          $lines | Set-Content -Encoding utf8 TestResults/database/scale-results.txt
+          $summary | Add-Content -Encoding utf8 $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
