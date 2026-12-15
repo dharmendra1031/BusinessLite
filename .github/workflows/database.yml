@@ -35,7 +35,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           [xml]$report = Get-Content -Raw TestResults/database/database.trx
           $counts = $report.TestRun.ResultSummary.Counters
-          if ([int]$counts.total -ne 6 -or [int]$counts.passed -ne 6) { throw "Expected six passing database test scenarios." }
+          if ([int]$counts.total -ne 7 -or [int]$counts.passed -ne 7) { throw "Expected seven passing database test scenarios." }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

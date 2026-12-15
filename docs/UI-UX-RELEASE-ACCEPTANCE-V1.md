@@ -43,3 +43,6 @@ Pending: active-tab report loading and batched SQL, payment field simplification
 
 ## UX-05B
 - Outstanding report streams named invoice balances and Khata debts in two scoped SQL commands and reads party labels in one additional command when balances exist. Reuses individual ledger validation and preserves independent total-invoice reconciliation. No cache, no schema/index changes; historical invoice row count still affects runtime. Added multiple-party regression and per-party ledger comparison. Large-database timing and actual query plan remain required.
+
+## UX-05C
+- Database CI includes a disposable real-schema scale test: 50,000 products, 100,000 historical invoices, 50,000 payments, 10,000 customers and 10,000 independent debts. Historical data seeded through SQL, constraints on. Production Core methods time exact barcode, SKU/prefix/miss searches, daily sales, order register, outstanding and 20-line UPI checkout including acknowledgment. Verify exact totals and committed invoice count, SQLite integrity and foreign keys. Warm-up plus 20–30 samples for lookup/checkout, five for large reports; report p50/p95/max in TRX (five-sample p95 equals max). No wall-clock pass threshold on shared CI. Signed licence and WPF/physical scanner/printer latency tested separately; internal licence predicate is synthetic test only. This is not physical 4 GB acceptance.
