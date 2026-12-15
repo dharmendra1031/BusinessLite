@@ -113,7 +113,16 @@
                     <DataGrid x:Name="products" AutomationProperties.Name="Billing product list" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single"
                               SelectionChanged="ProductSelected" PreviewKeyDown="ProductGridKey">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" />
+                            <DataGridTemplateColumn Header="Product" SortMemberPath="Name" Width="2*" >
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <Image Source="{Binding Photo}" MaxWidth="40" Height="30" Stretch="Uniform" />
+                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Margin="5,0" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Base" Binding="{Binding BaseUnitCode}" Width="*" />
                             <DataGridTextColumn Header="Price" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Price}" Width="*" />
                         </DataGrid.Columns>

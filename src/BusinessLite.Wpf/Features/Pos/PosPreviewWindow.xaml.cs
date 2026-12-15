@@ -927,6 +927,7 @@ internal sealed partial class PosPreviewWindow : Window
 
     private sealed record PosProductDisplay(StagedProduct Source)
     {
+        public System.Windows.Media.ImageSource? Photo => CataloguePhoto.Load(Source);
         public string Name => Source.Name;
         public string BaseUnitCode => Source.BaseUnitCode;
         public string Price => ProductApplicationService.FormatPrice(Source.SellingPricePaise);

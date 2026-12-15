@@ -67,7 +67,16 @@
                       HorizontalGridLinesBrush="{StaticResource GridLineBrush}"
                       ColumnHeaderStyle="{StaticResource ProductGridHeaderStyle}">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2.5*" MinWidth="100" />
+                    <DataGridTemplateColumn Header="Product" SortMemberPath="Name" Width="2.5*" MinWidth="100" >
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <Image Source="{Binding Photo}" MaxWidth="40" Height="30" Stretch="Uniform" />
+                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Margin="5,0" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                     <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="1*" MinWidth="52" />
                     <DataGridTextColumn Header="Selling price" Binding="{Binding Price}" Width="1.4*" MinWidth="95"
                                         ElementStyle="{StaticResource ProductGridPriceStyle}" />

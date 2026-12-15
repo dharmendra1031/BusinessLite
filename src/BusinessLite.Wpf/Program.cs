@@ -43,10 +43,15 @@ internal static class Program
             }
         }
         bool restoreMode = args.SequenceEqual(new[] { "--restore-development" });
-        if (!test && !restoreMode && !args.SequenceEqual(new[] { "--development" })) return 2;
+        bool retailDemo = false;
+#if DEBUG
+        retailDemo = args.SequenceEqual(new[] { "--retail-demo" });
+#endif
+        if (!test && !restoreMode && !retailDemo && !args.SequenceEqual(new[] { "--development" })) return 2;
         string folder = test
             ? Path.Combine(Path.GetTempPath(), "BusinessLite-Wpf-" + Guid.NewGuid())
             : FreshInstallationProvisioner.DevelopmentFolder;
+        if (retailDemo) folder = Path.Combine(folder, "RetailDemo");
         Directory.CreateDirectory(folder);
         ShopUi.Initialize(folder);
         LocalDiagnostics.Initialize(Path.Combine(folder, "logs"));

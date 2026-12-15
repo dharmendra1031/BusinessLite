@@ -6,6 +6,7 @@ namespace BusinessLite.Wpf;
 
 internal sealed record ProductDisplay(StagedProduct Source)
 {
+    public System.Windows.Media.ImageSource? Photo => CataloguePhoto.Load(Source);
     public string Name => Source.Name;
     public string Unit => Source.BaseUnitCode;
     public string Price => ProductApplicationService.FormatPrice(Source.SellingPricePaise);
