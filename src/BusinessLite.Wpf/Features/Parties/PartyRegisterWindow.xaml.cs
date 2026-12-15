@@ -25,7 +25,7 @@ internal sealed partial class PartyRegisterWindow : Window
         this.scope = scope;
         InitializeComponent();
         businessLabel.Text = scope.BusinessName + " • " + scope.LocationName +
-            (scope.InstallationSetupComplete && scope.BusinessSetupComplete ? " • Existing contacts" : " • Setup staging");
+            (scope.InstallationSetupComplete && scope.BusinessSetupComplete ? ShopUi.Text(" • Existing contacts", " • मौजूदा खाते") : ShopUi.Text(" • Setup staging", " • दुकान सेटअप"));
         Loaded += async (_, _) => { await LoadAsync(0); search.Focus(); };
         Closing += (_, args) => { if (busy) args.Cancel = true; };
         NewDraft();
@@ -52,17 +52,17 @@ internal sealed partial class PartyRegisterWindow : Window
             AccessDenied = result.Error == ProductOperationError.AccessDenied;
             if (!result.Succeeded)
             {
-                message.Text = result.Message ?? "Contact register unavailable.";
+                message.Text = result.Message ?? ShopUi.Text("Contact register unavailable.", "खाते नहीं दिख सके।");
                 return;
             }
             offset = target;
             hasNext = result.Value.Count > 50;
             register.ItemsSource = result.Value.Take(50).Select(p => new PartyRow(p)).ToArray();
-            pageLabel.Text = "Page " + (offset / 50 + 1);
+            pageLabel.Text = ShopUi.Text("Page ", "पेज ") + (offset / 50 + 1);
             register.SelectedIndex = result.Value.Count > 0 ? 0 : -1;
             if (result.Value.Count == 0) NewDraft();
-            message.Text = result.Value.Count == 0 ? "No contacts match this search." :
-                "Select a contact or create a new one. Ownership cannot be granted here.";
+            message.Text = result.Value.Count == 0 ? ShopUi.Text("No contacts match this search.", "कोई ग्राहक या सप्लायर नहीं मिला।") :
+                ShopUi.Text("Select a contact or create a new one. Ownership cannot be granted here.", "खाता चुनें या नया जोड़ें।");
         }
         finally
         {
@@ -74,10 +74,10 @@ internal sealed partial class PartyRegisterWindow : Window
     private void Fill(PartyContact? contact)
     {
         selected = contact;
-        editorTitle.Text = contact is null ? "New contact" : "Edit contact";
+        editorTitle.Text = contact is null ? ShopUi.Text("New contact", "नया खाता") : ShopUi.Text("Edit contact", "खाते की जानकारी बदलें");
         ownerLabel.Text = contact?.LinkedOwner == true
-            ? contact.IsOwner ? "Owner • linked to local ownership" : "Historical owner link"
-            : "Customer / supplier contact";
+            ? contact.IsOwner ? ShopUi.Text("Owner • linked to local ownership", "दुकान का मालिक") : ShopUi.Text("Historical owner link", "पुराना मालिक")
+            : ShopUi.Text("Customer / supplier contact", "ग्राहक / सप्लायर");
         contactName.Text = contact?.Name ?? "";
         phone.Text = contact?.Phone ?? "";
         email.Text = contact?.Email ?? "";
@@ -138,16 +138,21 @@ internal sealed partial class PartyRegisterWindow : Window
         if (busy || !save.IsEnabled) return;
         if (string.IsNullOrWhiteSpace(contactName.Text))
         {
-            message.Text = "Enter the contact name.";
+            message.Text = ShopUi.Text("Enter the contact name.", "नाम भरें।");
             contactName.Focus();
             return;
         }
         if (selected is not null && active.IsChecked == false && selected.Active &&
-            !ActionFeedback.Confirm(this, "Deactivate this contact? Its identity and history will remain.",
-                "Confirm contact status")) return;
+            !ActionFeedback.Confirm(this, ShopUi.Text("Deactivate this contact? Its identity and history will remain.", "यह खाता बंद करें? पुराना हिसाब सुरक्षित रहेगा।"),
+                ShopUi.Text("Confirm contact status", "खाते की स्थिति की पुष्टि"))) return;
         var role = customer.IsChecked == true
             ? supplier.IsChecked == true ? PartyTradingRole.Both : PartyTradingRole.Customer
             : supplier.IsChecked == true ? PartyTradingRole.Supplier : PartyTradingRole.None;
+        if (selected is null && role == PartyTradingRole.None)
+        {
+            message.Text = ShopUi.Text("Choose customer or supplier.", "ग्राहक या सप्लायर चुनें।");
+            return;
+        }
         var draft = new PartyDraft(contactName.Text, role, phone.Text, email.Text, address.Text, active.IsChecked == true);
         SetBusy(true);
         bool succeeded = false;
@@ -156,7 +161,7 @@ internal sealed partial class PartyRegisterWindow : Window
             var result = await workspace.SavePartyAsync(scope, selected, draft);
             AccessDenied = result.Error == ProductOperationError.AccessDenied;
             succeeded = result.Succeeded;
-            message.Text = result.Message ?? (succeeded ? "Contact saved." : "Contact not saved.");
+            message.Text = result.Message ?? (succeeded ? ShopUi.Text("Contact saved.", "खाता सेव हो गया।") : ShopUi.Text("Contact not saved.", "खाता सेव नहीं हुआ।"));
         }
         finally { SetBusy(false); }
         if (AccessDenied) { Close(); return; }
@@ -168,7 +173,7 @@ internal sealed partial class PartyRegisterWindow : Window
             includeInactive.IsChecked = appliedInactive = true;
             NewDraft();
             await LoadAsync(0);
-            if (!AccessDenied) message.Text = "Contact saved successfully.";
+            if (!AccessDenied) message.Text = ShopUi.Text("Contact saved successfully.", "खाता सेव हो गया।");
         }
     }
 
@@ -193,10 +198,11 @@ internal sealed partial class PartyRegisterWindow : Window
 
     private sealed record PartyRow(PartyContact Contact)
     {
-        public string Roles => (Contact.IsOwner ? "Owner" : Contact.LinkedOwner ? "Former owner" : "") +
+        public string Roles => (Contact.IsOwner ? ShopUi.Text("Owner", "मालिक") : Contact.LinkedOwner ? ShopUi.Text("Former owner", "पुराना मालिक") : "") +
             (Contact.TradingRole == PartyTradingRole.None ? "" :
                 (Contact.LinkedOwner ? " + " : "") +
-                (Contact.TradingRole == PartyTradingRole.Both ? "Customer + Supplier" : Contact.TradingRole.ToString()));
-        public string Status => Contact.Active ? "Active" : "Inactive";
+                (Contact.TradingRole == PartyTradingRole.Both ? ShopUi.Text("Customer + Supplier", "ग्राहक और सप्लायर") :
+                    Contact.TradingRole == PartyTradingRole.Customer ? ShopUi.Text("Customer", "ग्राहक") : ShopUi.Text("Supplier", "सप्लायर")));
+        public string Status => Contact.Active ? ShopUi.Text("Active", "चालू") : ShopUi.Text("Inactive", "बंद");
     }
 }

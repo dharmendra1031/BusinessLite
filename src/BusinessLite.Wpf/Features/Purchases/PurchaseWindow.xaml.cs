@@ -25,7 +25,7 @@ internal sealed partial class PurchaseWindow : Window
         this.scope = scope;
         InitializeComponent();
         identity.Text = scope.BusinessName + " / " + scope.LocationName + " • " + scope.Currency +
-            (scope.Modules.HasFlag(ShopModules.Inventory) ? " • Inventory ON" : " • Inventory OFF");
+            (scope.Modules.HasFlag(ShopModules.Inventory) ? ShopUi.Text(" • Inventory ON", " • माल का हिसाब चालू") : ShopUi.Text(" • Inventory OFF", " • माल का हिसाब बंद"));
         supplierPanel.Visibility = scope.Modules.HasFlag(ShopModules.Supplier) ? Visibility.Visible : Visibility.Collapsed;
         credit.Visibility = scope.Modules.HasFlag(ShopModules.SupplierPayables) ? Visibility.Visible : Visibility.Collapsed;
         Loaded += async (_, _) =>
@@ -57,7 +57,7 @@ internal sealed partial class PurchaseWindow : Window
     {
         if (result.Succeeded) return true;
         AccessDenied = result.Error == ProductOperationError.AccessDenied;
-        status.Text = result.Message ?? "Purchase operation unavailable.";
+        status.Text = result.Message ?? ShopUi.Text("Purchase operation unavailable.", "खरीद का काम अभी नहीं हो सका।");
         return false;
     }
 
@@ -74,8 +74,8 @@ internal sealed partial class PurchaseWindow : Window
     private void Refresh()
     {
         basket.ItemsSource = rows.ToArray();
-        total.Text = scope.Currency + " " + ProductApplicationService.FormatPrice(Total);
-        lineCount.Text = rows.Count + " lines";
+        total.Text = (scope.Currency == "INR" ? "₹" : scope.Currency + " ") + ProductApplicationService.FormatPrice(Total);
+        lineCount.Text = rows.Count + ShopUi.Text(" lines", " सामान");
         refreshingPayment = true;
         try
         {
@@ -93,10 +93,10 @@ internal sealed partial class PurchaseWindow : Window
         {
             long paid = QuantityConversion.ParseScaled(cash.Text, 100, QuantityConversion.MaximumLinePaise) +
                 QuantityConversion.ParseScaled(upi.Text, 100, QuantityConversion.MaximumLinePaise);
-            balance.Text = paid > Total ? "Payment exceeds total by " + ProductApplicationService.FormatPrice(paid - Total) :
-                "Remaining to pay: " + scope.Currency + " " + ProductApplicationService.FormatPrice(Total - paid);
+            balance.Text = paid > Total ? ShopUi.Text("Payment exceeds total by ", "कुल खरीद से ज्यादा दिए: ") + ProductApplicationService.FormatPrice(paid - Total) :
+                ShopUi.Text("Remaining to pay: ", "पैसे देने बाकी: ") + scope.Currency + " " + ProductApplicationService.FormatPrice(Total - paid);
         }
-        catch (ArgumentException) { balance.Text = "Enter valid payment amounts."; }
+        catch (ArgumentException) { balance.Text = ShopUi.Text("Enter valid payment amounts.", "सही भुगतान राशि भरें।"); }
     }
 
     private (long Ticks, long Cost, long BaseTicks, long Amount) ReadLineAmounts(
@@ -120,12 +120,12 @@ internal sealed partial class PurchaseWindow : Window
             var unit = choice.Source;
             var baseUnit = selected.Units.Single(u => u.IsBase);
             var (_, _, baseTicks, amount) = ReadLineAmounts(unit, baseUnit);
-            linePreview.Text = "Line total: " + scope.Currency + " " + ProductApplicationService.FormatPrice(amount) +
+            linePreview.Text = ShopUi.Text("Line total: ", "सामान की रकम: ") + scope.Currency + " " + ProductApplicationService.FormatPrice(amount) +
                 " • " + QuantityConversion.FormatQuantity((decimal)baseTicks / baseUnit.TicksPerUnit) +
                 " " + baseUnit.UnitCode;
         }
-        catch (ArgumentException) { linePreview.Text = "Check quantity and purchase rate."; }
-        catch (InvalidOperationException) { linePreview.Text = "Check unit and quantity."; }
+        catch (ArgumentException) { linePreview.Text = ShopUi.Text("Check quantity and purchase rate.", "मात्रा और खरीद भाव जांचें।"); }
+        catch (InvalidOperationException) { linePreview.Text = ShopUi.Text("Check unit and quantity.", "इकाई और मात्रा जांचें।"); }
     }
 
     private async Task LoadItemInfoAsync()
@@ -139,12 +139,16 @@ internal sealed partial class PurchaseWindow : Window
         if (!Accepted(result) || result.Value is not { } info) return;
         currentInfo = info;
         itemInfo.Text = info.LastRatePaise is long last
-            ? "Last rate: " + scope.Currency + " " + ProductApplicationService.FormatPrice(last) + " • " + info.LastDate +
+            ? ShopUi.Text("Last rate: ", "पिछला खरीद भाव: ") + scope.Currency + " " + ProductApplicationService.FormatPrice(last) + " • " + info.LastDate +
                 (string.IsNullOrEmpty(info.LastSupplier) ? "" : " • " + info.LastSupplier)
-            : "No previous purchase for this unit.";
+            : ShopUi.Text("No previous purchase for this unit.", "इस इकाई में पहले खरीद नहीं हुई।");
         if (info.Stock is decimal stock)
-            itemInfo.Text += "\nCurrent stock: " + QuantityConversion.FormatQuantity(stock) + " " + info.BaseUnit;
+            itemInfo.Text += ShopUi.Text("\nCurrent stock: ", "\nबचा माल: ") + QuantityConversion.FormatQuantity(stock) + " " + info.BaseUnit;
         useLastRate.IsEnabled = info.LastRatePaise.HasValue;
+        // Only suggest the previous rate for the exact selected unit and when
+        // the operator has not entered a rate or loaded an existing line.
+        if (string.IsNullOrWhiteSpace(rate.Text) && info.LastRatePaise is long suggested)
+            rate.Text = ProductApplicationService.FormatPrice(suggested);
     }
 
     private async void UnitChanged(object sender, SelectionChangedEventArgs e)
@@ -165,15 +169,15 @@ internal sealed partial class PurchaseWindow : Window
         selected = null;
         products.ItemsSource = null;
         units.ItemsSource = null;
-        selection.Text = "Select product";
+        selection.Text = ShopUi.Text("Select product", "सामान चुनें");
         currentInfo = null; useLastRate.IsEnabled = false; itemInfo.Text = ""; rate.Clear();
         UpdateLinePreview();
         var result = await workspace.SearchProductsAsync(search.Text);
         if (Accepted(result))
         {
             products.ItemsSource = result.Value.ToArray();
-            status.Text = result.Value.Count == 0 ? "No matching products. Try another search." :
-                result.Value.Count + " matching products";
+            status.Text = result.Value.Count == 0 ? ShopUi.Text("No matching products. Try another search.", "सामान नहीं मिला। दूसरा नाम खोजें।") :
+                result.Value.Count + ShopUi.Text(" matching products", " सामान मिले");
         }
     }
 
@@ -222,7 +226,9 @@ internal sealed partial class PurchaseWindow : Window
             if (index < 0) rows.Add(row);
             else rows[index] = row;
             Refresh();
-            status.Text = "Item added. " + (paymentEdited ? "Review payment amounts before saving." : "Search the next item.");
+            basket.SelectedItem = row;
+            basket.ScrollIntoView(row);
+            status.Text = ShopUi.Text("Item added. ", "सामान जुड़ गया। ") + (paymentEdited ? ShopUi.Text("Review payment amounts before saving.", "सेव करने से पहले भुगतान जांचें।") : ShopUi.Text("Search the next item.", "अगला सामान खोजें।"));
             PageElements.FocusAndSelect(search);
         }
         catch (ArgumentException ex) { status.Text = ex.Message; }
@@ -244,7 +250,7 @@ internal sealed partial class PurchaseWindow : Window
             quantity.Text = QuantityConversion.FormatQuantity(row.Quantity);
             rate.Text = row.Rate;
             await LoadItemInfoAsync();
-            status.Text = "Change quantity or rate, then select Add / update line.";
+            status.Text = ShopUi.Text("Change quantity or rate, then select Add / update line.", "मात्रा या भाव बदलें, फिर बिल में जोड़ें / बदलें दबाएं।");
         });
         if (!AccessDenied) quantity.Focus();
     }
@@ -264,14 +270,22 @@ internal sealed partial class PurchaseWindow : Window
             if (Accepted(result))
             {
                 suppliers.ItemsSource = result.Value.Take(50).Select(p => new SupplierChoice(p)).ToArray();
-                status.Text = result.Value.Count == 0 ? "No active matching supplier." :
-                    result.Value.Count > 50 ? "Refine supplier search." : "Select a supplier.";
+                status.Text = result.Value.Count == 0 ? ShopUi.Text("No active matching supplier.", "सप्लायर नहीं मिला।") :
+                    result.Value.Count > 50 ? ShopUi.Text("Refine supplier search.", "पूरा नाम या नंबर खोजें।") : ShopUi.Text("Select a supplier.", "सप्लायर चुनें।");
             }
         });
         if (!AccessDenied && suppliers.Items.Count > 0)
         {
-            suppliers.Focus();
-            suppliers.IsDropDownOpen = true;
+            if (suppliers.Items.Count == 1)
+            {
+                suppliers.SelectedIndex = 0;
+                search.Focus();
+            }
+            else
+            {
+                suppliers.Focus();
+                suppliers.IsDropDownOpen = true;
+            }
         }
     }
     private void SupplierClearClick(object sender, RoutedEventArgs e)
@@ -307,19 +321,19 @@ internal sealed partial class PurchaseWindow : Window
     private async void SaveClick(object sender, RoutedEventArgs e) => await RunAsync(async () =>
     {
         if (!await ResolveAsync()) return;
-        if (rows.Count == 0) throw new ArgumentException("Add purchase items first.");
+        if (rows.Count == 0) throw new ArgumentException(ShopUi.Text("Add purchase items first.", "पहले खरीद का सामान जोड़ें।"));
         long cashAmount = QuantityConversion.ParseScaled(cash.Text, 100, QuantityConversion.MaximumLinePaise);
         long upiAmount = QuantityConversion.ParseScaled(upi.Text, 100, QuantityConversion.MaximumLinePaise);
         bool isCredit = cashAmount + upiAmount < Total;
         long? supplier = (suppliers.SelectedItem as SupplierChoice)?.Source.Id;
         if (isCredit && (!scope.Modules.HasFlag(ShopModules.SupplierPayables) || credit.IsChecked != true || supplier is null))
-            throw new ArgumentException("Confirm supplier payable and select an active supplier.");
+            throw new ArgumentException(ShopUi.Text("Confirm supplier payable and select an active supplier.", "सप्लायर चुनें और बाकी भुगतान की पुष्टि करें।"));
         if (!string.IsNullOrWhiteSpace(reference.Text) && supplier is null)
-            throw new ArgumentException("Select supplier for invoice reference.");
+            throw new ArgumentException(ShopUi.Text("Select supplier for invoice reference.", "बिल नंबर के लिए सप्लायर चुनें।"));
         var quote = SaleSettlement.Calculate(Total, cashAmount, upiAmount, cashAmount, isCredit, upiConfirmed.IsChecked == true);
         if (!ActionFeedback.Confirm(this, "Save purchase " + scope.Currency + " " + ProductApplicationService.FormatPrice(Total) +
             "?\nCash: " + ProductApplicationService.FormatPrice(cashAmount) + "\nUPI: " + ProductApplicationService.FormatPrice(upiAmount) + "\nPayable: " + ProductApplicationService.FormatPrice(quote.OutstandingPaise),
-            "Confirm purchase")) return;
+            ShopUi.Text("Confirm purchase", "खरीद की पुष्टि"))) return;
         var result = await workspace.PostPurchaseAsync(scope, rows.Select(r => r.Input).ToArray(), Total,
             supplier, reference.Text, cashAmount, upiAmount, upiConfirmed.IsChecked == true, isCredit);
         if (Accepted(result) && result.Value is { } pending) await FinishAsync(pending, fresh: true);
@@ -334,9 +348,9 @@ internal sealed partial class PurchaseWindow : Window
         {
             historyLoaded = true;
             history.ItemsSource = result.Value.Select(r => new HistoryRow(r)).ToArray();
-            historySummary.Text = result.Value.Count == 0 ? "No purchases recorded." : result.Value.Count + " recent purchases";
+            historySummary.Text = result.Value.Count == 0 ? ShopUi.Text("No purchases recorded.", "अभी कोई खरीद नहीं है।") : result.Value.Count + ShopUi.Text(" recent purchases", " पुरानी खरीद");
         }
-        else historySummary.Text = "Purchase history unavailable.";
+        else historySummary.Text = ShopUi.Text("Purchase history unavailable.", "पुरानी खरीद नहीं दिख सकी।");
     }
     private async void HistoryClick(object sender, RoutedEventArgs e) => await RunAsync(HistoryAsync);
     private void KeyboardShortcut(object sender, KeyEventArgs e)
@@ -360,16 +374,21 @@ internal sealed partial class PurchaseWindow : Window
         else if (e.Key == Key.Enter && (quantity.IsKeyboardFocusWithin || rate.IsKeyboardFocusWithin))
         {
             e.Handled = true;
-            if (quantity.IsKeyboardFocusWithin) rate.Focus(); else AddClick(sender, e);
+            if (quantity.IsKeyboardFocusWithin) PageElements.FocusAndSelect(rate);
+            else AddClick(sender, e);
         }
         else if (e.Key == Key.Enter && supplierSearch.IsKeyboardFocusWithin) { e.Handled = true; SupplierSearchClick(sender, e); }
     }
     private void CloseClick(object sender, RoutedEventArgs e) { if (!busy) Close(); }
 
     private sealed record UnitChoice(StagedProductUnit Source)
-    { public string Label => Source.UnitCode + " (" + Source.Numerator + "/" + Source.Denominator + ")"; }
+    {
+        public string Label => Source.IsBase ? Source.UnitCode :
+            Source.UnitCode + " (" + QuantityConversion.FormatQuantity((decimal)Source.Numerator / Source.Denominator) +
+            ShopUi.Text(" base units)", " मूल इकाई)");
+    }
     private sealed record SupplierChoice(PartyContact Source)
-    { public string Label => Source.Name + " • " + (Source.Phone ?? "No phone") + " • #" + Source.Id; }
+    { public string Label => Source.Name + " • " + (Source.Phone ?? ShopUi.Text("No phone", "मोबाइल नहीं")) + " • #" + Source.Id; }
     private sealed record PurchaseRow(ReceiptInput Input, string Name, string Unit, decimal Quantity, long AmountPaise)
     { public string Rate => ProductApplicationService.FormatPrice(Input.UnitCostPaise ?? 0); public string Amount => ProductApplicationService.FormatPrice(AmountPaise); }
     private sealed record HistoryRow(InvoiceListRow Source)

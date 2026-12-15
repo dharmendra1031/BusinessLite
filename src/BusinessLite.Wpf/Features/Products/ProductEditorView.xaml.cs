@@ -15,6 +15,7 @@ internal sealed partial class ProductEditorView : UserControl
     internal Button productCancel { get; } = new() { Content = "Cancel" };
 
     private ProductEditorViewModel ViewModel => (ProductEditorViewModel)DataContext;
+    private string editorCurrency = "";
 
     public ProductEditorView()
     {
@@ -44,7 +45,11 @@ internal sealed partial class ProductEditorView : UserControl
 
     internal void Render(StackPanel body, StagedProduct? row, string currency, bool allowInventory)
     {
+        editorCurrency = currency == "INR" ? "₹" : currency;
         ViewModel.Begin(row, allowInventory);
+        pieceShortcut.Content = ShopUi.Text("Piece", "पीस");
+        kgShortcut.Content = ShopUi.Text("Kilogram", "किलो");
+        litreShortcut.Content = ShopUi.Text("Litre", "लीटर");
         detailsTitle.Text = ShopUi.Text("Product details", "सामान की जानकारी");
         detailsHint.Text = ShopUi.Text("Name and base unit are required.", "सामान का नाम और बेचने की इकाई चुनें।");
         nameLabel.Text = ShopUi.Text("Product name *", "सामान का नाम *");
@@ -74,11 +79,40 @@ internal sealed partial class ProductEditorView : UserControl
         priceLabel.Text = row is null
             ? ShopUi.Text($"Selling price ({currency}, optional)", $"एक इकाई का भाव ({currency}, जरूरी नहीं)")
             : ShopUi.Text($"Price per {row.BaseUnitCode} ({currency}, optional)", $"एक {row.BaseUnitCode} का भाव ({currency}, जरूरी नहीं)");
+        UpdatePriceLabel();
         AutomationProperties.SetName(productPrice, priceLabel.Text);
         productPrice.MaxWidth = creating ? 294 : 500;
 
         ResizeFor(body);
         body.Children.Add(this);
+    }
+
+    private void UnitShortcutClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string code } && ViewModel.EditingProduct is null &&
+            ViewModel.Units.FirstOrDefault(u => u.Code == code) is { } unit)
+        {
+            productUnit.SelectedItem = unit;
+            PageElements.FocusAndSelect(productPrice);
+        }
+    }
+
+    private void UnitSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdatePriceLabel();
+
+    private void UpdatePriceLabel()
+    {
+        if (priceLabel is null || DataContext is not ProductEditorViewModel model ||
+            model.EditingProduct is not null || productUnit.SelectedItem is not StandardUnit unit) return;
+        string label = unit.Code switch
+        {
+            "PCS" => ShopUi.Text("piece", "पीस"),
+            "KG" => ShopUi.Text("kilogram", "किलो"),
+            "LTR" => ShopUi.Text("litre", "लीटर"),
+            _ => unit.Code
+        };
+        priceLabel.Text = ShopUi.Text("Price per ", "एक ") + label +
+            ShopUi.Text(" (" + editorCurrency + ", optional)", " का बिक्री भाव (" + editorCurrency + ", जरूरी नहीं)");
+        AutomationProperties.SetName(productPrice, priceLabel.Text);
     }
 
     internal void ResizeFor(StackPanel body)

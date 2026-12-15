@@ -71,7 +71,12 @@
                          Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
                 <TextBlock x:Name="unitLabel" Text="Base stock unit *" Style="{StaticResource FieldLabel}" />
-                <ComboBox x:Name="productUnit"
+                <WrapPanel Margin="0,0,0,4">
+                    <Button x:Name="pieceShortcut" Tag="PCS" Content="PCS" Click="UnitShortcutClick" MinHeight="40" Style="{StaticResource CommonButton}" />
+                    <Button x:Name="kgShortcut" Tag="KG" Content="KG" Click="UnitShortcutClick" MinHeight="40" Style="{StaticResource CommonButton}" />
+                    <Button x:Name="litreShortcut" Tag="LTR" Content="LTR" Click="UnitShortcutClick" MinHeight="40" Style="{StaticResource CommonButton}" />
+                </WrapPanel>
+                <ComboBox x:Name="productUnit" SelectionChanged="UnitSelectionChanged"
                           Style="{StaticResource EditorField}"
                           AutomationProperties.Name="Base stock unit *"
                           ItemsSource="{Binding Units, Mode=OneWay}"
