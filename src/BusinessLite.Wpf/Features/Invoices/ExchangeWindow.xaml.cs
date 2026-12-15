@@ -114,8 +114,9 @@ internal sealed partial class ExchangeWindow : Window
             var result = await workspace.ReadExchangeProductAsync(scope, row.Id);
             if (!Accept(result) || result.Value is not { } product) return;
             selected = product;
-            units.ItemsSource = product.Units;
-            units.SelectedItem = product.Units.Single(x => x.IsBase);
+            var baseUnit = product.Units.Single(x => x.IsBase);
+            units.ItemsSource = product.Units.Select(u => new PackingChoice(u, baseUnit.UnitCode)).ToArray();
+            units.SelectedItem = units.Items.Cast<PackingChoice>().Single(x => x.Source.IsBase);
             quantity.Text = "1";
         }
         finally { SetBusy(false); }
@@ -123,7 +124,7 @@ internal sealed partial class ExchangeWindow : Window
 
     private void AddClick(object sender, RoutedEventArgs e)
     {
-        if (!Ready || selected is null || units.SelectedItem is not StagedProductUnit unit) return;
+        if (!Ready || selected is null || units.SelectedItem is not PackingChoice { Source: var unit }) return;
         try
         {
             cart.Add(selected.Select(unit.Id), QuantityConversion.ParseScaled(quantity.Text, unit.TicksPerUnit, QuantityConversion.MaximumQuantityTicks));
@@ -191,10 +192,15 @@ internal sealed partial class ExchangeWindow : Window
         finally { SetBusy(false); }
     }
 
+    private sealed record PackingChoice(StagedProductUnit Source, string BaseCode)
+    {
+        public string Label => Source.Label(BaseCode);
+    }
+
     private sealed record CartRow(PosPreviewLine Source)
     {
         public string Name => Source.Match.ProductName;
-        public string Unit => Source.Match.Unit.DisplayLabel;
+        public string Unit => Source.Match.UnitLabel;
         public string Quantity => QuantityConversion.FormatQuantity((decimal)Source.QuantityTicks / Source.Match.Unit.TicksPerUnit);
         public string Amount => ProductApplicationService.FormatPrice(Source.GrossPaise);
     }

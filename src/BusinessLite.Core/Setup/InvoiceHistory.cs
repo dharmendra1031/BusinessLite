@@ -16,7 +16,11 @@ internal sealed record OrderRegisterPage(IReadOnlyList<OrderRegisterRow> Rows, l
 {
     public long Balance => Total - Received;
 }
-internal sealed record InvoiceLine(int Number, string Name, decimal Quantity, string Unit, long RatePaise, long TotalPaise);
+internal sealed record InvoiceLine(int Number, string Name, decimal Quantity, string Unit, long RatePaise, long TotalPaise,
+    string? PackingLabel = null)
+{
+    public string DisplayUnit => PackingLabel ?? Unit;
+}
 internal sealed record InvoiceSnapshot(string Merchant, string Address, string Phone, string Number, string Date,
     string Currency, string Customer, string Layout, long Subtotal, long Discount, long Total,
     long Cash, long Upi, long Tender, long Change, long Outstanding, string DueDate,
@@ -242,10 +246,13 @@ public sealed partial class OwnerPreviewSession
             cmd.Parameters.RemoveAt("$l");
             cmd.CommandText = """
                 SELECT dl.LineNo,dl.ProductNameSnapshot,dl.QuantityTicks,u.TicksPerUnit,dl.UnitCodeSnapshot,
-                    dl.RatePaise,dl.NetPaise,dl.GrossPaise
+                    dl.RatePaise,dl.NetPaise,dl.GrossPaise,dl.ConversionNumerator,dl.ConversionDenominator,pu.IsBase,bu.Code
                 FROM DocumentLines dl JOIN ProductUnits pu ON pu.BusinessId=dl.BusinessId
                     AND pu.BusinessProductId=dl.BusinessProductId AND pu.Id=dl.ProductUnitId
                 JOIN Units u ON u.Id=pu.UnitId
+                JOIN BusinessProducts bp ON bp.BusinessId=dl.BusinessId AND bp.Id=dl.BusinessProductId
+                JOIN Products p ON p.Id=bp.ProductId
+                JOIN Units bu ON bu.Id=p.BaseUnitId
                 WHERE dl.BusinessId=$b AND dl.DocumentId=$id ORDER BY dl.LineNo;
                 """;
             var lines = new List<InvoiceLine>();
@@ -254,8 +261,10 @@ public sealed partial class OwnerPreviewSession
             {
                 while (row.Read())
                 {
+                    var historicalUnit = new StagedProductUnit(row.GetString(4), row.GetInt64(8), row.GetInt64(9),
+                        row.GetInt64(10) == 1, row.GetInt32(3));
                     lines.Add(new(row.GetInt32(0), row.GetString(1), (decimal)row.GetInt64(2) / row.GetInt64(3),
-                        row.GetString(4), row.GetInt64(5), row.GetInt64(6)));
+                        row.GetString(4), row.GetInt64(5), row.GetInt64(6), historicalUnit.IsBase ? null : historicalUnit.Label(row.GetString(11))));
                     gross = checked(gross + row.GetInt64(7));
                 }
             }

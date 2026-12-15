@@ -104,7 +104,7 @@ internal static class InvoiceRenderer
                 invoice.Discount / 100m, string.Join("\n", payment), invoice.RoundOffPaise / 100m);
             foreach (var line in invoice.Lines)
                 data.Tables["InvoiceLines"]!.Rows.Add(line.Number, line.Name, line.Quantity,
-                    line.RatePaise / 100m, line.TotalPaise / 100m, line.Unit);
+                    line.RatePaise / 100m, line.TotalPaise / 100m, line.DisplayUnit);
             return data;
         }
         catch { data.Dispose(); throw; }

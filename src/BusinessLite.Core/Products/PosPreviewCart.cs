@@ -9,7 +9,8 @@ public sealed record PosPreviewProduct(long Id, string Name, long Revision, long
     public StagedBarcodeMatch Select(long unitId)
     {
         var unit = Units.Single(u => u.Id == unitId);
-        return new(Id, Name, "", unit, Revision, BasePrice, Units.Single(u => u.IsBase).TicksPerUnit);
+        var baseUnit = Units.Single(u => u.IsBase);
+        return new(Id, Name, "", unit, Revision, BasePrice, baseUnit.TicksPerUnit, baseUnit.UnitCode);
     }
 }
 

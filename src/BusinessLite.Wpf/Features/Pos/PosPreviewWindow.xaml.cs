@@ -325,7 +325,7 @@ internal sealed partial class PosPreviewWindow : Window
 
     private (StagedProductUnit Unit, long Ticks)? ReadQuantityDialog(string name,
         IReadOnlyList<StagedProductUnit> choices, StagedProductUnit initial, string initialQuantity,
-        Func<StagedProductUnit, long, long?> quote, bool adding)
+        Func<StagedProductUnit, long, long?> quote, bool adding, string? baseCode = null)
     {
         var dialog = new Window
         {
@@ -343,11 +343,12 @@ internal sealed partial class PosPreviewWindow : Window
         var panel = new StackPanel { Margin = new Thickness(18) };
         panel.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, FontSize = 20, TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(new TextBlock { Text = ShopUi.Text("Unit", "इकाई"), Margin = new Thickness(0, 12, 0, 4) });
+        var displayed = choices.Select(u => new PosUnitDisplay(u, baseCode ?? choices.FirstOrDefault(b => b.IsBase)?.UnitCode)).ToArray();
         var unitBox = new ComboBox
         {
-            ItemsSource = choices,
-            DisplayMemberPath = "DisplayLabel",
-            SelectedItem = initial,
+            ItemsSource = displayed,
+            DisplayMemberPath = "Label",
+            SelectedItem = displayed.Single(u => u.Source.Id == initial.Id),
             IsEnabled = choices.Count > 1,
             MinHeight = 42,
             Style = (Style)FindResource("CommonComboBox")
@@ -388,7 +389,8 @@ internal sealed partial class PosPreviewWindow : Window
             confirm.IsEnabled = false;
             try
             {
-                if (unitBox.SelectedItem is not StagedProductUnit unit) return;
+                if (unitBox.SelectedItem is not PosUnitDisplay choice) return;
+                var unit = choice.Source;
                 long ticks = QuantityConversion.ParseScaled(amount.Text, unit.TicksPerUnit, QuantityConversion.MaximumQuantityTicks);
                 if (ticks <= 0) throw new ArgumentException(ShopUi.Text("Enter quantity greater than zero.", "मात्रा शून्य से अधिक भरें।"));
                 long gross = quote(unit, ticks) ?? throw new ArgumentException(ShopUi.Text("Set a selling price first.", "पहले भाव भरें।"));
@@ -406,7 +408,7 @@ internal sealed partial class PosPreviewWindow : Window
         void RefreshShortcuts()
         {
             shortcuts.Children.Clear();
-            if (unitBox.SelectedItem is not StagedProductUnit unit || unit.UnitCode is not ("KG" or "G")) return;
+            if (unitBox.SelectedItem is not PosUnitDisplay { Source: { UnitCode: "KG" or "G" } unit }) return;
             foreach (int grams in new[] { 100, 250, 500, 750, 1000 })
             {
                 decimal value = unit.UnitCode == "KG" ? grams / 1000m : grams;
@@ -455,7 +457,7 @@ internal sealed partial class PosPreviewWindow : Window
         {
             var line = cart.Lines[index];
             var choice = ReadQuantityDialog(row.Name, [line.Match.Unit], line.Match.Unit, row.Quantity,
-                (_, ticks) => line.Match.QuoteGross(ticks), adding: false);
+                (_, ticks) => line.Match.QuoteGross(ticks), adding: false, baseCode: line.Match.BaseUnitCode);
             if (choice is { } picked)
             {
                 cart.ChangeQuantity(index, picked.Ticks);
@@ -1384,14 +1386,14 @@ internal sealed partial class PosPreviewWindow : Window
         public string AddLabel => ShopUi.Text("Add ", "बिल में जोड़ें: ") + Name;
         public string OptionsLabel => ShopUi.Text("Unit / quantity", "इकाई / मात्रा");
     }
-    private sealed record PosUnitDisplay(StagedProductUnit Source, string BaseCode)
+    private sealed record PosUnitDisplay(StagedProductUnit Source, string? BaseCode)
     {
         public string Label => Source.Label(BaseCode);
     }
     private sealed record PosLineDisplay(PosPreviewLine Source)
     {
         public string Name => Source.Match.ProductName;
-        public string Unit => Source.Match.Unit.DisplayLabel;
+        public string Unit => Source.Match.UnitLabel;
         public string Rate
         {
             get

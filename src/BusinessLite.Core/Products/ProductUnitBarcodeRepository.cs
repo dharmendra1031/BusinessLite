@@ -4,8 +4,9 @@ using Microsoft.Data.Sqlite;
 namespace BusinessLite.Core.Products;
 
 public sealed record StagedBarcodeMatch(long ProductId, string ProductName, string Barcode,
-    StagedProductUnit Unit, long ProductRevision, long? BaseSellingPricePaise = null, int BaseTicksPerUnit = 1)
+    StagedProductUnit Unit, long ProductRevision, long? BaseSellingPricePaise = null, int BaseTicksPerUnit = 1, string? BaseUnitCode = null)
 {
+    public string UnitLabel => Unit.Label(BaseUnitCode);
     public long? QuoteGross(long quantityTicks) => UnitSellingPrice.CalculateGross(
         Unit, quantityTicks, BaseTicksPerUnit, BaseSellingPricePaise);
 }
@@ -110,7 +111,7 @@ internal static partial class ProductRepository
             SELECT bp.Id,bp.DisplayName,pc.CodeKey,u.Code,pu.Numerator,pu.Denominator,
                 pu.IsBase,u.TicksPerUnit,pu.Id,bp.Revision,
                 CASE WHEN pu.IsBase=0 THEN pu.SellingPricePaise ELSE NULL END,
-                bp.SellingPricePaise,bu.TicksPerUnit
+                bp.SellingPricePaise,bu.TicksPerUnit,bu.Code
             FROM ProductCodes pc
             JOIN BusinessProducts bp ON bp.BusinessId=pc.BusinessId AND bp.Id=pc.BusinessProductId
             JOIN Products p ON p.Id=bp.ProductId
@@ -129,6 +130,6 @@ internal static partial class ProductRepository
             new StagedProductUnit(row.GetString(3), row.GetInt64(4), row.GetInt64(5),
                 row.GetInt64(6) == 1, row.GetInt32(7), row.GetInt64(8),
                 row.IsDBNull(10) ? null : row.GetInt64(10)), row.GetInt64(9),
-            row.IsDBNull(11) ? null : row.GetInt64(11), row.GetInt32(12));
+            row.IsDBNull(11) ? null : row.GetInt64(11), row.GetInt32(12), row.GetString(13));
     }
 }

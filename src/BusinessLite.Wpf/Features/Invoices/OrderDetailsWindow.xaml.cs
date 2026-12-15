@@ -191,7 +191,7 @@ internal sealed partial class OrderDetailsWindow : Window
     {
         public string Name => Source.Name;
         public decimal Quantity => Source.Quantity;
-        public string Unit => Source.Unit;
+        public string Unit => Source.DisplayUnit;
         public bool Returned => State.Remaining == 0;
         public string Remaining => QuantityConversion.FormatQuantity((decimal)State.Remaining / State.Scale);
     }
