@@ -47,6 +47,14 @@ internal sealed partial class ProductEditorView : UserControl
     {
         editorCurrency = currency == "INR" ? "₹" : currency;
         ViewModel.Begin(row, allowInventory);
+        ClearClassification();
+        classification.Header = ShopUi.Text("Category and brand (optional)", "सामान का वर्ग और कंपनी (जरूरी नहीं)");
+        categoryHint.Text = ShopUi.Text("Existing names are reused; new names are created with the product. Fill parent levels first.",
+            "पुराने नाम फिर इस्तेमाल होंगे। नया नाम सामान के साथ बन जाएगा। पहले ऊपर का वर्ग भरें।");
+        groupLabel.Text = ShopUi.Text("Group", "मुख्य वर्ग (जैसे राशन)");
+        subGroupLabel.Text = ShopUi.Text("Sub group", "उपवर्ग (जैसे दालें)");
+        categoryLabel.Text = ShopUi.Text("Category", "श्रेणी (जैसे अरहर)");
+        brandLabel.Text = ShopUi.Text("Brand / company", "ब्रांड / कंपनी");
         pieceShortcut.Content = ShopUi.Text("Piece", "पीस");
         kgShortcut.Content = ShopUi.Text("Kilogram", "किलो");
         litreShortcut.Content = ShopUi.Text("Litre", "लीटर");
@@ -126,11 +134,29 @@ internal sealed partial class ProductEditorView : UserControl
     internal void Reset()
     {
         ViewModel.Reset();
+        ClearClassification();
         productTrack.Visibility = Visibility.Collapsed;
     }
 
     internal ProductDraftValidation ValidateDraft() => ViewModel.ValidateDraft();
-    internal NewStagedProduct? CreateInput(long? pricePaise) => ViewModel.CreateInput(pricePaise);
+    private void ClearClassification()
+    {
+        productGroup.Clear();
+        productSubGroup.Clear();
+        productCategory.Clear();
+        productBrand.Clear();
+        classification.IsExpanded = false;
+    }
+
+    internal NewStagedProduct? CreateInput(long? pricePaise)
+    {
+        var input = ViewModel.CreateInput(pricePaise);
+        return input is null ? null : input with
+        {
+            CategoryPath = [productGroup.Text, productSubGroup.Text, productCategory.Text],
+            Brand = productBrand.Text
+        };
+    }
 
     internal Control FieldFor(ProductField field)
     {

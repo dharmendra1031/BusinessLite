@@ -66,6 +66,7 @@ internal static class StagedProductTests
         using var check = db.CreateCommand(); check.CommandText = "PRAGMA foreign_key_check;";
         Check(check.ExecuteScalar() is null, "Catalogue foreign keys");
         QuantityConversionTests.Run();
+        CategoryProductTests(folder);
         AlternateUnitTests(folder);
         DynamicUnitTests(folder);
         BarcodeTests(folder);
@@ -83,6 +84,40 @@ internal static class StagedProductTests
         void Execute(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
         long Scalar(string sql) { using var cmd = db.CreateCommand(); cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }
     }
+    private static void CategoryProductTests(string folder)
+    {
+        string path = Path.Combine(folder, "category-products.db");
+        const string dev = "Synthetic-Developer-123", pw = "Synthetic-Owner-456";
+        DeveloperSetup.Commission(path, "developer", "Developer", dev);
+        long a = DeveloperSetup.StageBusiness(path, "developer", dev, "Kirana", "Retail", ShopProfile.FullRetail, "owner", "Owner", pw);
+        long b = DeveloperSetup.StageBusiness(path, "developer", dev, "Other", "Retail", ShopProfile.FullRetail, "owner", "", pw, true);
+        using var session = OwnerAccess.SignIn(path, "owner", pw);
+        var x = session.ListBusinesses().Single(s => s.BusinessId == a);
+        var y = session.ListBusinesses().Single(s => s.BusinessId == b);
+        long dal = session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision,
+            new("Arhar special", "KG", 14000, true, CategoryPath: ["Ration", "Dal", "Arhar"], Brand: "Local"));
+        long second = session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision,
+            new("Arhar medium", "KG", 13000, true, CategoryPath: ["ration", "DAL", "Arhar"]));
+        var products = session.SearchStagedProducts(a, x.LocationId);
+        var first = products.Single(p => p.Id == dal);
+        Check(first.CategoryId.HasValue && first.Brand == "Local" &&
+            products.Single(p => p.Id == second).CategoryId == first.CategoryId, "Category path reused and brand persisted");
+        long other = session.CreateStagedProduct(b, y.LocationId, y.SettingsRevision,
+            new("Arhar", "KG", 14000, CategoryPath: ["Ration", "Dal", "Arhar"]));
+        Check(session.SearchStagedProducts(b, y.LocationId).Single(p => p.Id == other).CategoryId != first.CategoryId,
+            "Category path isolated per business");
+        Reject<ArgumentException>(() => session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision,
+            new("Bad", "KG", 100, CategoryPath: ["New group", "Dal"])), "Existing category cannot move to another parent");
+        Reject<ArgumentException>(() => session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision,
+            new("Bad", "KG", 100, CategoryPath: ["", "Dal"])), "Missing parent rejected");
+        using var db = LocalDatabase.Open(path);
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM Categories;";
+        Check(Convert.ToInt64(cmd.ExecuteScalar()) == 6, "Category path creation is atomic and failed parent creation rolled back");
+        cmd.CommandText = "SELECT COUNT(*) FROM Documents;";
+        Check(Convert.ToInt64(cmd.ExecuteScalar()) == 0, "Classification does not post invoices");
+    }
+
     private static void AlternateUnitTests(string folder)
     {
         string path = Path.Combine(folder, "alternate-units.db");

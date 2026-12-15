@@ -24,22 +24,25 @@ internal static partial class ProductRepository
     {
         long businessId = scope.BusinessId;
         CheckCodeAvailability(db, tx, businessId, sku, barcode);
+        long? categoryId = ResolveCategoryPath(db, tx, scope, input.CategoryPath);
         long unitId = EnsureStandardUnit(db, tx, unit);
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "INSERT INTO Products(Name,BaseUnitId) VALUES($name,$unit) RETURNING Id;";
+        cmd.CommandText = "INSERT INTO Products(Name,BaseUnitId,Brand) VALUES($name,$unit,$brand) RETURNING Id;";
         cmd.Parameters.AddWithValue("$name", name); cmd.Parameters.AddWithValue("$unit", Convert.ToInt64(unitId));
+        cmd.Parameters.AddWithValue("$brand", (object?)input.Brand ?? DBNull.Value);
         long productId = Convert.ToInt64(cmd.ExecuteScalar());
         cmd.Parameters.Clear();
         cmd.CommandText = """
-            INSERT INTO BusinessProducts(BusinessId,ProductId,DisplayName,SearchKey,SkuKey,SellingPricePaise,TrackStock)
-            VALUES($business,$product,$name,$key,$sku,$price,$track) RETURNING Id;
+            INSERT INTO BusinessProducts(BusinessId,ProductId,DisplayName,SearchKey,SkuKey,SellingPricePaise,TrackStock,CategoryId)
+            VALUES($business,$product,$name,$key,$sku,$price,$track,$category) RETURNING Id;
             """;
         cmd.Parameters.AddWithValue("$business", businessId); cmd.Parameters.AddWithValue("$product", productId);
         cmd.Parameters.AddWithValue("$name", name); cmd.Parameters.AddWithValue("$key", name.ToUpperInvariant());
         cmd.Parameters.AddWithValue("$sku", (object?)sku ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$price", (object?)input.SellingPricePaise ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$track", input.TrackStock ? 1 : 0);
+        cmd.Parameters.AddWithValue("$category", (object?)categoryId ?? DBNull.Value);
         long listingId = Convert.ToInt64(cmd.ExecuteScalar());
         cmd.Parameters.Clear();
         cmd.CommandText = """
@@ -230,7 +233,7 @@ internal static partial class ProductRepository
                 FROM ProductCodes WHERE BusinessId=$b AND BusinessProductId IN (SELECT Id FROM selected)
                 GROUP BY BusinessProductId
             )
-            SELECT bp.Id,bp.DisplayName,u.Code,bp.SellingPricePaise,bp.TrackStock,bp.SkuKey,bp.Revision,pc.CodeKey
+            SELECT bp.Id,bp.DisplayName,u.Code,bp.SellingPricePaise,bp.TrackStock,bp.SkuKey,bp.Revision,pc.CodeKey,bp.CategoryId,p.Brand
             FROM selected s JOIN BusinessProducts bp ON bp.Id=s.Id AND bp.BusinessId=$b
             JOIN Products p ON p.Id=bp.ProductId JOIN Units u ON u.Id=p.BaseUnitId
             LEFT JOIN first_codes fc ON fc.BusinessProductId=bp.Id
@@ -242,7 +245,8 @@ internal static partial class ProductRepository
         var result = new List<StagedProduct>();
         using var row = cmd.ExecuteReader();
         while (row.Read()) result.Add(new StagedProduct(row.GetInt64(0), row.GetString(1), row.GetString(2),
-            row.IsDBNull(3) ? null : row.GetInt64(3), row.GetInt64(4) == 1, row.IsDBNull(5) ? null : row.GetString(5), row.GetInt64(6), row.IsDBNull(7) ? null : row.GetString(7)));
+            row.IsDBNull(3) ? null : row.GetInt64(3), row.GetInt64(4) == 1, row.IsDBNull(5) ? null : row.GetString(5), row.GetInt64(6), row.IsDBNull(7) ? null : row.GetString(7),
+            row.IsDBNull(8) ? null : row.GetInt64(8), row.IsDBNull(9) ? null : row.GetString(9)));
         return result.AsReadOnly();
     }
 

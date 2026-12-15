@@ -82,6 +82,19 @@
                           ItemsSource="{Binding Units, Mode=OneWay}"
                           SelectedItem="{Binding Unit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
+                <Expander x:Name="classification" Header="Category and brand (optional)" Margin="0,10,0,2">
+                    <StackPanel>
+                        <TextBlock x:Name="categoryHint" Style="{StaticResource CardDescription}" Text="Existing names are reused; new names are created with the product. Fill parent levels first."/>
+                        <TextBlock x:Name="groupLabel" Text="Group" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="productGroup" MaxLength="200" Style="{StaticResource EditorField}" AutomationProperties.Name="Group"/>
+                        <TextBlock x:Name="subGroupLabel" Text="Sub group" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="productSubGroup" MaxLength="200" Style="{StaticResource EditorField}" AutomationProperties.Name="Sub group"/>
+                        <TextBlock x:Name="categoryLabel" Text="Category" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="productCategory" MaxLength="200" Style="{StaticResource EditorField}" AutomationProperties.Name="Category"/>
+                        <TextBlock x:Name="brandLabel" Text="Brand / company" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="productBrand" MaxLength="200" Style="{StaticResource EditorField}" AutomationProperties.Name="Brand"/>
+                    </StackPanel>
+                </Expander>
                 <Expander x:Name="identification" Header="Barcode / item code (optional)" Margin="0,10,0,2">
                     <StackPanel>
                 <TextBlock x:Name="skuLabel" Text="Item code / SKU" Style="{StaticResource FieldLabel}" />

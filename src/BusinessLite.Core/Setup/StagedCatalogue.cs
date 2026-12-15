@@ -12,9 +12,10 @@ public sealed record StandardUnit(string Code, string Name, string Dimension, in
 }
 public sealed record NewStagedProduct(string Name, string BaseUnitCode, long? SellingPricePaise,
     bool TrackStock = false, string? Sku = null, string? Barcode = null,
-    IReadOnlyList<AlternateUnitDraft>? AlternateUnits = null);
+    IReadOnlyList<AlternateUnitDraft>? AlternateUnits = null, IReadOnlyList<string>? CategoryPath = null,
+    string? Brand = null);
 public sealed record StagedProduct(long Id, string Name, string BaseUnitCode, long? SellingPricePaise,
-    bool TrackStock, string? Sku, long Revision, string? Barcode = null);
+    bool TrackStock, string? Sku, long Revision, string? Barcode = null, long? CategoryId = null, string? Brand = null);
 
 public sealed partial class OwnerPreviewSession
 {
@@ -82,6 +83,10 @@ public sealed partial class OwnerPreviewSession
         if (sku?.Length > 128) throw new ArgumentException("SKU is too long.");
         string? barcode = BarcodeNormalizer.Normalize(input.Barcode);
         var drafts = input.AlternateUnits?.ToArray();
+        var categoryPath = input.CategoryPath?.ToArray();
+        string? brand = string.IsNullOrWhiteSpace(input.Brand) ? null : input.Brand.Trim();
+        if (brand?.Length > 200) throw new ArgumentException("Brand name is too long.");
+        input = input with { CategoryPath = categoryPath, Brand = brand };
         return ExecuteCatalogueTransaction(businessId, locationId, expectedSettingsRevision, true, (db, tx, scope) =>
         {
             if (input.TrackStock && !scope.Modules.HasFlag(ShopModules.Inventory))
