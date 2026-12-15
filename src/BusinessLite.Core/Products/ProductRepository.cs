@@ -223,11 +223,17 @@ internal static partial class ProductRepository
             selected AS MATERIALIZED (
                 SELECT * FROM exact_matches UNION ALL SELECT * FROM name_matches
                 ORDER BY Priority,SearchKey,Id LIMIT $limit
+            ),
+            first_codes AS MATERIALIZED (
+                SELECT BusinessProductId,MIN(Id) AS CodeId
+                FROM ProductCodes WHERE BusinessId=$b AND BusinessProductId IN (SELECT Id FROM selected)
+                GROUP BY BusinessProductId
             )
-            SELECT bp.Id,bp.DisplayName,u.Code,bp.SellingPricePaise,bp.TrackStock,bp.SkuKey,bp.Revision,
-                (SELECT pc.CodeKey FROM ProductCodes pc WHERE pc.BusinessId=bp.BusinessId AND pc.BusinessProductId=bp.Id ORDER BY pc.Id LIMIT 1)
+            SELECT bp.Id,bp.DisplayName,u.Code,bp.SellingPricePaise,bp.TrackStock,bp.SkuKey,bp.Revision,pc.CodeKey
             FROM selected s JOIN BusinessProducts bp ON bp.Id=s.Id AND bp.BusinessId=$b
             JOIN Products p ON p.Id=bp.ProductId JOIN Units u ON u.Id=p.BaseUnitId
+            LEFT JOIN first_codes fc ON fc.BusinessProductId=bp.Id
+            LEFT JOIN ProductCodes pc ON pc.Id=fc.CodeId AND pc.BusinessId=$b
             ORDER BY s.Priority,s.SearchKey,s.Id;
             """;
         cmd.Parameters.AddWithValue("$b", scope.BusinessId); cmd.Parameters.AddWithValue("$key", key);

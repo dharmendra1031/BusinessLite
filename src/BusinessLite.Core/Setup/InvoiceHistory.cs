@@ -113,7 +113,7 @@ public sealed partial class OwnerPreviewSession
             cmd.Parameters.AddWithValue("$from", (object?)from?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$to", (object?)to?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? DBNull.Value);
             string query = $"""
-                WITH orders AS (
+                WITH orders AS MATERIALIZED (
                     SELECT d.Id,d.Series||'-'||d.Number AS InvoiceNo,d.BusinessDate,
                         COALESCE(d.PartyNameSnapshot,'') AS Customer,{FullSaleReturn.NetTotal} AS TotalPaise,
                         {FullSaleReturn.Returned} AS Returned,
@@ -144,8 +144,25 @@ public sealed partial class OwnerPreviewSession
                         OR ($payment='Unpaid' AND Received=0 AND TotalPaise>0)
                 )
                 """;
-            cmd.CommandText = query + " SELECT COUNT(*),COALESCE(SUM(TotalPaise),0),COALESCE(SUM(Received),0),(SELECT COUNT(*) FROM orders WHERE Invalid<>0 OR TotalPaise<0 OR Received>TotalPaise OR Received<0) FROM filtered;";
+            // Materialize validated balances once for both totals and the page.
+            // LEFT JOIN preserves the totals row even when the cursor has no more rows.
+            cmd.Parameters.AddWithValue("$before", before);
+            cmd.CommandText = query + """
+                , totals AS (
+                    SELECT COUNT(*) AS RowCount,COALESCE(SUM(TotalPaise),0) AS Total,
+                        COALESCE(SUM(Received),0) AS Received,
+                        (SELECT COUNT(*) FROM orders WHERE Invalid<>0 OR TotalPaise<0 OR Received>TotalPaise OR Received<0) AS Invalid
+                    FROM filtered
+                ), page AS (
+                    SELECT Id,InvoiceNo,BusinessDate,Customer,TotalPaise,Received,Returned
+                    FROM filtered WHERE Id<$before ORDER BY Id DESC LIMIT 51
+                )
+                SELECT t.RowCount,t.Total,t.Received,t.Invalid,
+                    p.Id,p.InvoiceNo,p.BusinessDate,p.Customer,p.TotalPaise,p.Received,p.Returned
+                FROM totals t LEFT JOIN page p ON 1=1 ORDER BY p.Id DESC;
+                """;
             long count, total, received;
+            var rows = new List<OrderRegisterRow>();
             using (var reader = cmd.ExecuteReader())
             {
                 if (!reader.Read() || reader.GetInt64(3) != 0)
@@ -153,13 +170,13 @@ public sealed partial class OwnerPreviewSession
                 count = reader.GetInt64(0);
                 total = reader.GetInt64(1);
                 received = reader.GetInt64(2);
+                do
+                {
+                    if (!reader.IsDBNull(4))
+                        rows.Add(new(reader.GetInt64(4), reader.GetString(5), reader.GetString(6),
+                            reader.GetString(7), reader.GetInt64(8), reader.GetInt64(9), reader.GetInt64(10) != 0));
+                } while (reader.Read());
             }
-            cmd.Parameters.AddWithValue("$before", before);
-            cmd.CommandText = query + " SELECT Id,InvoiceNo,BusinessDate,Customer,TotalPaise,Received,Returned FROM filtered WHERE Id<$before ORDER BY Id DESC LIMIT 51;";
-            var rows = new List<OrderRegisterRow>();
-            using (var reader = cmd.ExecuteReader())
-                while (reader.Read())
-                    rows.Add(new(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetInt64(4), reader.GetInt64(5), reader.GetInt64(6) != 0));
             tx.Commit();
             return new(rows.AsReadOnly(), count, total, received);
         }

@@ -49,3 +49,7 @@ Pending: active-tab report loading and batched SQL, payment field simplification
 
 ## UX-05D
 - Initial scale run 49503289673: seven database test scenarios passed on both Windows and Ubuntu; all financial assertions and database integrity checks passed. Timing output is in TRX artifacts, not visible in ordinary job logs. CI now validates the expected eight timing records and sample counts, prints the raw SCALE lines, saves scale-results.txt and publishes an Actions summary table. No runtime threshold is imposed on shared runners. Optimize only after reviewing measured latency; physical Windows, signed licence overhead, UI rendering and printing remain separate acceptance gates.
+
+## UX-05E
+Baseline run 49504675840 (15 Dec 2026), p95 ms Windows / Linux: barcode 3.12 / 1.30; SKU 15.97 / 9.55; name prefix 252.58 / 172.45; missing 9.31 / 6.13; daily sales 140.79 / 118.15; order register 1914.07 / 2013.22; outstanding 2659.88 / 2800.82; checkout with acknowledgment 98.93 / 10.33. Seven database tests passed per OS. Shared runner, not physical PC; five report samples give max as p95.
+- Replace per-result first-barcode lookup with grouped first-code retrieval over bounded candidates, retaining lowest code ID and null for products without codes. Materialize order balances once and derive totals and page in one statement. Preserve validation for all matching invoices, even when the page is empty. No schema changes. Re-run benchmark before claiming improvement; outstanding remains a separate bottleneck.
