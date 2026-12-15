@@ -278,13 +278,135 @@ internal sealed partial class PosPreviewWindow : Window
         if (Ready) ShowCatalogueView(true);
     }
 
-    private void CardOptionsClick(object sender, RoutedEventArgs e)
+    private async void CardOptionsClick(object sender, RoutedEventArgs e)
     {
         if (!Ready || sender is not Button { DataContext: PosProductDisplay row }) return;
-        ShowCatalogueView(false);
-        products.SelectedItem = row;
-        products.ScrollIntoView(row);
-        if (selected?.Id == row.Source.Id) PageElements.FocusAndSelect(quantity);
+        busy = true;
+        searchVersion++;
+        searchTimer.Stop();
+        try
+        {
+            var result = await workspace.ReadPosPreviewProductAsync(row.Source.Id);
+            if (!Accepted(result) || result.Value is not { } data) return;
+            if (data.Revision != row.Source.Revision)
+            {
+                status.Text = ShopUi.Text("Product changed. Search again before adding.", "सामान की जानकारी बदली है। दोबारा खोजें।");
+                return;
+            }
+            var choice = ReadQuantityDialog(data.Name, data.Units, data.Units.Single(u => u.IsBase), "1",
+                (unit, ticks) => data.Select(unit.Id).QuoteGross(ticks), adding: true);
+            if (choice is { } picked)
+            {
+                cart.Add(data.Select(picked.Unit.Id), picked.Ticks);
+                RefreshCart();
+            }
+        }
+        catch (ArgumentException ex) { status.Text = ex.Message; }
+        catch (InvalidOperationException ex) { status.Text = ex.Message; }
+        finally
+        {
+            busy = false;
+            if (AccessDenied) Close();
+            else search.Focus();
+        }
+    }
+
+    private (StagedProductUnit Unit, long Ticks)? ReadQuantityDialog(string name,
+        IReadOnlyList<StagedProductUnit> choices, StagedProductUnit initial, string initialQuantity,
+        Func<StagedProductUnit, long, long?> quote, bool adding)
+    {
+        var dialog = new Window
+        {
+            Title = ShopUi.Text("Unit and quantity", "इकाई और मात्रा"),
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Width = Math.Min(420, SystemParameters.WorkArea.Width),
+            SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize,
+            ShowInTaskbar = false,
+            FontFamily = FontFamily,
+            FontSize = 16,
+            Background = ThemePalette.Get("Surface")
+        };
+        var panel = new StackPanel { Margin = new Thickness(18) };
+        panel.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, FontSize = 20, TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = ShopUi.Text("Unit", "इकाई"), Margin = new Thickness(0, 12, 0, 4) });
+        var unitBox = new ComboBox { ItemsSource = choices, DisplayMemberPath = "UnitCode", SelectedItem = initial,
+            IsEnabled = choices.Count > 1, MinHeight = 42, Style = (Style)FindResource("CommonComboBox") };
+        panel.Children.Add(unitBox);
+        panel.Children.Add(new TextBlock { Text = ShopUi.Text("Quantity", "मात्रा"), Margin = new Thickness(0, 12, 0, 4) });
+        var amount = new TextBox { Text = initialQuantity, MaxLength = 24, MinHeight = 48, FontSize = 23,
+            Style = (Style)FindResource("CommonTextBox") };
+        panel.Children.Add(amount);
+        var summary = new TextBlock { Margin = new Thickness(0, 10, 0, 0), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold };
+        panel.Children.Add(summary);
+        var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        var cancel = new Button { Content = ShopUi.Text("Cancel", "वापस"), IsCancel = true, MinHeight = 44, Style = (Style)FindResource("CommonButton") };
+        var confirm = new Button { Content = adding ? ShopUi.Text("Add to bill", "बिल में जोड़ें") : ShopUi.Text("Update", "बदलें"),
+            IsDefault = true, MinHeight = 44, Margin = new Thickness(8, 0, 0, 0), Style = (Style)FindResource("CommonPrimaryButton") };
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(confirm);
+        panel.Children.Add(buttons);
+        dialog.Content = panel;
+        (StagedProductUnit Unit, long Ticks)? approved = null;
+        void Update()
+        {
+            approved = null;
+            confirm.IsEnabled = false;
+            try
+            {
+                if (unitBox.SelectedItem is not StagedProductUnit unit) return;
+                long ticks = QuantityConversion.ParseScaled(amount.Text, unit.TicksPerUnit, QuantityConversion.MaximumQuantityTicks);
+                if (ticks <= 0) throw new ArgumentException(ShopUi.Text("Enter quantity greater than zero.", "मात्रा शून्य से अधिक भरें।"));
+                long gross = quote(unit, ticks) ?? throw new ArgumentException(ShopUi.Text("Set a selling price first.", "पहले भाव भरें।"));
+                summary.Foreground = ThemePalette.Get("Primary");
+                summary.Text = ShopUi.Text("Amount: ", "रकम: ") + Money(gross);
+                approved = (unit, ticks);
+                confirm.IsEnabled = true;
+            }
+            catch (ArgumentException ex)
+            {
+                summary.Foreground = ThemePalette.Get("ErrorText");
+                summary.Text = ex.Message;
+            }
+        }
+        amount.TextChanged += (_, _) => Update();
+        unitBox.SelectionChanged += (_, _) => Update();
+        confirm.Click += (_, _) =>
+        {
+            Update();
+            if (approved.HasValue) dialog.DialogResult = true;
+        };
+        dialog.Loaded += (_, _) => PageElements.FocusAndSelect(amount);
+        Update();
+        return dialog.ShowDialog() == true ? approved : null;
+    }
+
+    private void EditLineQuantityClick(object sender, RoutedEventArgs e)
+    {
+        if (!Ready || sender is not Button { DataContext: PosLineDisplay row }) return;
+        int index = FindCartLine(row);
+        if (index < 0) return;
+        busy = true;
+        try
+        {
+            var line = cart.Lines[index];
+            var choice = ReadQuantityDialog(row.Name, [line.Match.Unit], line.Match.Unit, row.Quantity,
+                (_, ticks) => line.Match.QuoteGross(ticks), adding: false);
+            if (choice is { } picked)
+            {
+                cart.ChangeQuantity(index, picked.Ticks);
+                RefreshCart();
+                basket.SelectedIndex = index;
+            }
+        }
+        catch (ArgumentException ex) { status.Text = ex.Message; }
+        catch (InvalidOperationException ex) { status.Text = ex.Message; }
+        finally
+        {
+            busy = false;
+            search.Focus();
+        }
     }
 
     private async void QuickAddClick(object sender, RoutedEventArgs e)
@@ -607,8 +729,17 @@ internal sealed partial class PosPreviewWindow : Window
         finally { customerPanel.IsEnabled = true; busy = false; if (AccessDenied) Close(); }
         if (!AccessDenied && customerChoice.Items.Count > 0)
         {
-            customerChoice.Focus();
-            customerChoice.IsDropDownOpen = true;
+            if (customerChoice.Items.Count == 1)
+            {
+                customerChoice.SelectedIndex = 0;
+                customerExpander.IsExpanded = false;
+                search.Focus();
+            }
+            else
+            {
+                customerChoice.Focus();
+                customerChoice.IsDropDownOpen = true;
+            }
         }
     }
 
@@ -717,7 +848,7 @@ internal sealed partial class PosPreviewWindow : Window
         content.Children.Add(new TextBlock { Text = ShopUi.Text("Bill total", "बिल के कुल पैसे"), Foreground = ThemePalette.Get("Muted") });
         var payableText = new TextBlock
         {
-            Text = scope.Currency + " " + ProductApplicationService.FormatPrice(cart.TotalPaise),
+            Text = Money(cart.TotalPaise),
             FontSize = 30,
             FontWeight = FontWeights.SemiBold,
             Foreground = ThemePalette.Get("Primary")
@@ -741,7 +872,7 @@ internal sealed partial class PosPreviewWindow : Window
                 var (cashAmount, upiAmount, received) = ReadPaymentAmounts();
                 amountsRead = true;
                 long payable = PaymentPayable;
-                payableText.Text = scope.Currency + " " + ProductApplicationService.FormatPrice(payable);
+                payableText.Text = Money(payable);
                 long adjustment = payable - cart.TotalPaise;
                 roundOffText.Text = adjustment == 0 ? "" :
                     ShopUi.Text("Bill: ", "सामान की कीमत: ") + ProductApplicationService.FormatPrice(cart.TotalPaise) +
@@ -1147,6 +1278,7 @@ internal sealed partial class PosPreviewWindow : Window
                 catch (ArgumentException) { return "—"; }
             }
         }
+        public string QuantityLabel => ShopUi.Text("Edit quantity: ", "मात्रा बदलें: ") + Name;
         public string IncreaseLabel => ShopUi.Text("Increase quantity: ", "मात्रा बढ़ाएं: ") + Name;
         public string DecreaseLabel => ShopUi.Text("Decrease quantity: ", "मात्रा घटाएं: ") + Name;
         public string RemoveLabel => ShopUi.Text("Remove: ", "हटाएं: ") + Name;

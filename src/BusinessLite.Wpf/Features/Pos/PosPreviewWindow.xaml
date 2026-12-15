@@ -48,9 +48,12 @@
                     <TextBox x:Name="tender" Style="{StaticResource CommonTextBox}" Text="0" MaxLength="20" MinHeight="44" FontSize="20" AutomationProperties.Name="Cash received" />
                     <WrapPanel x:Name="cashShortcuts" Margin="0,6,0,0">
                         <Button x:Name="exactCashButton" Content="Exact amount" Click="ExactCashClick" MinHeight="44" Margin="0,0,6,4"/>
+                        <Button Content="₹20" Tag="20" Click="CashNoteClick" MinHeight="44" Margin="0,0,6,4"/>
+                        <Button Content="₹50" Tag="50" Click="CashNoteClick" MinHeight="44" Margin="0,0,6,4"/>
+                        <Button Content="₹100" Tag="100" Click="CashNoteClick" MinHeight="44" Margin="0,0,6,4"/>
                         <Button Content="₹200" Tag="200" Click="CashNoteClick" MinHeight="44" Margin="0,0,6,4"/>
                         <Button Content="₹500" Tag="500" Click="CashNoteClick" MinHeight="44" Margin="0,0,6,4"/>
-                        <Button Content="₹1000" Tag="1000" Click="CashNoteClick" MinHeight="44" Margin="0,0,6,4"/>
+                        <Button Content="₹2000" Tag="2000" Click="CashNoteClick" MinHeight="44" Margin="0,0,6,4"/>
                     </WrapPanel>
                 </StackPanel>
                 <CheckBox x:Name="upiConfirmed" Content="UPI received and confirmed" Margin="0,10,0,2" />
@@ -232,7 +235,7 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
                                             <Button Content="−" Click="DecreaseLineClick" AutomationProperties.Name="{Binding DecreaseLabel}" MinWidth="30" MinHeight="32" Padding="0" Margin="0" FontSize="18"/>
-                                            <TextBlock Grid.Column="1" Text="{Binding Quantity}" VerticalAlignment="Center" TextAlignment="Center" ToolTip="{Binding Quantity}"/>
+                                            <Button Grid.Column="1" Content="{Binding Quantity}" Click="EditLineQuantityClick" AutomationProperties.Name="{Binding QuantityLabel}" ToolTip="{Binding QuantityLabel}" MinHeight="32" Padding="0" Margin="0" FontSize="14"/>
                                             <Button Grid.Column="2" Content="+" Click="IncreaseLineClick" AutomationProperties.Name="{Binding IncreaseLabel}" MinWidth="30" MinHeight="32" Padding="0" Margin="0" FontSize="18"/>
                                         </Grid>
                                     </DataTemplate>
