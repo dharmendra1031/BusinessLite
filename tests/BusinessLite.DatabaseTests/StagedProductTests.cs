@@ -1005,6 +1005,55 @@ internal static class StagedProductTests
         Check(Count("SELECT COUNT(*) FROM AuditEvents WHERE Action='PostSale';") == 2, "Only successful unique sales audited");
         cmd.CommandText = "PRAGMA foreign_key_check;";
         Check(cmd.ExecuteScalar() is null, "Posted transaction foreign keys");
+        // Use the real writer on an isolated migrated copy. No application startup
+        // or operational session is permitted to open this candidate yet.
+        using var candidate = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(folder, "rounded-sale-candidate.db"),
+            Pooling = false,
+            ForeignKeys = true
+        }.ToString());
+        candidate.Open();
+        db.BackupDatabase(candidate);
+        using (var tx = candidate.BeginTransaction(deferred: false))
+        {
+            RoundOffSchemaMigration.Apply(candidate, tx);
+            tx.Commit();
+        }
+        var rounded = new PosPreviewCart();
+        rounded.Add(product.Select(product.Units.Single(u => u.IsBase).Id), 553);
+        Check(rounded.TotalPaise == 3318, "Fractional cart raw amount");
+        string roundKey = Guid.NewGuid().ToString("N");
+        SaleReceipt CandidatePost(long cash, bool applyRound = true, long upi = 0)
+        {
+            using var tx = candidate.BeginTransaction(deferred: false);
+            var result = SaleWriter.PostInTransaction(candidate, tx, x, roundKey, rounded.Lines,
+                3318, cash, upi, cash == 0 ? 0 : 5000, upi > 0, roundCash: applyRound);
+            tx.Commit();
+            return result;
+        }
+        long ReadCandidate(string sql)
+        {
+            using var query = candidate.CreateCommand();
+            query.CommandText = sql;
+            return Convert.ToInt64(query.ExecuteScalar());
+        }
+        Reject<ArgumentException>(() => CandidatePost(3318), "Raw cash amount cannot bypass rounded payable");
+        Reject<ArgumentException>(() => CandidatePost(3300, upi: 18), "Mixed settlement cannot request cash rounding");
+        Check(ReadCandidate("SELECT COUNT(*) FROM Documents;") == 2, "Invalid rounded sales leave no documents");
+        var roundReceipt = CandidatePost(3300);
+        Check(roundReceipt.Number == 3 && roundReceipt.TotalPaise == 3300 &&
+            CandidatePost(3300) == roundReceipt, "Rounded sale commits and replays exactly once");
+        Reject<InvalidOperationException>(() => CandidatePost(3300, false), "Retry cannot change rounding policy");
+        Check(ReadCandidate("SELECT COUNT(*) FROM Documents;") == 3 &&
+            ReadCandidate("SELECT COUNT(*) FROM Documents WHERE RoundOffPaise IS NOT NULL;") == 1 &&
+            ReadCandidate("SELECT TotalPaise FROM Documents WHERE RoundOffPaise IS NOT NULL;") == 3318 &&
+            ReadCandidate("SELECT RoundOffPaise FROM Documents WHERE RoundOffPaise IS NOT NULL;") == -18 &&
+            ReadCandidate("SELECT SUM(NetPaise) FROM DocumentLines WHERE DocumentId=(SELECT Id FROM Documents WHERE RoundOffPaise IS NOT NULL);") == 3318 &&
+            ReadCandidate("SELECT SUM(AppliedPaise) FROM PaymentAllocations WHERE DocumentId=(SELECT Id FROM Documents WHERE RoundOffPaise IS NOT NULL);") == 3300 &&
+            ReadCandidate("SELECT ChangePaise FROM Payments WHERE RequestKey='" + roundKey + ":Cash';") == 1700,
+            "Rounded document, merchandise lines, payment allocation and change reconcile");
+        Check(Count("SELECT COUNT(*) FROM Documents;") == 2, "Original V9 billing fixture remains unchanged");
     }
 
     private static void UnitPriceTests(string folder)

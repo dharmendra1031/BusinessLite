@@ -68,7 +68,7 @@ internal static partial class ProductRepository
 {
     internal static PosSettlement ValidatePosPreviewCheckout(SqliteConnection db, SqliteTransaction tx,
         OwnerBusinessPreview scope, IReadOnlyList<PosPreviewLine> lines, long expectedTotal,
-        long cash, long upi, long tender, bool upiConfirmed, bool credit = false, long exchangeCredit = 0)
+        long cash, long upi, long tender, bool upiConfirmed, bool credit = false, long exchangeCredit = 0, bool roundCash = false)
     {
         if (!scope.Modules.HasFlag(ShopModules.Billing))
             throw new InvalidOperationException("Billing is disabled for this business.");
@@ -105,7 +105,10 @@ internal static partial class ProductRepository
         }
         if (total != expectedTotal) throw new ArgumentException("Cart total changed. Review before payment.");
         if (exchangeCredit < 0 || exchangeCredit > total) throw new ArgumentException("Invalid exchange credit.");
-        return SaleSettlement.Calculate(total - exchangeCredit, cash, upi, tender, credit, upiConfirmed);
+        if (roundCash && (scope.Currency != "INR" || credit || exchangeCredit != 0 || upi != 0 || upiConfirmed))
+            throw new ArgumentException("Cash round-off requires an INR full-cash sale.");
+        long payable = CashRoundOff.SalePayable(total, scope.Currency, roundCash);
+        return SaleSettlement.Calculate(payable - exchangeCredit, cash, upi, tender, credit, upiConfirmed);
     }
 
     internal static PosPreviewProduct ReadPosPreview(SqliteConnection db, SqliteTransaction tx,
