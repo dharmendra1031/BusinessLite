@@ -45,19 +45,35 @@ internal sealed partial class ProductEditorView : UserControl
     internal void Render(StackPanel body, StagedProduct? row, string currency, bool allowInventory)
     {
         ViewModel.Begin(row, allowInventory);
+        detailsTitle.Text = ShopUi.Text("Product details", "सामान की जानकारी");
+        detailsHint.Text = ShopUi.Text("Name and base unit are required.", "सामान का नाम और बेचने की इकाई चुनें।");
+        nameLabel.Text = ShopUi.Text("Product name *", "सामान का नाम *");
+        unitLabel.Text = ShopUi.Text("Base stock unit *", "सामान किस इकाई में बेचते हैं? *");
+        identification.Header = ShopUi.Text("Barcode / item code (optional)", "बारकोड / सामान कोड (जरूरी नहीं)");
+        skuLabel.Text = ShopUi.Text("Item code / SKU", "सामान कोड");
+        barcodeLabel.Text = ShopUi.Text("Barcode", "बारकोड");
+        productTrack.Content = ShopUi.Text("Maintain stock for this product", "इस सामान के बचे माल का हिसाब रखें");
+        priceHint.Text = ShopUi.Text("Leave blank if the item is not priced yet.", "भाव तय नहीं है तो खाली छोड़ें।");
+        productSave.Content = ShopUi.Text("Save product", "सामान सेव करें");
+        productCancel.Content = ShopUi.Text("Cancel", "वापस");
+        productSave.MinHeight = productCancel.MinHeight = 44;
+        AutomationProperties.SetName(productName, nameLabel.Text);
+        AutomationProperties.SetName(productUnit, unitLabel.Text);
+        AutomationProperties.SetName(productSku, skuLabel.Text);
+        AutomationProperties.SetName(productBarcode, barcodeLabel.Text);
 
         bool creating = row is null;
         identification.IsExpanded = false;
         identityCard.Visibility = creating ? Visibility.Visible : Visibility.Collapsed;
         productTrack.Visibility = creating && allowInventory ? Visibility.Visible : Visibility.Collapsed;
         priceHint.Visibility = creating ? Visibility.Visible : Visibility.Collapsed;
-        pricingTitle.Text = creating ? "Pricing & inventory" : "Selling price";
+        pricingTitle.Text = creating ? ShopUi.Text("Pricing & inventory", "भाव और माल का हिसाब") : ShopUi.Text("Selling price", "बिक्री भाव");
         pricingDescription.Text = row is null
-            ? "Selling price is for one base unit."
+            ? ShopUi.Text("Selling price is for one base unit.", "एक चुनी हुई इकाई का बिक्री भाव भरें।")
             : row.Name + " • " + row.BaseUnitCode;
         priceLabel.Text = row is null
-            ? $"Selling price ({currency}, optional)"
-            : $"Price per {row.BaseUnitCode} ({currency}, optional)";
+            ? ShopUi.Text($"Selling price ({currency}, optional)", $"एक इकाई का भाव ({currency}, जरूरी नहीं)")
+            : ShopUi.Text($"Price per {row.BaseUnitCode} ({currency}, optional)", $"एक {row.BaseUnitCode} का भाव ({currency}, जरूरी नहीं)");
         AutomationProperties.SetName(productPrice, priceLabel.Text);
         productPrice.MaxWidth = creating ? 294 : 500;
 

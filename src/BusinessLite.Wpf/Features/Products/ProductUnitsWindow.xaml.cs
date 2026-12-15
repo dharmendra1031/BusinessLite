@@ -23,7 +23,28 @@ internal sealed partial class ProductUnitsWindow : Window
         this.workspace = workspace;
         this.product = product;
         InitializeComponent();
-        heading.Text = product.Name + " • Base: " + product.BaseUnitCode;
+        heading.Text = product.Name + ShopUi.Text(" • Base: ", " • मूल इकाई: ") + product.BaseUnitCode;
+        Title = ShopUi.Text("Units, barcodes and prices", "बोरी, पैकेट और भाव");
+        baseHint.Text = ShopUi.Text("Base unit is fixed. Replacement preserves the original unit identity.", "मूल इकाई तय है। पैक बदलने से पुराने बिल नहीं बदलेंगे।");
+        packHint.Text = ShopUi.Text("Add packaging • Example: 1 BAG = 50 KG", "बोरी / पैकेट जोड़ें • जैसे 1 बोरी = 50 किलो");
+        quantityLabel.Text = ShopUi.Text("Quantity in " + product.BaseUnitCode, "एक पैक में कितने " + product.BaseUnitCode + "?");
+        fractionOptions.Header = ShopUi.Text("Advanced: exact fraction", "अतिरिक्त: सटीक भिन्न");
+        divideLabel.Text = ShopUi.Text("Divide by (1 normally)", "किस संख्या से भाग दें (सामान्यतः 1)");
+        unitPriceLabel.Text = ShopUi.Text("Selling price (blank = automatic / unset for base)", "बिक्री भाव (खाली = अपने आप / मूल भाव तय नहीं)");
+        unitBarcodeLabel.Text = ShopUi.Text("Barcodes for selected unit", "चुने हुए पैक के बारकोड");
+        addUnitButton.Content = ShopUi.Text("Add unit", "पैक जोड़ें");
+        replaceUnitButton.Content = ShopUi.Text("Replace selected", "चुना पैक बदलें");
+        retireUnitButton.Content = ShopUi.Text("Retire selected", "चुना पैक बंद करें");
+        saveUnitPriceButton.Content = ShopUi.Text("Save price", "भाव सेव करें");
+        removeUnitBarcodeButton.Content = ShopUi.Text("Remove barcode", "बारकोड हटाएं");
+        addUnitBarcodeButton.Content = ShopUi.Text("Add barcode", "बारकोड जोड़ें");
+        closeButton.Content = ShopUi.Text("Close", "बंद करें");
+        unitGrid.Columns[0].Header = ShopUi.Text("Unit", "इकाई");
+        unitGrid.Columns[1].Header = ShopUi.Text("Conversion", "एक पैक में");
+        unitGrid.Columns[2].Header = ShopUi.Text("Selling price / unit", "बिक्री भाव");
+        unitGrid.Columns[3].Header = ShopUi.Text("Price source", "भाव का प्रकार");
+        unitGrid.Columns[4].Header = ShopUi.Text("Barcodes", "बारकोड");
+        fractionOptions.Collapsed += (_, _) => denominator.Text = "1";
         editActions.IsEnabled = false;
         unitChoice.SelectionChanged += (_, _) => UpdateConversionPreview();
         numerator.TextChanged += (_, _) => UpdateConversionPreview();
@@ -48,25 +69,30 @@ internal sealed partial class ProductUnitsWindow : Window
     private AlternateUnitDraft? ReadConversion()
     {
         if (unitChoice.SelectedItem is not StandardUnit unit ||
-            !long.TryParse(numerator.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out long n) ||
+            !decimal.TryParse(numerator.Text.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal quantity) ||
             !long.TryParse(denominator.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out long d) ||
-            n < 1 || d < 1 || n > QuantityConversion.MaximumFactor || d > QuantityConversion.MaximumFactor)
+            quantity <= 0 || d < 1 || quantity > QuantityConversion.MaximumFactor || d > QuantityConversion.MaximumFactor)
             return null;
 
-        return new AlternateUnitDraft(unit.Code, n, d);
+        // Convert decimal packaging quantities exactly; never round stock factors.
+        while (decimal.Truncate(quantity) != quantity)
+        {
+            if (d > QuantityConversion.MaximumFactor / 10 || quantity > QuantityConversion.MaximumFactor / 10m)
+                return null;
+            quantity *= 10;
+            d *= 10;
+        }
+        return new AlternateUnitDraft(unit.Code, (long)quantity, d);
     }
 
     private void UpdateConversionPreview()
     {
         if (ReadConversion() is not { } conversion)
         {
-            conversionPreview.Text = "Choose a packaging unit and enter its base quantity.";
+            conversionPreview.Text = ShopUi.Text("Choose a packaging unit and enter its base quantity.", "पैक चुनें और उसमें मौजूद मात्रा भरें।");
             return;
         }
-        string quantity = conversion.Denominator == 1
-            ? conversion.Numerator.ToString(CultureInfo.InvariantCulture)
-            : conversion.Numerator.ToString(CultureInfo.InvariantCulture) + " / " +
-                conversion.Denominator.ToString(CultureInfo.InvariantCulture);
+        string quantity = UnitDisplay.FormatQuantity(conversion.Numerator, conversion.Denominator);
         conversionPreview.Text = "1 " + conversion.UnitCode + " = " + quantity + " " + product.BaseUnitCode;
     }
 
@@ -124,7 +150,7 @@ internal sealed partial class ProductUnitsWindow : Window
         {
             if (ReadConversion() is not { } conversion)
             {
-                message.Text = "Select a unit and enter positive whole numbers for base quantity and divide by.";
+                message.Text = ShopUi.Text("Choose a unit and enter a valid positive quantity.", "पैक चुनें और सही मात्रा भरें, जैसे 50 या 0.001।");
                 return;
             }
             additions = [conversion];
@@ -151,8 +177,7 @@ internal sealed partial class ProductUnitsWindow : Window
             .Select(c => c.Code).ToArray();
         existingCodes.SelectedIndex = 0;
         barcodeInput.Clear();
-        selectedSummary.Text = unit.UnitCode + " (" + unit.Numerator + "/" + unit.Denominator +
-            " " + product.BaseUnitCode + ")";
+        selectedSummary.Text = selected.Conversion;
         catalogueActions.IsEnabled = loaded && !busy;
     }
 
@@ -230,9 +255,18 @@ internal sealed record UnitDisplay(StagedProductUnit Source, string BaseCode, in
 {
     public string UnitCode => Source.UnitCode;
     public string Conversion => "1 " + UnitCode + " = " +
-        (Source.Denominator == 1 ? Source.Numerator.ToString(CultureInfo.InvariantCulture)
-            : Source.Numerator.ToString(CultureInfo.InvariantCulture) + "/" + Source.Denominator.ToString(CultureInfo.InvariantCulture))
-        + " " + BaseCode;
+        FormatQuantity(Source.Numerator, Source.Denominator) + " " + BaseCode;
+
+    internal static string FormatQuantity(long numerator, long denominator)
+    {
+        if (denominator > 0)
+        {
+            decimal value = (decimal)numerator / denominator;
+            if (value * denominator == numerator && decimal.Round(value, 10) == value)
+                return value.ToString("0.##########", CultureInfo.InvariantCulture);
+        }
+        return numerator.ToString(CultureInfo.InvariantCulture) + "/" + denominator.ToString(CultureInfo.InvariantCulture);
+    }
     public string PriceSource => Source.IsBase ? "Base" : Source.SellingPriceOverridePaise.HasValue ? "Manual" : "Automatic";
     public string Price
     {

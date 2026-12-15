@@ -29,7 +29,7 @@
         </Grid.RowDefinitions>
         <StackPanel>
             <TextBlock x:Name="heading" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource NavyBrush}" TextWrapping="Wrap" />
-            <TextBlock Text="Base unit is fixed. Replacement preserves the original unit identity."
+            <TextBlock x:Name="baseHint" Text="Base unit is fixed. Replacement preserves the original unit identity."
                        TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,12" />
         </StackPanel>
         <DataGrid Grid.Row="1" x:Name="unitGrid" AutoGenerateColumns="False"
@@ -48,44 +48,46 @@
         </DataGrid>
         <ScrollViewer Grid.Row="2" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel>
-            <TextBlock Text="Add packaging • Example: 1 BAG = 50 KG"
+            <TextBlock x:Name="packHint" Text="Add packaging • Example: 1 BAG = 50 KG"
                        TextWrapping="Wrap" Margin="0,0,0,6" />
             <WrapPanel>
-                <ComboBox x:Name="unitChoice" Width="158" Height="32" Margin="0,0,8,6"
+                <ComboBox x:Name="unitChoice" Width="158" Height="44" Margin="0,0,8,6"
                           AutomationProperties.Name="Alternate unit" />
                 <StackPanel>
-                    <TextBlock Text="Base quantity" />
-                    <TextBox x:Name="numerator" Text="1" Width="100" MinHeight="34" Margin="0,0,8,6"
+                    <TextBlock x:Name="quantityLabel" Text="Quantity in base unit" />
+                    <TextBox x:Name="numerator" Text="1" Width="130" MinHeight="44" Margin="0,0,8,6"
                              MaxLength="10" AutomationProperties.Name="Base quantity" />
                 </StackPanel>
-                <StackPanel>
-                    <TextBlock Text="Divide by (1 normally)" />
-                    <TextBox x:Name="denominator" Text="1" Width="100" MinHeight="34" Margin="0,0,8,6"
-                             MaxLength="10" AutomationProperties.Name="Divide base quantity by" />
-                </StackPanel>
+                <Expander x:Name="fractionOptions" Header="Advanced: exact fraction" Margin="0,0,8,6">
+                    <StackPanel>
+                        <TextBlock x:Name="divideLabel" Text="Divide by (1 normally)" />
+                        <TextBox x:Name="denominator" Text="1" Width="100" MinHeight="34"
+                                 MaxLength="10" AutomationProperties.Name="Divide base quantity by" />
+                    </StackPanel>
+                </Expander>
             </WrapPanel>
             <TextBlock x:Name="conversionPreview" TextWrapping="Wrap" Foreground="{StaticResource PrimaryBrush}" FontWeight="SemiBold" Margin="0,0,0,6" />
             <WrapPanel x:Name="editActions">
-                <Button Content="Add unit" Style="{StaticResource PrimaryAction}" Click="AddClick" Padding="12,7" Margin="0,0,8,6" />
-                <Button Content="Replace selected" Click="ReplaceClick" Padding="12,7" Margin="0,0,8,6" />
-                <Button Content="Retire selected" Click="RetireClick" Style="{StaticResource CommonDestructiveButton}" Padding="12,7" Margin="0,0,8,6" />
+                <Button x:Name="addUnitButton" MinHeight="44" Content="Add unit" Style="{StaticResource PrimaryAction}" Click="AddClick" Padding="12,7" Margin="0,0,8,6" />
+                <Button x:Name="replaceUnitButton" MinHeight="44" Content="Replace selected" Click="ReplaceClick" Padding="12,7" Margin="0,0,8,6" />
+                <Button x:Name="retireUnitButton" MinHeight="44" Content="Retire selected" Click="RetireClick" Style="{StaticResource CommonDestructiveButton}" Padding="12,7" Margin="0,0,8,6" />
             </WrapPanel>
             <Separator Margin="0,5,0,8" />
             <StackPanel x:Name="catalogueActions" IsEnabled="False">
                 <TextBlock x:Name="selectedSummary" Text="Select a unit above." FontWeight="SemiBold" TextWrapping="Wrap" />
-                <TextBlock Text="Selling price (major currency units; blank = automatic / unset for base)" TextWrapping="Wrap" Margin="0,5,0,3" />
+                <TextBlock x:Name="unitPriceLabel" Text="Selling price (major currency units; blank = automatic / unset for base)" TextWrapping="Wrap" Margin="0,5,0,3" />
                 <WrapPanel>
                     <TextBox x:Name="priceInput" Width="160" Height="32" MaxLength="16" AutomationProperties.Name="Selling price" />
-                    <Button Content="Save price" Style="{StaticResource PrimaryAction}" Click="SavePrice" Padding="12,7" Margin="8,0,0,5" />
+                    <Button x:Name="saveUnitPriceButton" MinHeight="44" Content="Save price" Style="{StaticResource PrimaryAction}" Click="SavePrice" Padding="12,7" Margin="8,0,0,5" />
                 </WrapPanel>
-                <TextBlock Text="Barcodes for selected unit" Margin="0,5,0,3" />
+                <TextBlock x:Name="unitBarcodeLabel" Text="Barcodes for selected unit" Margin="0,5,0,3" />
                 <WrapPanel>
                     <ComboBox x:Name="existingCodes" Width="205" Height="32" AutomationProperties.Name="Attached barcodes" />
-                    <Button Content="Remove barcode" Click="RemoveBarcode" Style="{StaticResource CommonDestructiveButton}" Padding="12,7" Margin="8,0,0,5" />
+                    <Button x:Name="removeUnitBarcodeButton" MinHeight="44" Content="Remove barcode" Click="RemoveBarcode" Style="{StaticResource CommonDestructiveButton}" Padding="12,7" Margin="8,0,0,5" />
                 </WrapPanel>
                 <WrapPanel Margin="0,5,0,0">
                     <TextBox x:Name="barcodeInput" Width="205" Height="32" MaxLength="128" AutomationProperties.Name="New barcode" />
-                    <Button Content="Add barcode" Style="{StaticResource PrimaryAction}" Click="AddBarcode" Padding="12,7" Margin="8,0,0,5" />
+                    <Button x:Name="addUnitBarcodeButton" MinHeight="44" Content="Add barcode" Style="{StaticResource PrimaryAction}" Click="AddBarcode" Padding="12,7" Margin="8,0,0,5" />
                 </WrapPanel>
             </StackPanel>
         </StackPanel>
