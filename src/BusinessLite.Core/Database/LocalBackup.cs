@@ -19,7 +19,8 @@ internal static class LocalBackup
     private const int Iterations = 600_000;
     private static ReadOnlySpan<byte> Magic => "BLBACK01"u8;
 
-    internal static BackupInfo Create(string databasePath, string destination, string passphrase)
+    internal static BackupInfo Create(string databasePath, string destination, string passphrase,
+        Action<string>? authorizeSnapshot = null, Action? authorizePublication = null)
     {
         ValidatePassphrase(passphrase);
         databasePath = Path.GetFullPath(databasePath);
@@ -39,7 +40,10 @@ internal static class LocalBackup
             using (var source = LocalDatabase.Open(databasePath))
             using (var copy = new SqliteConnection(new SqliteConnectionStringBuilder
             {
-                DataSource = snapshot, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false, ForeignKeys = true
+                DataSource = snapshot,
+                Mode = SqliteOpenMode.ReadWriteCreate,
+                Pooling = false,
+                ForeignKeys = true
             }.ToString()))
             {
                 copy.Open();
@@ -51,6 +55,7 @@ internal static class LocalBackup
             }
             var created = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             var info = ValidateSnapshot(snapshot, created);
+            authorizeSnapshot?.Invoke(snapshot);
             EnsureStandalone(snapshot);
             using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
@@ -65,6 +70,7 @@ internal static class LocalBackup
             if (info != verifiedInfo)
                 throw new InvalidOperationException("Backup verification mismatch.");
             // Same-directory publication without replacing any existing backup.
+            authorizePublication?.Invoke();
             File.Move(temporary, destination, overwrite: false);
             ownsTemporary = false;
             return info;
@@ -77,7 +83,8 @@ internal static class LocalBackup
     }
 
     // Verifies an imported package in private staging; never replaces the active database.
-    internal static BackupInfo Inspect(string package, string protectedDirectory, string passphrase)
+    internal static BackupInfo Inspect(string package, string protectedDirectory, string passphrase,
+        Action<string>? authorizeSnapshot = null)
     {
         ValidatePassphrase(passphrase);
         package = Path.GetFullPath(package);
@@ -87,7 +94,9 @@ internal static class LocalBackup
         {
             string snapshot = Path.Combine(stage, "snapshot.db");
             var created = Decrypt(package, snapshot, passphrase);
-            return ValidateSnapshot(snapshot, created);
+            var info = ValidateSnapshot(snapshot, created);
+            authorizeSnapshot?.Invoke(snapshot);
+            return info;
         }
         finally { Directory.Delete(stage, recursive: true); }
     }

@@ -1,0 +1,90 @@
+using System.Diagnostics;
+using BusinessLite.Core.Database;
+using BusinessLite.Core.Security;
+using Microsoft.Data.Sqlite;
+
+namespace BusinessLite.Core.Setup;
+
+public sealed partial class OwnerPreviewSession
+{
+    // First release: one owner controls every business and every location,
+    // including inactive historical businesses. Multi-owner export is denied.
+    // The host must still enforce private filesystem storage before exposing this UI.
+    internal BackupInfo CreateInstallationBackup(string username, string password, string destination, string passphrase)
+    {
+        lock (gate)
+        {
+            RequireActiveSession();
+            using var operation = LockBackupOperation();
+            string credentialHash = AuthorizeBackupCredentials(username, password);
+            var info = LocalBackup.Create(path, destination, passphrase,
+                snapshot => RequireBackupAuthority(snapshot, credentialHash),
+                () => RequireBackupAuthority(path, credentialHash));
+            lastAccess = Stopwatch.GetTimestamp();
+            return info;
+        }
+    }
+
+    // Preview a same-installation package only. No live replacement or
+    // cross-machine recovery until the maintenance and security protocol exists.
+    internal BackupInfo InspectInstallationBackup(string username, string password, string package, string passphrase)
+    {
+        lock (gate)
+        {
+            RequireActiveSession();
+            using var operation = LockBackupOperation();
+            string credentialHash = AuthorizeBackupCredentials(username, password);
+            var info = LocalBackup.Inspect(package, Path.GetDirectoryName(path)!, passphrase,
+                snapshot => RequireBackupAuthority(snapshot, credentialHash));
+            RequireBackupAuthority(path, credentialHash);
+            lastAccess = Stopwatch.GetTimestamp();
+            return info;
+        }
+    }
+
+    private FileStream LockBackupOperation() =>
+        new(path + ".backup-operation.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+    private string AuthorizeBackupCredentials(string username, string password)
+    {
+        if (!licenceValid()) throw new UnauthorizedAccessException("A valid licence is required for backup.");
+        using var db = LocalDatabase.Open(path);
+        using var tx = db.BeginTransaction(deferred: false);
+        long? actor = CredentialAuthenticator.Authenticate(db, tx,
+            CredentialAuthenticator.UsernameKey(username), password, "Normal");
+        // Commit failed-attempt throttling even when authorization is denied.
+        tx.Commit();
+        if (actor != ownerId)
+            throw new UnauthorizedAccessException("Reauthenticate the current owner.");
+        return RequireBackupAuthority(path, null);
+    }
+
+    private string RequireBackupAuthority(string database, string? expectedHash)
+    {
+        RequireActiveSession();
+        if (!licenceValid()) throw new UnauthorizedAccessException("A valid licence is required for backup.");
+        using var db = LocalDatabase.Open(database);
+        using var tx = db.BeginTransaction(deferred: true);
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            SELECT u.PasswordHash
+            FROM InstallationSettings i JOIN Users u ON u.Id=$owner
+            WHERE i.Id=1 AND i.InstallationId=$installation AND i.SetupComplete=1
+                AND u.Active=1 AND u.AccountType='Normal' AND u.SecurityRevision=$revision
+                AND EXISTS(SELECT 1 FROM Businesses)
+                AND NOT EXISTS(SELECT 1 FROM Businesses b WHERE NOT EXISTS(
+                    SELECT 1 FROM BusinessUsers m WHERE m.BusinessId=b.Id AND m.UserId=u.Id
+                        AND m.Role='Owner' AND m.Active=1 AND m.AllLocations=1))
+                AND NOT EXISTS(SELECT 1 FROM BusinessUsers m WHERE m.Role='Owner' AND m.UserId<>u.Id);
+            """;
+        cmd.Parameters.AddWithValue("$owner", ownerId);
+        cmd.Parameters.AddWithValue("$installation", installationId);
+        cmd.Parameters.AddWithValue("$revision", securityRevision);
+        string? hash = cmd.ExecuteScalar() as string;
+        if (hash is null || (expectedHash is not null && !string.Equals(hash, expectedHash, StringComparison.Ordinal)))
+            throw new UnauthorizedAccessException("Full installation ownership and current credentials required.");
+        tx.Commit();
+        return hash;
+    }
+}
