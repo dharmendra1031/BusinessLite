@@ -36,7 +36,8 @@
                 <DataGridTextColumn Header="Bills" Binding="{Binding Invoices}" Width="65"/>
                 <DataGridTextColumn Header="Sales" Binding="{Binding Sales}" Width="100"/>
                 <DataGridTextColumn Header="Returns" Binding="{Binding Returns}" Width="100"/>
-                <DataGridTextColumn Header="Net sales" Binding="{Binding NetSales}" Width="100"/>
+                <DataGridTextColumn Header="Round off" Binding="{Binding RoundOff}" Width="100"/>
+                <DataGridTextColumn Header="Adjusted net sales" Binding="{Binding NetSales}" Width="130"/>
                 <DataGridTextColumn Header="Sale cash" Binding="{Binding CashSales}" Width="100"/>
                 <DataGridTextColumn Header="Sale UPI" Binding="{Binding UpiSales}" Width="100"/>
                 <DataGridTextColumn Header="Later cash" Binding="{Binding CashCollections}" Width="100"/>
@@ -63,9 +64,10 @@
                     <DataGrid x:Name="profitRows" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" EnableRowVirtualization="True">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="*"/>
-                            <DataGridTextColumn Header="Net sales" Binding="{Binding NetSales}" Width="*"/>
+                            <DataGridTextColumn Header="Round off" Binding="{Binding RoundOff}" Width="*"/>
+                            <DataGridTextColumn Header="Adjusted net sales" Binding="{Binding NetSales}" Width="*"/>
                             <DataGridTextColumn Header="Known cost" Binding="{Binding KnownCost}" Width="*"/>
-                            <DataGridTextColumn Header="Known-cost profit only" Binding="{Binding KnownProfit}" Width="*"/>
+                            <DataGridTextColumn Header="Known-cost profit (before round off)" Binding="{Binding KnownProfit}" Width="*"/>
                             <DataGridTextColumn Header="Missing cost lines" Binding="{Binding MissingCosts}" Width="*"/>
                             <DataGridTextColumn Header="Gross profit" Binding="{Binding GrossProfit}" Width="*"/>
                         </DataGrid.Columns>

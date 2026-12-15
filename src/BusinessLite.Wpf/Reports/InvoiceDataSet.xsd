@@ -35,6 +35,7 @@
               <xs:element name="SubtotalAmount" type="xs:decimal" minOccurs="0" />
               <xs:element name="DiscountAmount" type="xs:decimal" minOccurs="0" />
               <xs:element name="PaymentSummary" type="xs:string" minOccurs="0" />
+              <xs:element name="RoundOffAmount" type="xs:decimal" minOccurs="0" />
             </xs:sequence>
           </xs:complexType>
         </xs:element>

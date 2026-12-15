@@ -79,7 +79,8 @@ internal sealed partial class SalesReportWindow : Window
                 case ReportSection.Sales:
                     rows.ItemsSource = daily;
                     summary.Text = "Sales: " + Money(report.Days.Sum(x => x.Sales)) + " | Returns: " + Money(report.Days.Sum(x => x.Returns)) +
-                        " | Net sales: " + Money(report.Days.Sum(x => x.NetSales)) +
+                        " | Round off: " + Money(report.Days.Sum(x => x.RoundOff)) +
+                        " | Adjusted net sales: " + Money(report.Days.Sum(x => x.NetSales)) +
                         " | Net collections: " + Money(report.Days.Sum(x => x.NetCollections));
                     status.Text = "Refunds include payment corrections. See Outstanding for current invoice and Khata balances.";
                     break;
@@ -93,7 +94,7 @@ internal sealed partial class SalesReportWindow : Window
                     profitSummary.Text = missing == 0
                         ? "Gross profit: " + Money(report.Days.Sum(x => x.GrossProfit!.Value)) + " (before operating expenses)"
                         : "Total gross profit unavailable: " + missing + " lines have unknown cost. Known-cost profit only: " +
-                            Money(report.Days.Sum(x => x.KnownGrossProfit)) + ". Not net profit.";
+                            Money(report.Days.Sum(x => x.KnownGrossProfit)) + " (before round off). Not net profit.";
                     break;
                 case ReportSection.Stock:
                     stockRows.ItemsSource = report.Stock.Select(x => new StockRow(x)).ToArray();
@@ -126,6 +127,7 @@ internal sealed partial class SalesReportWindow : Window
         public long Invoices => Source.Invoices;
         public string Sales => Format(Source.Sales);
         public string Returns => Format(Source.Returns);
+        public string RoundOff => Format(Source.RoundOff);
         public string NetSales => Format(Source.NetSales);
         public string CashSales => Format(Source.CashSales);
         public string UpiSales => Format(Source.UpiSales);

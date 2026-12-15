@@ -7,12 +7,13 @@ namespace BusinessLite.Core.Setup;
 
 internal sealed record SalesReportDay(DateOnly Day, long Invoices, long Sales, long Returns, long CashSales,
     long UpiSales, long CashCollections, long UpiCollections, long CashRefunds, long UpiRefunds, long Purchases = 0, long PurchaseReturns = 0,
-    long KnownCost = 0, long KnownCostNetSales = 0, long MissingCostLines = 0)
+    long KnownCost = 0, long KnownCostNetSales = 0, long MissingCostLines = 0, long RoundOff = 0)
 {
     public long NetPurchases => Purchases - PurchaseReturns;
     public long KnownGrossProfit => KnownCostNetSales - KnownCost;
     public long? GrossProfit => MissingCostLines == 0 ? NetSales - KnownCost : null;
-    public long NetSales => Sales - Returns;
+    public long MerchandiseNetSales => checked(Sales - Returns);
+    public long NetSales => checked(MerchandiseNetSales + RoundOff);
     public long NetCollections => CashSales + UpiSales + CashCollections + UpiCollections - CashRefunds - UpiRefunds;
 }
 
@@ -95,10 +96,12 @@ public sealed partial class OwnerPreviewSession
             }
             if ((section & (ReportSection.Sales | ReportSection.Profit)) != 0)
             {
-                cmd.CommandText = """
+                string adjustment = v10 ? "COALESCE(RoundOffPaise,0)" : "0";
+                cmd.CommandText = $"""
                     SELECT BusinessDate,SUM(CASE WHEN Type='Sale' THEN 1 ELSE 0 END),
                         SUM(CASE WHEN Type='Sale' THEN TotalPaise ELSE 0 END),
-                        SUM(CASE WHEN Type='SaleReturn' THEN TotalPaise ELSE 0 END)
+                        SUM(CASE WHEN Type='SaleReturn' THEN TotalPaise ELSE 0 END),
+                        SUM(CASE WHEN Type='Sale' THEN {adjustment} ELSE -({adjustment}) END)
                     FROM Documents WHERE BusinessId=$b AND LocationId=$l AND Currency=$currency AND State='Posted'
                         AND Type IN ('Sale','SaleReturn') AND BusinessDate BETWEEN $from AND $to
                     GROUP BY BusinessDate;
@@ -107,7 +110,7 @@ public sealed partial class OwnerPreviewSession
                     while (row.Read())
                     {
                         var day = DateOnly.ParseExact(row.GetString(0), "yyyy-MM-dd", CultureInfo.InvariantCulture);
-                        days[day] = days[day] with { Invoices = row.GetInt64(1), Sales = row.GetInt64(2), Returns = row.GetInt64(3) };
+                        days[day] = days[day] with { Invoices = row.GetInt64(1), Sales = row.GetInt64(2), Returns = row.GetInt64(3), RoundOff = row.GetInt64(4) };
                     }
 
             }

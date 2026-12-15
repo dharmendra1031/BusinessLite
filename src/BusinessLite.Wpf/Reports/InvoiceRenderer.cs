@@ -101,7 +101,7 @@ internal static class InvoiceRenderer
             data.Tables["InvoiceHeader"]!.Rows.Add(invoice.Merchant, invoice.Number, invoice.Date,
                 invoice.Currency, invoice.Total / 100m, invoice.Tender / 100m, invoice.Change / 100m,
                 invoice.Address, invoice.Phone, invoice.Customer, invoice.Subtotal / 100m,
-                invoice.Discount / 100m, string.Join("\n", payment));
+                invoice.Discount / 100m, string.Join("\n", payment), invoice.RoundOffPaise / 100m);
             foreach (var line in invoice.Lines)
                 data.Tables["InvoiceLines"]!.Rows.Add(line.Number, line.Name, line.Quantity,
                     line.RatePaise / 100m, line.TotalPaise / 100m, line.Unit);

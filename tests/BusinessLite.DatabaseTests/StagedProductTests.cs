@@ -1088,6 +1088,42 @@ internal static class StagedProductTests
             ReadCandidate("SELECT SUM(RoundOffPaise) FROM Documents WHERE Type='SaleReturn';") == -18 &&
             ReadCandidate("SELECT SUM(TotalPaise) FROM Documents WHERE Type='SaleReturn';") == 3318,
             "Full rounded return restores exactly original payment and merchandise value");
+        // Cash register uses the actual posted payment, not the merchandise total.
+        using (var enable = candidate.CreateCommand())
+        {
+            enable.CommandText = """
+                UPDATE Businesses SET CashRegisterEnabled=1 WHERE Id=$b;
+                INSERT INTO CashRegisterSessions(BusinessId,LocationId,RegisterCode,State,OpenedUtc,OpenedBy,OpeningPaise)
+                VALUES($b,$l,'MAIN','Open','2026-12-06T00:00:00Z',$actor,0);
+                """;
+            enable.Parameters.AddWithValue("$b", x.BusinessId);
+            enable.Parameters.AddWithValue("$l", x.LocationId);
+            enable.Parameters.AddWithValue("$actor", x.OwnerId);
+            enable.ExecuteNonQuery();
+        }
+        long drawerSaleId;
+        using (var tx = candidate.BeginTransaction(deferred: false))
+        {
+            drawerSaleId = SaleWriter.PostInTransaction(candidate, tx, x, Guid.NewGuid().ToString("N"),
+                rounded.Lines, 3318, 3300, 0, 5000, false, roundCash: true).Id;
+            tx.Commit();
+        }
+        Check(ReadCandidate("SELECT SUM(DeltaPaise) FROM CashRegisterMovements;") == 3300,
+            "Cash drawer records rounded cash sale");
+        using (var tx = candidate.BeginTransaction(deferred: false))
+        {
+            OwnerPreviewSession.ReturnSaleInTransaction(candidate, tx, x, drawerSaleId, 3300, 0, "Drawer refund test");
+            tx.Commit();
+        }
+        Check(ReadCandidate("SELECT COUNT(*) FROM CashRegisterMovements;") == 2 &&
+            ReadCandidate("SELECT SUM(DeltaPaise) FROM CashRegisterMovements;") == 0,
+            "Rounded sale and full refund restore physical drawer balance");
+        var reportDay = new SalesReportDay(new DateOnly(2026, 12, 6), 1, 3318, 0, 3300, 0, 0, 0, 0, 0,
+            KnownCost: 2500, KnownCostNetSales: 3318, RoundOff: -18);
+        Check(reportDay.MerchandiseNetSales == 3318 && reportDay.NetSales == 3300 &&
+            reportDay.GrossProfit == 800 && reportDay.NetCollections == 3300,
+            "Report distinguishes merchandise, adjustment, cash and profit");
+        Check((reportDay with { MissingCostLines = 1 }).GrossProfit is null, "Unknown profit stays unknown");
         Check(Count("SELECT COUNT(*) FROM Documents;") == 2, "Original V9 billing fixture remains unchanged");
     }
 
