@@ -85,6 +85,11 @@ internal static class LocalBackup
     // Verifies an imported package in private staging; never replaces the active database.
     internal static BackupInfo Inspect(string package, string protectedDirectory, string passphrase,
         Action<string>? authorizeSnapshot = null)
+        => InspectWithMetadata(package, protectedDirectory, passphrase,
+            (snapshot, _) => authorizeSnapshot?.Invoke(snapshot));
+
+    internal static BackupInfo InspectWithMetadata(string package, string protectedDirectory, string passphrase,
+        Action<string, BackupInfo> inspect)
     {
         ValidatePassphrase(passphrase);
         package = Path.GetFullPath(package);
@@ -95,7 +100,7 @@ internal static class LocalBackup
             string snapshot = Path.Combine(stage, "snapshot.db");
             var created = Decrypt(package, snapshot, passphrase);
             var info = ValidateSnapshot(snapshot, created);
-            authorizeSnapshot?.Invoke(snapshot);
+            inspect(snapshot, info);
             return info;
         }
         finally { Directory.Delete(stage, recursive: true); }

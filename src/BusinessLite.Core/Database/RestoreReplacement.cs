@@ -11,7 +11,7 @@ internal sealed record RestoreReplacementResult(RestorePreparationInfo Preparati
 internal static class RestoreReplacement
 {
     internal static RestoreReplacementResult Replace(InstallationLease lease, string candidatePath,
-        string safetyPackage, string recoveryPassphrase)
+        string safetyPackage, string recoveryPassphrase, Action? beforeReplacement = null)
     {
         lease.RequireMaintenance();
         string live = lease.DatabasePath;
@@ -46,6 +46,7 @@ internal static class RestoreReplacement
         string original = live + ".pre-restore-" + Guid.NewGuid().ToString("N") + ".db";
         // Record exact pre/post replacement file identities before changing live data.
         // A torn or unrecognized journal must block startup and require review.
+        beforeReplacement?.Invoke();
         RestoreRecovery.WriteMarker(lease, original, candidatePath);
         File.Replace(candidatePath, live, original);
         var restored = LocalBackup.ValidateSnapshot(live, created);

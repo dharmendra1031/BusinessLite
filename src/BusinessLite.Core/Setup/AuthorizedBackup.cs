@@ -63,6 +63,52 @@ public sealed partial class OwnerPreviewSession
         }
     }
 
+    // A trusted offline host calls this only after closing its normal workspace.
+    // The lease spans sign-in, preview, consent and replacement. No cached UI
+    // preview or reusable authorization token is accepted.
+    internal static RestoreReplacementResult? ExecuteOfflineRestore(string database, string username,
+        string password, string package, string passphrase, string safetyPackage, Func<bool> licenceValid,
+        Func<RestorePreparationInfo, bool> approve)
+    {
+        ArgumentNullException.ThrowIfNull(licenceValid);
+        ArgumentNullException.ThrowIfNull(approve);
+        using var lease = InstallationLease.OpenMaintenance(database);
+        if (!licenceValid())
+            throw new UnauthorizedAccessException("A valid licence is required for restore.");
+        using var session = OwnerAccess.SignIn(lease.DatabasePath, username, password, licenceValid);
+        return session.ExecuteRestoreUnderLease(lease, username, password, package, passphrase, safetyPackage, approve);
+    }
+
+    private RestoreReplacementResult? ExecuteRestoreUnderLease(InstallationLease lease, string username,
+        string password, string package, string passphrase, string safetyPackage, Func<RestorePreparationInfo, bool> approve)
+    {
+        lock (gate)
+        {
+            lease.RequireMaintenance();
+            using var operation = LockBackupOperation();
+            string credentialHash = AuthorizeBackupCredentials(username, password);
+            RestoreReplacementResult? result = null;
+            LocalBackup.InspectWithMetadata(package, Path.GetDirectoryName(path)!, passphrase, (snapshot, backup) =>
+            {
+                RequireBackupAuthority(snapshot, credentialHash);
+                var plan = RestorePreparation.Prepare(path, snapshot) with { Backup = backup };
+                // The same decrypted candidate is used for replacement. Do not
+                // reopen the selected package after the owner confirms.
+                if (!approve(plan)) return;
+                RequireBackupAuthority(path, credentialHash);
+                RequireBackupAuthority(snapshot, credentialHash);
+                result = RestoreReplacement.Replace(lease, snapshot, safetyPackage, passphrase, () =>
+                {
+                    RequireBackupAuthority(path, credentialHash);
+                    RequireBackupAuthority(snapshot, credentialHash);
+                });
+                // Replacement retains the recovery marker. A later authorized
+                // reconciliation workflow is required before billing can resume.
+            });
+            return result;
+        }
+    }
+
     private FileStream LockBackupOperation() =>
         new(path + ".backup-operation.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 

@@ -129,6 +129,88 @@ public sealed class RestoreReplacementTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [TestMethod]
+    public void AuthorizedOfflineRestoreRequiresFreshConsent()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "BusinessLite-RestoreAuth-" + Guid.NewGuid().ToString("N"));
+        string data = Path.Combine(root, "data"), output = Path.Combine(root, "backup");
+        Directory.CreateDirectory(data);
+        Directory.CreateDirectory(output);
+        string path = Path.Combine(data, "shop.db"), package = Path.Combine(output, "old.blbackup"),
+            safety = Path.Combine(output, "safety.blbackup");
+        const string dev = "Synthetic-Developer-123", pw = "Synthetic-Owner-456", recovery = "Synthetic-recovery-789";
+        try
+        {
+            DeveloperSetup.Commission(path, "developer", "Developer", dev);
+            long business = DeveloperSetup.StageBusiness(path, "developer", dev, "Test shop", "Retail",
+                ShopProfile.BillingOnly, "owner", "Owner", pw);
+            using (var owner = OwnerAccess.SignIn(path, "owner", pw, () => true))
+            {
+                var scope = owner.ListBusinesses().Single();
+                owner.CreateStagedProduct(business, scope.LocationId, scope.SettingsRevision, new("Item", "PCS", 1000));
+            }
+            using (var db = LocalDatabase.Open(path))
+            using (var cmd = db.CreateCommand())
+            {
+                cmd.CommandText = """
+                    UPDATE InstallationSettings SET SetupComplete=1;
+                    UPDATE Businesses SET SetupComplete=1;
+                    UPDATE BusinessUsers SET AllLocations=1 WHERE Role='Owner';
+                    """;
+                cmd.ExecuteNonQuery();
+            }
+            using (var owner = OwnerAccess.SignIn(path, "owner", pw, () => true))
+                owner.CreateInstallationBackup("owner", pw, package, recovery);
+            using (var db = LocalDatabase.Open(path))
+            using (var cmd = db.CreateCommand())
+            {
+                cmd.CommandText = "UPDATE BusinessProducts SET SellingPricePaise=2000;";
+                cmd.ExecuteNonQuery();
+            }
+
+            bool valid = true;
+            int confirmations = 0;
+            RestoreReplacementResult? Execute(Func<RestorePreparationInfo, bool> approve) =>
+                OwnerPreviewSession.ExecuteOfflineRestore(path, "owner", pw, package, recovery, safety, () => valid, approve);
+
+            using (var host = InstallationLease.OpenHost(path))
+                Reject<IOException>(() => Execute(_ => true));
+            valid = false;
+            Reject<UnauthorizedAccessException>(() => Execute(_ => true));
+            valid = true;
+            Check(Execute(plan =>
+            {
+                confirmations++;
+                Check(plan.Backup?.Products == 1 && plan.CurrentPostedDocuments == 0, "Consent receives verified backup metadata");
+                return false;
+            }) is null, "Cancellation does not replace database");
+            Check(ReadPrice(path) == 2000 && !File.Exists(safety) && !File.Exists(path + ".restore-review"),
+                "No replacement or safety package on cancellation");
+            Reject<UnauthorizedAccessException>(() => Execute(_ =>
+            {
+                valid = false;
+                return true;
+            }));
+            valid = true;
+            Check(ReadPrice(path) == 2000 && !File.Exists(safety), "Licence recheck before replacement");
+
+            var result = Execute(plan =>
+            {
+                confirmations++;
+                Check(plan.Backup?.Businesses == 1, "Confirmed exact staged package");
+                return true;
+            }) ?? throw new InvalidOperationException("Expected authorized replacement.");
+            Check(confirmations == 2 && ReadPrice(path) == 1000 && ReadPrice(result.OriginalPath) == 2000,
+                "Authorized replacement with preserved original");
+            Check(File.Exists(result.SafetyPackage), "Encrypted safety package");
+            Reject<InvalidOperationException>(() => { using var host = InstallationLease.OpenHost(path); });
+            using (var lease = InstallationLease.OpenRecovery(path))
+                RestoreRecovery.Rollback(lease);
+            Check(ReadPrice(path) == 2000, "Verified rollback after authorized replacement");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     private static long ReadPrice(string path)
     {
         using var db = LocalDatabase.Open(path);

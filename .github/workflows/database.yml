@@ -35,7 +35,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           [xml]$report = Get-Content -Raw TestResults/database/database.trx
           $counts = $report.TestRun.ResultSummary.Counters
-          if ([int]$counts.total -ne 11 -or [int]$counts.passed -ne 11) { throw "Expected eleven passing database test scenarios." }
+          if ([int]$counts.total -ne 12 -or [int]$counts.passed -ne 12) { throw "Expected twelve passing database test scenarios." }
       - name: Publish measured scale benchmark results
         shell: pwsh
         run: |
