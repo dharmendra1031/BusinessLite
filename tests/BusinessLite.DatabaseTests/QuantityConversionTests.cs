@@ -34,6 +34,12 @@ internal static class QuantityConversionTests
         long newBag = QuantityConversion.ToBaseTicks(1, 1, 1000, 25, 1);
         Check(oldBag == 50_000 && newBag == 25_000 &&
             QuantityConversion.FromBaseTicks(oldBag, 1, 1000, 50, 1) == 1, "Historical factor arithmetic");
+        Check(new StagedProductUnit("BAG", 25, 1, false, 1).Label("KG") == "BAG (25 KG)" &&
+            new StagedProductUnit("BAG", 50, 1, false, 1).Label("KG") == "BAG (50 KG)", "Different bag factors remain distinguishable");
+        Check(new StagedProductUnit("KG", 1, 1, true, 1000).Label("KG") == "KG", "Base label remains simple");
+        var kiranaUnits = ProductUnitConversion.Validate(OwnerPreviewSession.StandardUnits.Single(u => u.Code == "PCS"),
+            [new("CASE", 24), new("CARTON", 48), new("BUNDLE", 10), new("STRIP", 12), new("TIN", 6)]);
+        Check(kiranaUnits.Count == 5 && kiranaUnits.All(u => u.Unit.Dimension == "Package"), "Kirana packing definitions");
         Check(QuantityConversion.CalculateGross(250, 1000, 6000) == 1500, "250 g at 60 per kg");
         Check(QuantityConversion.CalculateGross(50_000, 1000, 6000) == 300_000, "Derived bag amount");
         Check(QuantityConversion.CalculateGross(1, 1000, 500) == 1, "Half-paise rounds up");

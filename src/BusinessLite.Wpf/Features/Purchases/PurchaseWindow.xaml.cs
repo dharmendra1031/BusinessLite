@@ -201,7 +201,7 @@ internal sealed partial class PurchaseWindow : Window
             if (!Accepted(result) || result.Value is not { } product) return;
             selected = product;
             selection.Text = product.Name;
-            units.ItemsSource = product.Units.Select(u => new UnitChoice(u)).ToArray();
+            units.ItemsSource = product.Units.Select(u => new UnitChoice(u, product.Units.Single(b => b.IsBase).UnitCode)).ToArray();
             units.SelectedItem = units.Items.Cast<UnitChoice>().Single(u => u.Source.IsBase);
             quantity.Text = "1";
             await LoadItemInfoAsync();
@@ -245,7 +245,7 @@ internal sealed partial class PurchaseWindow : Window
             if (product.Revision != row.Input.ProductRevision)
                 throw new ArgumentException("Product changed. Remove the old line and select it again.");
             selected = product; selection.Text = product.Name;
-            units.ItemsSource = product.Units.Select(u => new UnitChoice(u)).ToArray();
+            units.ItemsSource = product.Units.Select(u => new UnitChoice(u, product.Units.Single(b => b.IsBase).UnitCode)).ToArray();
             units.SelectedItem = units.Items.Cast<UnitChoice>().Single(u => u.Source.Id == row.Input.UnitId);
             quantity.Text = QuantityConversion.FormatQuantity(row.Quantity);
             rate.Text = row.Rate;
@@ -381,11 +381,9 @@ internal sealed partial class PurchaseWindow : Window
     }
     private void CloseClick(object sender, RoutedEventArgs e) { if (!busy) Close(); }
 
-    private sealed record UnitChoice(StagedProductUnit Source)
+    private sealed record UnitChoice(StagedProductUnit Source, string BaseCode)
     {
-        public string Label => Source.IsBase ? Source.UnitCode :
-            Source.UnitCode + " (" + QuantityConversion.FormatQuantity((decimal)Source.Numerator / Source.Denominator) +
-            ShopUi.Text(" base units)", " मूल इकाई)");
+        public string Label => Source.Label(BaseCode);
     }
     private sealed record SupplierChoice(PartyContact Source)
     { public string Label => Source.Name + " • " + (Source.Phone ?? ShopUi.Text("No phone", "मोबाइल नहीं")) + " • #" + Source.Id; }

@@ -5,7 +5,21 @@ namespace BusinessLite.Core.Products;
 // Factors always express whole alternate units in whole base units, not ticks.
 public sealed record AlternateUnitDraft(string UnitCode, long Numerator, long Denominator = 1);
 
-public sealed record StagedProductUnit(string UnitCode, long Numerator, long Denominator, bool IsBase, int TicksPerUnit, long Id = 0, long? SellingPriceOverridePaise = null);
+public sealed record StagedProductUnit(string UnitCode, long Numerator, long Denominator, bool IsBase, int TicksPerUnit, long Id = 0, long? SellingPriceOverridePaise = null)
+{
+    // Presentation only. Unit ID and exact rational factor remain authoritative.
+    public string DisplayLabel => Label();
+
+    public string Label(string? baseCode = null)
+    {
+        if (IsBase) return UnitCode;
+        decimal factor = (decimal)Numerator / Denominator;
+        string quantity = factor * Denominator == Numerator && decimal.Round(factor, 10) == factor
+            ? factor.ToString("0.##########", System.Globalization.CultureInfo.InvariantCulture)
+            : Numerator.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/" + Denominator.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return UnitCode + " (" + quantity + (string.IsNullOrEmpty(baseCode) ? " × base" : " " + baseCode) + ")";
+    }
+}
 
 internal sealed record ValidatedAlternateUnit(StandardUnit Unit, long Numerator, long Denominator);
 

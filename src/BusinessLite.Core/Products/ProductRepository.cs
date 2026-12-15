@@ -156,7 +156,8 @@ internal static partial class ProductRepository
 
         cmd.CommandText = """
             SELECT Id FROM Units
-            WHERE Code=$code AND Name=$name AND Dimension=$dimension AND TicksPerUnit=$ticks AND Active=1;
+            WHERE Code=$code AND (Name=$name OR $dimension='Package')
+                AND Dimension=$dimension AND TicksPerUnit=$ticks AND Active=1;
             """;
         return Convert.ToInt64(cmd.ExecuteScalar()
             ?? throw new InvalidOperationException("Standard unit definition conflicts with stored data."));

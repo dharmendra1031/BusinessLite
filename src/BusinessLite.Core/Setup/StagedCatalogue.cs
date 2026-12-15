@@ -25,7 +25,10 @@ public sealed partial class OwnerPreviewSession
         new("LTR","Litre","Volume",1000),new("ML","Millilitre","Volume",1),
         new("MTR","Metre","Length",1000),new("CM","Centimetre","Length",1),
         new("BAG","Bag","Package",1),new("BOX","Box","Package",1),
-        new("PACK","Pack","Package",1),new("DOZEN","Dozen","Package",1)
+        new("PACK","Pack","Package",1),new("DOZEN","Dozen","Package",1),
+        new("TIN","Tin","Package",1),new("CASE","Case","Package",1),
+        new("CARTON","Carton","Package",1),new("BUNDLE","Bundle","Package",1),
+        new("STRIP","Strip","Package",1)
     });
 
     // The current database and session identity are rechecked INSIDE the same

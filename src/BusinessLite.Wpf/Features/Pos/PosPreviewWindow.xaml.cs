@@ -346,7 +346,7 @@ internal sealed partial class PosPreviewWindow : Window
         var unitBox = new ComboBox
         {
             ItemsSource = choices,
-            DisplayMemberPath = "UnitCode",
+            DisplayMemberPath = "DisplayLabel",
             SelectedItem = initial,
             IsEnabled = choices.Count > 1,
             MinHeight = 42,
@@ -1386,13 +1386,12 @@ internal sealed partial class PosPreviewWindow : Window
     }
     private sealed record PosUnitDisplay(StagedProductUnit Source, string BaseCode)
     {
-        public string Label => Source.IsBase ? Source.UnitCode : Source.UnitCode + " (" +
-            QuantityConversion.FormatQuantity((decimal)Source.Numerator / Source.Denominator) + " " + BaseCode + ")";
+        public string Label => Source.Label(BaseCode);
     }
     private sealed record PosLineDisplay(PosPreviewLine Source)
     {
         public string Name => Source.Match.ProductName;
-        public string Unit => Source.Match.Unit.UnitCode;
+        public string Unit => Source.Match.Unit.DisplayLabel;
         public string Rate
         {
             get

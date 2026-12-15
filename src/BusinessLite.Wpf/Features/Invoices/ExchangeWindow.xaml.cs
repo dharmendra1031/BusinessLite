@@ -194,7 +194,7 @@ internal sealed partial class ExchangeWindow : Window
     private sealed record CartRow(PosPreviewLine Source)
     {
         public string Name => Source.Match.ProductName;
-        public string Unit => Source.Match.Unit.UnitCode;
+        public string Unit => Source.Match.Unit.DisplayLabel;
         public string Quantity => QuantityConversion.FormatQuantity((decimal)Source.QuantityTicks / Source.Match.Unit.TicksPerUnit);
         public string Amount => ProductApplicationService.FormatPrice(Source.GrossPaise);
     }
