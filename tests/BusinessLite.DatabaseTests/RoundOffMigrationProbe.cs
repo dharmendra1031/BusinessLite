@@ -110,7 +110,8 @@ internal static class RoundOffMigrationProbe
             try { accepted = cmd.ExecuteNonQuery() == 1; }
             // SQLite STRICT tables reject fractional values before the CHECK is evaluated.
             catch (SqliteException ex) when (ex.SqliteExtendedErrorCode == 275 ||
-                (ex.SqliteExtendedErrorCode == 3091 && roundOff is double)) { accepted = false; }
+                (ex.SqliteExtendedErrorCode == 3091 && roundOff is double))
+            { accepted = false; }
             Require(accepted == valid, $"Round-off CHECK: {kind}, {code}, {net}, {roundOff}, expected {valid}");
         }
 
