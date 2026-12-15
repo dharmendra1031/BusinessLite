@@ -171,6 +171,18 @@ internal static class PartyLedgerService
     internal static IReadOnlyList<PartyInvoice> ReadInvoices(SqliteConnection db, SqliteTransaction tx,
         OwnerBusinessPreview scope, long party, long? document, bool allLocations = false, bool salesOnly = false)
     {
+        var invoices = new List<PartyInvoice>();
+        VisitInvoices(db, tx, scope, party, document, (_, invoice) => invoices.Add(invoice), allLocations, salesOnly);
+        return invoices.AsReadOnly();
+    }
+
+    // Both individual ledgers and the bulk report share identical financial validation.
+    // A null party means named invoices in the selected location, never anonymous sales.
+    internal static void VisitInvoices(SqliteConnection db, SqliteTransaction tx, OwnerBusinessPreview scope,
+        long? party, long? document, Action<long, PartyInvoice> visit, bool allLocations = false, bool salesOnly = false)
+    {
+        string partyFilter = party.HasValue ? "d.PartyId=$p" : "d.PartyId IS NOT NULL";
+        string locationFilter = allLocations ? "1=1" : "d.LocationId=$l";
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = $"""
@@ -184,30 +196,27 @@ internal static class PartyLedgerService
                     (d.Type='PurchaseInvoice' AND (p.Direction<>'OUT' OR p.Purpose NOT IN ('Purchase','SupplierPayment'))))
                     THEN 1 ELSE 0 END),
                 {FullSaleReturn.InvalidLinks},
-                d.Currency,d.CreditDueDate
+                d.Currency,d.CreditDueDate,d.PartyId
             FROM Documents d
             LEFT JOIN PaymentAllocations a ON a.BusinessId=d.BusinessId AND a.DocumentId=d.Id
             LEFT JOIN Payments p ON p.BusinessId=a.BusinessId AND p.Id=a.PaymentId
-            WHERE d.BusinessId=$b AND ($all=1 OR d.LocationId=$l) AND d.PartyId=$p AND d.State='Posted'
+            WHERE d.BusinessId=$b AND {locationFilter} AND {partyFilter} AND d.State='Posted'
                 AND d.Type IN ('Sale','PurchaseInvoice') AND ($sales=0 OR d.Type='Sale') AND ($doc IS NULL OR d.Id=$doc)
             GROUP BY d.Id ORDER BY d.BusinessDate,d.Id;
             """;
         cmd.Parameters.AddWithValue("$b", scope.BusinessId);
-        cmd.Parameters.AddWithValue("$l", scope.LocationId);
-        cmd.Parameters.AddWithValue("$p", party);
+        if (!allLocations) cmd.Parameters.AddWithValue("$l", scope.LocationId);
+        if (party.HasValue) cmd.Parameters.AddWithValue("$p", party.Value);
         cmd.Parameters.AddWithValue("$doc", (object?)document ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$all", allLocations ? 1 : 0);
         cmd.Parameters.AddWithValue("$sales", salesOnly ? 1 : 0);
         using var row = cmd.ExecuteReader();
-        var invoices = new List<PartyInvoice>();
         while (row.Read())
         {
             var item = new PartyInvoice(row.GetInt64(0), row.GetString(1), row.GetString(2), row.GetInt64(3),
                 row.GetString(4), row.GetInt64(5), row.GetInt64(6), row.IsDBNull(10) ? null : row.GetString(10));
             if (row.GetInt64(7) != 0 || row.GetInt64(8) != 0 || row.GetString(9) != scope.Currency || !item.Balance.IsValid)
                 throw new InvalidOperationException("Invoice history requires reconciliation before settlement.");
-            invoices.Add(item);
+            visit(row.GetInt64(11), item);
         }
-        return invoices.AsReadOnly();
     }
 }

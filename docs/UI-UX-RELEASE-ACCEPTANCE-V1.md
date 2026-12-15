@@ -40,3 +40,6 @@ Pending: active-tab report loading and batched SQL, payment field simplification
 - Search separates indexed exact-code candidates from bounded name candidates. Preserve exact-first ordering, literal LIKE escaping, active-product checks, business scope and result limit. No new schema/index; prefix misses may still scan a business catalogue.
 - Reports request only the selected section, with a fresh scoped read transaction per tab. Current invoice outstanding moves to Outstanding; never substitute a zero from an unrequested section. Full report default retained for reconciliation tests. Tab-specific regression checks compare sales, outstanding and stock to full report.
 - Remaining: N+1 party ledger batching, database query-plan and 50K/100K performance benchmarks, physical Windows tab testing. No measured speed claim.
+
+## UX-05B
+- Outstanding report streams named invoice balances and Khata debts in two scoped SQL commands and reads party labels in one additional command when balances exist. Reuses individual ledger validation and preserves independent total-invoice reconciliation. No cache, no schema/index changes; historical invoice row count still affects runtime. Added multiple-party regression and per-party ledger comparison. Large-database timing and actual query plan remain required.

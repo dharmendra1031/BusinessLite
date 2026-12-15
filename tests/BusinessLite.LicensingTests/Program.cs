@@ -512,6 +512,20 @@ try
             debtOnly.Days.All(x => x.NetSales == 0), "Outstanding-only report reconciles with full report");
         Check(stockOnly.Stock.SequenceEqual(debtReport.Stock) && stockOnly.Outstanding.Count == 0,
             "Stock-only report matches full report");
+        long anotherParty = creditSession.CreateStagedParty(otherScope.BusinessId, otherScope.LocationId,
+            otherScope.SettingsRevision, new("Second synthetic customer", PartyTradingRole.Customer));
+        KhataService.Post(databasePath, otherScope, anotherParty, Guid.NewGuid().ToString("N"), 1300, "Second report fixture");
+        var groupedReport = creditSession.ReadEssentialSalesReport(otherScope, reportDate.AddDays(-1), reportDate.AddDays(1), ReportSection.Outstanding);
+        Check(groupedReport.Outstanding.Count == 2 && groupedReport.Outstanding.Sum(x => x.Receivable) == 2000 &&
+            groupedReport.Outstanding.Single(x => x.PartyId == anotherParty).KhataDue == 1300 &&
+            groupedReport.Outstanding.Single(x => x.PartyId == party).KhataDue == 700,
+            "Batched outstanding separates multiple parties");
+        foreach (var entry in groupedReport.Outstanding)
+        {
+            var ledger = PartyLedgerService.Read(databasePath, otherScope, entry.PartyId);
+            Check(ledger.ReceivablePaise == entry.Receivable && ledger.PayablePaise == entry.SupplierDue,
+                "Bulk outstanding equals individual validated ledger");
+        }
         try
         {
             creditSession.PostExchange(otherScope, Guid.NewGuid().ToString("N"), originalId, null, null, null,

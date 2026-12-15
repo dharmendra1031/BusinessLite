@@ -20,32 +20,43 @@ internal static class SettlementReports
 {
     internal static IReadOnlyList<OutstandingReportRow> ReadOutstanding(SqliteConnection db, SqliteTransaction tx, OwnerBusinessPreview scope)
     {
+        // Stream validated invoice and Khata balances once per location. Memory
+        // is proportional to parties with a balance, not historical invoice count.
+        var balances = new Dictionary<long, (long Invoice, long Khata, long Supplier)>();
+        PartyLedgerService.VisitInvoices(db, tx, scope, null, null, (party, invoice) =>
+        {
+            long due = invoice.Balance.OutstandingPaise;
+            if (due == 0) return;
+            var total = balances.GetValueOrDefault(party);
+            balances[party] = invoice.Type == "Sale"
+                ? (checked(total.Invoice + due), total.Khata, total.Supplier)
+                : (total.Invoice, total.Khata, checked(total.Supplier + due));
+        });
+        KhataService.VisitDebts(db, tx, scope, null, (party, debt) =>
+        {
+            if (debt.Outstanding == 0) return;
+            var total = balances.GetValueOrDefault(party);
+            balances[party] = (total.Invoice, checked(total.Khata + debt.Outstanding), total.Supplier);
+        });
+        if (balances.Count == 0) return Array.Empty<OutstandingReportRow>();
+
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            SELECT p.Id,p.Name,COALESCE(p.Phone,'')
-            FROM Parties p WHERE p.BusinessId=$b AND
-                (EXISTS(SELECT 1 FROM Documents d WHERE d.BusinessId=p.BusinessId AND d.LocationId=$l
-                    AND d.PartyId=p.Id AND d.State='Posted' AND d.Type IN ('Sale','PurchaseInvoice'))
-                OR EXISTS(SELECT 1 FROM KhataEntries k WHERE k.BusinessId=p.BusinessId AND k.LocationId=$l AND k.PartyId=p.Id))
-            ORDER BY p.Name,p.Id;
+            SELECT Id,Name,COALESCE(Phone,'')
+            FROM Parties WHERE BusinessId=$b ORDER BY Name,Id;
             """;
         cmd.Parameters.AddWithValue("$b", scope.BusinessId);
-        cmd.Parameters.AddWithValue("$l", scope.LocationId);
-        var parties = new List<(long Id, string Name, string Phone)>();
-        using (var row = cmd.ExecuteReader())
-            while (row.Read())
-                parties.Add((row.GetInt64(0), row.GetString(1), row.GetString(2)));
         var result = new List<OutstandingReportRow>();
-        foreach (var party in parties)
+        using var row = cmd.ExecuteReader();
+        while (row.Read())
         {
-            var invoices = PartyLedgerService.ReadInvoices(db, tx, scope, party.Id, null);
-            long receivable = invoices.Where(x => x.Type == "Sale").Sum(x => x.Balance.OutstandingPaise);
-            long payable = invoices.Where(x => x.Type == "PurchaseInvoice").Sum(x => x.Balance.OutstandingPaise);
-            long khata = KhataService.Read(db, tx, scope, party.Id).Sum(x => x.Outstanding);
-            if (receivable != 0 || payable != 0 || khata != 0)
-                result.Add(new(party.Id, party.Name, party.Phone, receivable, khata, payable));
+            long party = row.GetInt64(0);
+            if (balances.Remove(party, out var total))
+                result.Add(new(party, row.GetString(1), row.GetString(2), total.Invoice, total.Khata, total.Supplier));
         }
+        if (balances.Count != 0)
+            throw new InvalidOperationException("Outstanding party identity requires reconciliation.");
         return result.AsReadOnly();
     }
 
