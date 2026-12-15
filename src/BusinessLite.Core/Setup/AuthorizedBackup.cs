@@ -42,6 +42,27 @@ public sealed partial class OwnerPreviewSession
         }
     }
 
+    // Dry-run preparation only: the modified candidate is discarded by Inspect.
+    // No live database replacement is permitted through an active owner session.
+    internal RestorePreparationInfo PrepareInstallationRestore(string username, string password, string package, string passphrase)
+    {
+        lock (gate)
+        {
+            RequireActiveSession();
+            using var operation = LockBackupOperation();
+            string credentialHash = AuthorizeBackupCredentials(username, password);
+            RestorePreparationInfo? plan = null;
+            var info = LocalBackup.Inspect(package, Path.GetDirectoryName(path)!, passphrase, snapshot =>
+            {
+                RequireBackupAuthority(snapshot, credentialHash);
+                plan = RestorePreparation.Prepare(path, snapshot);
+            });
+            RequireBackupAuthority(path, credentialHash);
+            lastAccess = Stopwatch.GetTimestamp();
+            return (plan ?? throw new InvalidOperationException("Restore preparation unavailable.")) with { Backup = info };
+        }
+    }
+
     private FileStream LockBackupOperation() =>
         new(path + ".backup-operation.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 

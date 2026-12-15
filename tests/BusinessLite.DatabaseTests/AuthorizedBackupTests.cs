@@ -35,6 +35,27 @@ public sealed class AuthorizedBackupTests
             var saved = session.CreateInstallationBackup("owner", pw, package, recovery);
             Check(saved.Businesses == 2, "Same owner can back up two businesses");
             Check(session.InspectInstallationBackup("owner", pw, package, recovery) == saved, "Authorized preview");
+            cmd.CommandText = "UPDATE NumberSequences SET NextNumber=1051 WHERE Type='Sale' AND Series='S';";
+            cmd.ExecuteNonQuery();
+            var plan = session.PrepareInstallationRestore("owner", pw, package, recovery);
+            Check(plan.Backup == saved && plan.SequenceChanges.Count == 2 &&
+                plan.SequenceChanges.All(x => x.BackupNext == 1 && x.PreparedNext == 1051),
+                "Restore preparation retains current invoice high-water marks");
+            cmd.CommandText = "SELECT MIN(NextNumber) FROM NumberSequences WHERE Type='Sale' AND Series='S';";
+            Check(Convert.ToInt64(cmd.ExecuteScalar()) == 1051, "Dry-run does not replace current database");
+            Check(session.InspectInstallationBackup("owner", pw, package, recovery) == saved,
+                "Encrypted backup remains unchanged after dry-run");
+            cmd.CommandText = "UPDATE Users SET SecurityRevision=SecurityRevision+1 WHERE AccountType='Developer';";
+            cmd.ExecuteNonQuery();
+            Reject<InvalidOperationException>(() => session.PrepareInstallationRestore("owner", pw, package, recovery));
+            cmd.CommandText = "UPDATE Users SET SecurityRevision=SecurityRevision-1 WHERE AccountType='Developer';";
+            cmd.ExecuteNonQuery();
+            cmd.CommandText = "UPDATE BusinessUsers SET Active=0 WHERE BusinessId=(SELECT MAX(Id) FROM Businesses);";
+            cmd.ExecuteNonQuery();
+            Reject<UnauthorizedAccessException>(() => session.PrepareInstallationRestore("owner", pw, package, recovery));
+            cmd.CommandText = "UPDATE BusinessUsers SET Active=1;";
+            cmd.ExecuteNonQuery();
+            Check(!Directory.EnumerateDirectories(data, ".backup-stage-*").Any(), "Dry-run candidate cleaned");
             string denied = Path.Combine(output, "denied.blbackup");
             Reject<UnauthorizedAccessException>(() => session.CreateInstallationBackup("owner", "Wrong-test-password", denied, recovery));
             valid = false;
