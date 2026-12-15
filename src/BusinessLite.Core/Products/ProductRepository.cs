@@ -200,11 +200,17 @@ internal static partial class ProductRepository
     }
 
     internal static IReadOnlyList<StagedProduct> Search(SqliteConnection db, SqliteTransaction tx,
-        OwnerBusinessPreview scope, string key, string exactCode, string prefix, int limit)
+        OwnerBusinessPreview scope, string key, string exactCode, string prefix, int limit,
+        long? categoryId = null, int offset = 0)
     {
         using var cmd = db.CreateCommand(); cmd.Transaction = tx;
         cmd.CommandText = """
-            WITH exact_ids AS MATERIALIZED (
+            WITH RECURSIVE category_tree(Id,Depth) AS (
+                SELECT Id,1 FROM Categories WHERE BusinessId=$b AND Id=$category AND Active=1
+                UNION ALL
+                SELECT c.Id,t.Depth+1 FROM Categories c JOIN category_tree t ON c.ParentId=t.Id
+                WHERE c.BusinessId=$b AND c.Active=1 AND t.Depth<3
+            ), exact_ids AS MATERIALIZED (
                 SELECT Id FROM BusinessProducts WHERE BusinessId=$b AND SkuKey=$key AND $key<>''
                 UNION
                 SELECT BusinessProductId FROM ProductCodes WHERE BusinessId=$b AND CodeKey=$code AND $key<>''
@@ -214,19 +220,21 @@ internal static partial class ProductRepository
                 FROM exact_ids x JOIN BusinessProducts bp ON bp.Id=x.Id AND bp.BusinessId=$b
                 JOIN Products p ON p.Id=bp.ProductId JOIN Units u ON u.Id=p.BaseUnitId
                 WHERE bp.Active=1 AND p.Active=1 AND u.Active=1
+                    AND ($category IS NULL OR ($category=0 AND bp.CategoryId IS NULL) OR bp.CategoryId IN (SELECT Id FROM category_tree))
             ),
             name_matches AS (
                 SELECT bp.Id,bp.SearchKey,1 AS Priority
                 FROM BusinessProducts bp JOIN Products p ON p.Id=bp.ProductId
                 JOIN Units u ON u.Id=p.BaseUnitId
                 WHERE bp.BusinessId=$b AND bp.Active=1 AND p.Active=1 AND u.Active=1
+                    AND ($category IS NULL OR ($category=0 AND bp.CategoryId IS NULL) OR bp.CategoryId IN (SELECT Id FROM category_tree))
                     AND ($key='' OR bp.SearchKey LIKE $prefix ESCAPE '!')
                     AND bp.Id NOT IN (SELECT Id FROM exact_ids)
-                ORDER BY bp.SearchKey,bp.Id LIMIT $limit
+                ORDER BY bp.SearchKey,bp.Id LIMIT $limit+$offset
             ),
             selected AS MATERIALIZED (
                 SELECT * FROM exact_matches UNION ALL SELECT * FROM name_matches
-                ORDER BY Priority,SearchKey,Id LIMIT $limit
+                ORDER BY Priority,SearchKey,Id LIMIT $limit OFFSET $offset
             ),
             first_codes AS MATERIALIZED (
                 SELECT BusinessProductId,MIN(Id) AS CodeId
@@ -242,6 +250,8 @@ internal static partial class ProductRepository
             """;
         cmd.Parameters.AddWithValue("$b", scope.BusinessId); cmd.Parameters.AddWithValue("$key", key);
         cmd.Parameters.AddWithValue("$code", exactCode); cmd.Parameters.AddWithValue("$prefix", prefix); cmd.Parameters.AddWithValue("$limit", limit);
+        cmd.Parameters.AddWithValue("$category", (object?)categoryId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$offset", offset);
         var result = new List<StagedProduct>();
         using var row = cmd.ExecuteReader();
         while (row.Read()) result.Add(new StagedProduct(row.GetInt64(0), row.GetString(1), row.GetString(2),

@@ -149,6 +149,22 @@ internal static class StagedProductTests
             "Product photo persisted");
         Check(session.SaveMasterImage(a, x.LocationId, x.SettingsRevision, MasterImageKind.Category, root.Id, null) &&
             session.ReadMasterImage(a, x.LocationId, MasterImageKind.Category, root.Id) is null, "Photo removal does not delete category");
+        var browse = session.ReadPosCatalogue(a, x.LocationId, root.Id, "", 0, 0);
+        Check(browse.Items.Count == 2 && browse.Categories.Count == 1 &&
+            browse.Items.Single(p => p.Product.Id == dal).Photo!.SequenceEqual(png), "POS descendant browse and product photo");
+        var global = session.ReadPosCatalogue(a, x.LocationId, 0, "Arhar", 0, 0);
+        Check(global.Items.Count == 2, "POS search is global even in uncategorized view");
+        Reject<ArgumentException>(() => session.ReadPosCatalogue(a, x.LocationId, foreign.Id, "", 0, 0),
+            "POS rejects cross-business category");
+        Check(session.ReadPosCatalogue(b, y.LocationId, foreign.Id, "", 0, 0).Items.Single().Photo is null,
+            "POS photo business isolation");
+        for (int i = 0; i < 26; i++)
+            session.CreateStagedProduct(a, x.LocationId, x.SettingsRevision, new("Browse " + i.ToString("D2"), "PCS", 100));
+        var page1 = session.ReadPosCatalogue(a, x.LocationId, 0, "", 0, 0);
+        var page2 = session.ReadPosCatalogue(a, x.LocationId, 0, "", 0, 24);
+        Check(page1.Items.Count == 24 && page1.MoreProducts && page2.Items.Count == 2 && !page2.MoreProducts &&
+            !page1.Items.Select(p => p.Product.Id).Intersect(page2.Items.Select(p => p.Product.Id)).Any(),
+            "POS pages cover uncategorized products without truncation or duplication");
         string package = Path.Combine(backups, "category-photo.blbackup");
         LocalBackup.Create(path, package, "Synthetic-Photo-Backup-123");
         LocalBackup.InspectWithMetadata(package, data, "Synthetic-Photo-Backup-123", (snapshot, _) =>

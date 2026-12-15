@@ -31,8 +31,11 @@ internal sealed partial class PosPreviewWindow : Window
     private string? resultsTerm;
     private PosProductDisplay[] resultRows = [];
     private bool cardsVisible;
+    private int cardPage, categoryPage;
+    private long? currentCategory, parentCategory;
+    private bool moreProducts, moreCategories;
     private const int CardPageSize = 24;
-    private int cardPage;
+    private const int CategoryPageSize = 6;
     private readonly Queue<PrintJob> printQueue = new();
     private bool printing;
     private InvoiceHistoryWindow.PrintChoice? printChoice;
@@ -103,6 +106,11 @@ internal sealed partial class PosPreviewWindow : Window
         tenderLabel.Text = ShopUi.Text("Cash received from customer", "ग्राहक ने कितने नकद पैसे दिए?");
         dueLabel.Text = ShopUi.Text("Credit due date", "पैसे कब मिलेंगे?");
         productsTitle.Text = ShopUi.Text("Products", "सामान");
+        allCategories.Content = ShopUi.Text("All", "सभी");
+        upCategory.Content = ShopUi.Text("Back", "पीछे");
+        uncategorized.Content = ShopUi.Text("Other items", "बिना वर्ग");
+        System.Windows.Automation.AutomationProperties.SetName(previousCategories, ShopUi.Text("Previous categories", "पिछले वर्ग"));
+        System.Windows.Automation.AutomationProperties.SetName(nextCategories, ShopUi.Text("Next categories", "अगले वर्ग"));
         searchHint.Text = ShopUi.Text("Scan or search • Down: list • Enter on product: quantity • F8: payment",
             "बारकोड स्कैन करें या सामान चुनें। सूची में Enter से मात्रा चुनें।");
         billTitle.Text = ShopUi.Text("Current bill", "अभी का बिल");
@@ -171,6 +179,7 @@ internal sealed partial class PosPreviewWindow : Window
     private void ScheduleSearch()
     {
         searchVersion++;
+        cardPage = 0;
         searchTimer.Stop();
         string term = search.Text.Trim();
         // Numeric scanner input uses the exact lookup on Enter, not type-ahead.
@@ -200,17 +209,27 @@ internal sealed partial class PosPreviewWindow : Window
         searchReading = true;
         try
         {
-            var result = await workspace.SearchProductsAsync(term);
+            var result = await workspace.ReadPosCatalogueAsync(scope, currentCategory, term,
+                checked(categoryPage * CategoryPageSize), checked(cardPage * CardPageSize));
             // Never replace a newer query, selected product or a busy checkout.
             if (closed || version != searchVersion || !Ready || search.Text != term) return;
-            if (!Accepted(result)) return;
-            resultRows = result.Value.Select(p => new PosProductDisplay(p, CurrencyLabel)).ToArray();
+            if (!Accepted(result) || result.Value is not { } page) return;
+            parentCategory = page.ParentId;
+            moreProducts = page.MoreProducts;
+            moreCategories = page.MoreCategories;
+            categoryTiles.ItemsSource = page.Categories.Select(c => new PosCategoryDisplay(c.Id, c.Name, DecodePhoto(c.Photo))).ToArray();
+            categoryPath.Text = !string.IsNullOrWhiteSpace(term) ? ShopUi.Text("Search all items", "सभी सामान में खोज") :
+                currentCategory == 0 ? ShopUi.Text("Other items", "बिना वर्ग") :
+                currentCategory is null ? ShopUi.Text("All items", "सभी सामान") : page.Path;
+            upCategory.IsEnabled = currentCategory.HasValue;
+            previousCategories.IsEnabled = categoryPage > 0;
+            nextCategories.IsEnabled = moreCategories;
+            resultRows = page.Items.Select(p => new PosProductDisplay(p.Product, CurrencyLabel, DecodePhoto(p.Photo))).ToArray();
             products.ItemsSource = resultRows;
-            cardPage = 0;
-            if (cardsVisible) RefreshCardPage();
+            RefreshCardPage();
             resultsTerm = term;
-            status.Text = result.Value.Count == 0 ? "No matching products. Try a name, item code or barcode." :
-                result.Value.Count + " matching products (maximum 100).";
+            status.Text = resultRows.Length == 0 ? ShopUi.Text("No matching items.", "कोई सामान नहीं मिला।") :
+                resultRows.Length + ShopUi.Text(" items on this page.", " सामान इस पेज पर।");
         }
         finally
         {
@@ -235,31 +254,76 @@ internal sealed partial class PosPreviewWindow : Window
 
     private void RefreshCardPage()
     {
-        int pages = Math.Max(1, (resultRows.Length + CardPageSize - 1) / CardPageSize);
-        cardPage = Math.Clamp(cardPage, 0, pages - 1);
-        // Retain the lightweight result list; instantiate only one card page.
-        productCards.ItemsSource = resultRows.Skip(cardPage * CardPageSize).Take(CardPageSize).ToArray();
-        cardPageLabel.Text = (cardPage + 1) + " / " + pages;
+        productCards.ItemsSource = cardsVisible ? resultRows : null;
+        cardPageLabel.Text = ShopUi.Text("Page ", "पेज ") + (cardPage + 1);
         previousCards.IsEnabled = cardPage > 0;
-        nextCards.IsEnabled = cardPage + 1 < pages;
+        nextCards.IsEnabled = moreProducts;
         cardScroll.ScrollToTop();
     }
 
-    private void PreviousCardsClick(object sender, RoutedEventArgs e)
+    private async void PreviousCardsClick(object sender, RoutedEventArgs e)
     {
-        if (Ready && cardPage > 0)
-        {
-            cardPage--;
-            RefreshCardPage();
-        }
+        if (!Ready || searchReading || cardPage == 0) return;
+        cardPage--;
+        await SearchAsync();
     }
 
-    private void NextCardsClick(object sender, RoutedEventArgs e)
+    private async void NextCardsClick(object sender, RoutedEventArgs e)
     {
-        if (Ready && (cardPage + 1) * CardPageSize < resultRows.Length)
+        if (!Ready || searchReading || !moreProducts) return;
+        cardPage++;
+        await SearchAsync();
+    }
+
+    private async Task BrowseCategoryAsync(long? id)
+    {
+        if (!Ready || searchReading) return;
+        currentCategory = id;
+        categoryPage = cardPage = 0;
+        search.Clear();
+        searchVersion++;
+        ShowCatalogueView(true);
+        await SearchAsync();
+    }
+
+    private async void CategoryClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: PosCategoryDisplay tile }) await BrowseCategoryAsync(tile.Id);
+    }
+    private async void AllCategoriesClick(object sender, RoutedEventArgs e) => await BrowseCategoryAsync(null);
+    private async void UpCategoryClick(object sender, RoutedEventArgs e) => await BrowseCategoryAsync(parentCategory);
+    private async void UncategorizedClick(object sender, RoutedEventArgs e) => await BrowseCategoryAsync(0);
+    private async void PreviousCategoriesClick(object sender, RoutedEventArgs e)
+    {
+        if (!Ready || searchReading || categoryPage == 0) return;
+        categoryPage--;
+        await SearchAsync();
+    }
+    private async void NextCategoriesClick(object sender, RoutedEventArgs e)
+    {
+        if (!Ready || searchReading || !moreCategories) return;
+        categoryPage++;
+        await SearchAsync();
+    }
+
+    private static System.Windows.Media.ImageSource? DecodePhoto(byte[]? photo)
+    {
+        if (photo is null) return null;
+        try
         {
-            cardPage++;
-            RefreshCardPage();
+            using var stream = new System.IO.MemoryStream(photo, writable: false);
+            var bitmap = new System.Windows.Media.Imaging.BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            bitmap.DecodePixelWidth = 96;
+            bitmap.StreamSource = stream;
+            bitmap.EndInit();
+            bitmap.Freeze();
+            return bitmap;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or NotSupportedException or ArgumentException or FormatException)
+        {
+            return null;
         }
     }
 
@@ -1300,22 +1364,10 @@ internal sealed partial class PosPreviewWindow : Window
         public string Label => Source.Name + " • " + (Source.Phone ?? "No phone") + " • #" + Source.Id;
     }
 
-    private sealed record PosProductDisplay(StagedProduct Source, string Currency)
+    private sealed record PosCategoryDisplay(long Id, string Name, System.Windows.Media.ImageSource? Photo);
+
+    private sealed record PosProductDisplay(StagedProduct Source, string Currency, System.Windows.Media.ImageSource? Photo)
     {
-        private bool photoRead;
-        private System.Windows.Media.ImageSource? photo;
-        public System.Windows.Media.ImageSource? Photo
-        {
-            get
-            {
-                if (!photoRead)
-                {
-                    photo = CataloguePhoto.Load(Source);
-                    photoRead = true;
-                }
-                return photo;
-            }
-        }
         public string Name => Source.Name;
         public string BaseUnitCode => Source.BaseUnitCode;
         public string Price => ProductApplicationService.FormatPrice(Source.SellingPricePaise);

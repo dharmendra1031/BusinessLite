@@ -110,7 +110,42 @@
                             <TextBox x:Name="search" MinHeight="48" FontSize="18" KeyDown="SearchKey" MaxLength="300" AutomationProperties.Name="Search products or scan barcode" />
                         </DockPanel>
                         <TextBlock x:Name="searchHint" Text="F2: find • Enter: scan or search • Down: results • F8: payment" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                        <DockPanel Margin="0,4,0,0">
+                            <Button x:Name="allCategories" Click="AllCategoriesClick" Content="All" MinHeight="38" DockPanel.Dock="Left"/>
+                            <Button x:Name="upCategory" Click="UpCategoryClick" Content="Back" MinHeight="38" DockPanel.Dock="Left"/>
+                            <Button x:Name="uncategorized" Click="UncategorizedClick" Content="Uncategorized" MinHeight="38" DockPanel.Dock="Right"/>
+                            <TextBlock x:Name="categoryPath" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                        </DockPanel>
+                        <DockPanel Margin="0,2,0,4">
+                            <Button x:Name="previousCategories" Click="PreviousCategoriesClick" Content="‹" DockPanel.Dock="Left" MinWidth="30" Padding="4"/>
+                            <Button x:Name="nextCategories" Click="NextCategoriesClick" Content="›" DockPanel.Dock="Right" MinWidth="30" Padding="4"/>
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                <ItemsControl x:Name="categoryTiles">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Click="CategoryClick" ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}" Width="84" MinHeight="70" Padding="4" Margin="2">
+                                                <StackPanel>
+                                                    <Grid Height="33">
+                                                        <Image Source="{Binding Photo}" Height="32" Stretch="Uniform"/>
+                                                        <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="25" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Photo}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                                                        </TextBlock>
+                                                    </Grid>
+                                                    <TextBlock Text="{Binding Name}" TextAlignment="Center" TextWrapping="Wrap" MaxHeight="35" FontSize="12"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
                     </StackPanel>
+                        <DockPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
+                            <Button x:Name="previousCards" DockPanel.Dock="Left" Click="PreviousCardsClick" Content="Previous" MinHeight="38"/>
+                            <Button x:Name="nextCards" DockPanel.Dock="Right" Click="NextCardsClick" Content="Next" MinHeight="38"/>
+                            <TextBlock x:Name="cardPageLabel" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </DockPanel>
                     <Grid>
                     <DataGrid x:Name="products" AutomationProperties.Name="Billing product list" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single"
                               FontSize="15" MinRowHeight="36" EnableRowVirtualization="True" EnableColumnVirtualization="True"
@@ -138,11 +173,7 @@
                         </DataGrid.Columns>
                     </DataGrid>
                     <DockPanel x:Name="cardPanel" Visibility="Collapsed">
-                        <DockPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
-                            <Button x:Name="previousCards" DockPanel.Dock="Left" Click="PreviousCardsClick" Content="Previous" MinHeight="38"/>
-                            <Button x:Name="nextCards" DockPanel.Dock="Right" Click="NextCardsClick" Content="Next" MinHeight="38"/>
-                            <TextBlock x:Name="cardPageLabel" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                        </DockPanel>
+
                     <ScrollViewer x:Name="cardScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <ItemsControl x:Name="productCards">
                             <ItemsControl.ItemsPanel>

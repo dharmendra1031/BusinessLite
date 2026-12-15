@@ -232,6 +232,11 @@ public sealed class DevelopmentWorkspace : IDisposable
         return Task.Run(() => RunBusinessOperation(() => action(session, scope), fallback, failureMessage));
     }
 
+    internal Task<ProductOperationResult<PosCataloguePage?>> ReadPosCatalogueAsync(OwnerBusinessPreview expected,
+        long? categoryId, string search, int categoryOffset, int productOffset)
+        => RunScopedOperation<PosCataloguePage?>(expected, (session, scope) => session.ReadPosCatalogue(
+            scope.BusinessId, scope.LocationId, categoryId, search, categoryOffset, productOffset), null, "Catalogue unavailable.");
+
     internal Task<ProductOperationResult<byte[]?>> ReadMasterImageAsync(OwnerBusinessPreview expected, MasterImageKind kind, long id)
         => RunScopedOperation<byte[]?>(expected, (session, scope) => session.ReadMasterImage(scope.BusinessId, scope.LocationId, kind, id),
             null, "Photo unavailable.");
