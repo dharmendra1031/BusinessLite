@@ -135,7 +135,13 @@
                             <DataGridTextColumn Header="Price" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Price}" Width="*" />
                         </DataGrid.Columns>
                     </DataGrid>
-                    <ScrollViewer x:Name="cardScroll" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <DockPanel x:Name="cardPanel" Visibility="Collapsed">
+                        <DockPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
+                            <Button x:Name="previousCards" DockPanel.Dock="Left" Click="PreviousCardsClick" Content="Previous" MinHeight="38"/>
+                            <Button x:Name="nextCards" DockPanel.Dock="Right" Click="NextCardsClick" Content="Next" MinHeight="38"/>
+                            <TextBlock x:Name="cardPageLabel" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </DockPanel>
+                    <ScrollViewer x:Name="cardScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <ItemsControl x:Name="productCards">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
@@ -171,6 +177,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
+                    </DockPanel>
                     </Grid>
                 </DockPanel>
             </Border>
@@ -214,10 +221,11 @@
                     </StackPanel>
                     <DataGrid x:Name="basket" AutomationProperties.Name="Current bill items" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                               SelectionMode="Single" SelectionChanged="CartSelectionChanged" MinRowHeight="44" FontSize="15"
+                              CanUserSortColumns="False" CanUserReorderColumns="False"
                               EnableRowVirtualization="True" EnableColumnVirtualization="True">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" />
-                            <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="*" />
+                            <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" MinWidth="90" />
+                            <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="*" MinWidth="48" />
                             <DataGridTemplateColumn Header="Qty" Width="112">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>

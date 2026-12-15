@@ -31,6 +31,8 @@ internal sealed partial class PosPreviewWindow : Window
     private string? resultsTerm;
     private PosProductDisplay[] resultRows = [];
     private bool cardsVisible;
+    private const int CardPageSize = 24;
+    private int cardPage;
     private readonly Queue<PrintJob> printQueue = new();
     private bool printing;
     private InvoiceHistoryWindow.PrintChoice? printChoice;
@@ -121,6 +123,8 @@ internal sealed partial class PosPreviewWindow : Window
             Operational ? "पैसे लें (F8)" : "पैसे लेने का अभ्यास", "\uE8C7", template, 60);
         ShopUi.Action(listViewButton, "List", "सूची", "\uE8FD", template, 38);
         ShopUi.Action(cardViewButton, "Cards", "कार्ड", "\uECA5", template, 38);
+        ShopUi.Action(previousCards, "Previous", "पीछे", "\uE76B", template, 38);
+        ShopUi.Action(nextCards, "Next", "आगे", "\uE76C", template, 38);
         ShopUi.Action(exactCashButton, "Exact amount", "पूरे पैसे", "\uE73E", template);
         upiConfirmed.Content = ShopUi.Text("UPI received and confirmed", "UPI में पैसे आ गए हैं");
         creditConfirmed.Content = ShopUi.Text("Confirm remaining Udhar", "बाकी पैसे उधार रखें");
@@ -206,7 +210,8 @@ internal sealed partial class PosPreviewWindow : Window
             selection.Text = ShopUi.Text("Select a product", "सामान चुनें");
             resultRows = result.Value.Select(p => new PosProductDisplay(p, CurrencyLabel)).ToArray();
             products.ItemsSource = resultRows;
-            if (cardsVisible) productCards.ItemsSource = resultRows;
+            cardPage = 0;
+            if (cardsVisible) RefreshCardPage();
             resultsTerm = term;
             status.Text = result.Value.Count == 0 ? "No matching products. Try a name, item code or barcode." :
                 result.Value.Count + " matching products (maximum 100).";
@@ -226,11 +231,41 @@ internal sealed partial class PosPreviewWindow : Window
     {
         cardsVisible = cards;
         products.Visibility = cards ? Visibility.Collapsed : Visibility.Visible;
-        cardScroll.Visibility = cards ? Visibility.Visible : Visibility.Collapsed;
-        // Materialize at most the existing 100 search results, only in card mode.
-        productCards.ItemsSource = cards ? resultRows : null;
+        cardPanel.Visibility = cards ? Visibility.Visible : Visibility.Collapsed;
+        if (cards) RefreshCardPage();
+        else productCards.ItemsSource = null;
         listViewButton.Style = (Style)FindResource(cards ? "CommonButton" : "CommonPrimaryButton");
         cardViewButton.Style = (Style)FindResource(cards ? "CommonPrimaryButton" : "CommonButton");
+    }
+
+    private void RefreshCardPage()
+    {
+        int pages = Math.Max(1, (resultRows.Length + CardPageSize - 1) / CardPageSize);
+        cardPage = Math.Clamp(cardPage, 0, pages - 1);
+        // Retain the lightweight result list; instantiate only one card page.
+        productCards.ItemsSource = resultRows.Skip(cardPage * CardPageSize).Take(CardPageSize).ToArray();
+        cardPageLabel.Text = (cardPage + 1) + " / " + pages;
+        previousCards.IsEnabled = cardPage > 0;
+        nextCards.IsEnabled = cardPage + 1 < pages;
+        cardScroll.ScrollToTop();
+    }
+
+    private void PreviousCardsClick(object sender, RoutedEventArgs e)
+    {
+        if (Ready && cardPage > 0)
+        {
+            cardPage--;
+            RefreshCardPage();
+        }
+    }
+
+    private void NextCardsClick(object sender, RoutedEventArgs e)
+    {
+        if (Ready && (cardPage + 1) * CardPageSize < resultRows.Length)
+        {
+            cardPage++;
+            RefreshCardPage();
+        }
     }
 
     private void ListViewClick(object sender, RoutedEventArgs e)
@@ -249,6 +284,7 @@ internal sealed partial class PosPreviewWindow : Window
         ShowCatalogueView(false);
         products.SelectedItem = row;
         products.ScrollIntoView(row);
+        if (selected?.Id == row.Source.Id) PageElements.FocusAndSelect(quantity);
     }
 
     private async void QuickAddClick(object sender, RoutedEventArgs e)
@@ -263,8 +299,14 @@ internal sealed partial class PosPreviewWindow : Window
             var result = await workspace.ReadPosPreviewProductAsync(row.Source.Id);
             if (!Accepted(result) || result.Value is not { } data) return;
             var unit = data.Units.Single(u => u.IsBase);
+            if (data.Revision != row.Source.Revision)
+            {
+                status.Text = ShopUi.Text("Product changed. Search again before adding.", "सामान का भाव या जानकारी बदली है। दोबारा खोजें।");
+                return;
+            }
             cart.Add(data.Select(unit.Id), unit.TicksPerUnit);
             RefreshCart();
+            search.Focus();
         }
         catch (ArgumentException ex) { status.Text = ex.Message; }
         catch (InvalidOperationException ex) { status.Text = ex.Message; }
@@ -440,7 +482,8 @@ internal sealed partial class PosPreviewWindow : Window
     private void UpdateQuantityClick(object sender, RoutedEventArgs e)
     {
         if (!Ready || basket.SelectedItem is not PosLineDisplay row) return;
-        int index = basket.SelectedIndex;
+        int index = FindCartLine(row);
+        if (index < 0) return;
         try
         {
             long ticks = QuantityConversion.ParseScaled(cartQuantity.Text, row.Source.Match.Unit.TicksPerUnit,
@@ -494,6 +537,7 @@ internal sealed partial class PosPreviewWindow : Window
         }
         total.Text = Money(cart.TotalPaise);
         billCount.Text = cart.Lines.Count + ShopUi.Text(" item lines", " सामान की लाइनें");
+        paymentButton.IsEnabled = cart.Lines.Count > 0;
         SetCashPayment();
         settlement.Text = "";
         status.Text = (Operational ? "Billing • " : "Preview only • ") +
@@ -1021,7 +1065,15 @@ internal sealed partial class PosPreviewWindow : Window
         e.Handled = true;
         if (!e.IsRepeat) CustomerSearchClick(sender, e);
     }
-    private void RemoveClick(object sender, RoutedEventArgs e) { if (Ready && basket.SelectedIndex >= 0) { cart.RemoveAt(basket.SelectedIndex); RefreshCart(); } }
+    private void RemoveClick(object sender, RoutedEventArgs e)
+    {
+        if (!Ready || basket.SelectedItem is not PosLineDisplay row) return;
+        int index = FindCartLine(row);
+        if (index < 0) return;
+        cart.RemoveAt(index);
+        RefreshCart();
+        search.Focus();
+    }
     private void ClearClick(object sender, RoutedEventArgs e)
     {
         if (Ready && cart.Lines.Count > 0 && ActionFeedback.Confirm(this, "Clear unposted cart?", "Clear cart")) { cart.Clear(); ResetCustomer(); RefreshCart(); }
