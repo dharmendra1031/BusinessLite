@@ -33,7 +33,7 @@
                     <Button x:Name="fullCreditButton" Content="Udhar" Click="FullCredit" Style="{StaticResource CommonButton}" Margin="0,0,6,6" Visibility="Collapsed" />
                 </WrapPanel>
                 <TextBlock x:Name="paymentModeLabel" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
-                <UniformGrid Columns="2" Margin="0,8,0,4">
+                <UniformGrid x:Name="splitAmounts" Columns="2" Margin="0,8,0,4">
                     <StackPanel Margin="0,0,8,0">
                         <TextBlock Text="Cash applied" />
                         <TextBox x:Name="cash" Style="{StaticResource CommonTextBox}" Text="0" MaxLength="20" AutomationProperties.Name="Cash applied" />
@@ -43,8 +43,10 @@
                         <TextBox x:Name="upi" Style="{StaticResource CommonTextBox}" Text="0" MaxLength="20" AutomationProperties.Name="UPI applied" />
                     </StackPanel>
                 </UniformGrid>
-                <TextBlock Text="Cash received from customer" Margin="0,8,0,4" />
-                <TextBox x:Name="tender" Style="{StaticResource CommonTextBox}" Text="0" MaxLength="20" AutomationProperties.Name="Cash received" />
+                <StackPanel x:Name="tenderPanel">
+                    <TextBlock Text="Cash received from customer" Margin="0,8,0,4" />
+                    <TextBox x:Name="tender" Style="{StaticResource CommonTextBox}" Text="0" MaxLength="20" AutomationProperties.Name="Cash received" />
+                </StackPanel>
                 <CheckBox x:Name="upiConfirmed" Content="UPI received and confirmed" Margin="0,10,0,2" />
                 <StackPanel x:Name="creditPanel" Visibility="Collapsed" Margin="0,8,0,0">
                     <CheckBox x:Name="creditConfirmed" Content="Confirm remaining Udhar" Margin="0,0,0,6" />
@@ -127,7 +129,12 @@
                         </StackPanel>
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-                        <Button Content="Remove selected line" Style="{StaticResource CommonDestructiveButton}" HorizontalAlignment="Left" Click="RemoveClick" />
+                        <WrapPanel>
+                            <TextBlock Text="Selected qty (F6)" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                            <TextBox x:Name="cartQuantity" Width="85" MaxLength="24" KeyDown="CartQuantityKey" IsEnabled="False" AutomationProperties.Name="Selected cart line quantity"/>
+                            <Button x:Name="updateQuantity" Content="Update" Click="UpdateQuantityClick" IsEnabled="False"/>
+                            <Button Content="Remove (Del)" Style="{StaticResource CommonDestructiveButton}" Click="RemoveClick"/>
+                        </WrapPanel>
                         <Border Background="{StaticResource NavyBrush}" CornerRadius="6" Padding="12" Margin="0,6">
                             <StackPanel>
                                 <TextBlock Text="Total payable" Foreground="{StaticResource HeaderTextBrush}" />
@@ -139,7 +146,7 @@
                         <TextBlock x:Name="settlement" TextWrapping="Wrap" Foreground="{StaticResource PrimaryBrush}" FontWeight="SemiBold" />
                     </StackPanel>
                     <DataGrid x:Name="basket" AutomationProperties.Name="Current bill items" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                              SelectionMode="Single">
+                              SelectionMode="Single" SelectionChanged="CartSelectionChanged">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" />
                             <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="*" />

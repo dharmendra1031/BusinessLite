@@ -19,3 +19,6 @@ On a supported physical 4 GB Windows computer, using a disposable database with 
 6. Compare equivalent cashier and owner tasks with real shopkeepers; no comparative marketing claims before evidence.
 
 Pending: active-tab report loading and batched SQL, payment field simplification, inline cart quantity edits, persistent printer settings and bounded print worker, rapid scanner handling, real PC acceptance. Keep backup/restore and installer release gates.
+
+## UX-02B
+- Payment preset controls field visibility; no new posting rule. Selected cart quantity uses the same quote and conversion engine. Explicitly submitted rapid inputs use a bounded FIFO; rejected items require review before payment. Physical scanner timing and payment dialog acceptance remain required.

@@ -1074,6 +1074,11 @@ internal static class StagedProductTests
         Reject<ArgumentException>(() => session.ValidatePosPreviewCheckout(a, x.LocationId, x.SettingsRevision,
             cart.Lines, 313500, 100000, 213500, 120000, true), "Stale price rejected at checkout");
         SettlementParityTests();
+        cart.ChangeQuantity(1, 3250);
+        Check(cart.TotalPaise == 319500 && cart.Lines[1].BaseTicks == 3250, "Quantity edit recalculates original unit and total");
+        Reject<ArgumentException>(() => cart.ChangeQuantity(1, 0), "Zero quantity edit rejected");
+        Check(cart.TotalPaise == 319500, "Rejected edit preserves cart");
+        cart.ChangeQuantity(1, 2250);
         cart.RemoveAt(0);
         Check(cart.TotalPaise == 13500, "Cart removal recalculates total");
         cart.Clear();

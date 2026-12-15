@@ -30,13 +30,26 @@ public sealed class PosPreviewCart
         int index = lines.FindIndex(l => l.Match.ProductId == match.ProductId && l.Match.Unit.Id == match.Unit.Id);
         long combined = checked(ticks + (index < 0 ? 0 : lines[index].QuantityTicks));
         if (ticks < 1) throw new ArgumentOutOfRangeException(nameof(ticks));
-        long gross = match.QuoteGross(combined) ?? throw new ArgumentException("Set a selling price before billing.");
-        long baseTicks = QuantityConversion.ToBaseTicks(combined, match.Unit.TicksPerUnit,
+        WriteQuantity(index, match, combined);
+    }
+
+    public void ChangeQuantity(int index, long ticks)
+    {
+        var old = lines[index];
+        WriteQuantity(index, old.Match, ticks);
+    }
+
+    private void WriteQuantity(int index, StagedBarcodeMatch match, long ticks)
+    {
+        if (ticks is < 1 or > QuantityConversion.MaximumQuantityTicks)
+            throw new ArgumentException("Enter a positive supported quantity.");
+        long gross = match.QuoteGross(ticks) ?? throw new ArgumentException("Set a selling price before billing.");
+        long baseTicks = QuantityConversion.ToBaseTicks(ticks, match.Unit.TicksPerUnit,
             match.BaseTicksPerUnit, match.Unit.Numerator, match.Unit.Denominator);
         long total = checked(TotalPaise - (index < 0 ? 0 : lines[index].GrossPaise) + gross);
         if (total > QuantityConversion.MaximumLinePaise || (index < 0 && lines.Count >= 200))
             throw new ArgumentException("Cart exceeds supported limits.");
-        var line = new PosPreviewLine(match, combined, baseTicks, gross);
+        var line = new PosPreviewLine(match, ticks, baseTicks, gross);
         if (index < 0) lines.Add(line);
         else lines[index] = line;
     }

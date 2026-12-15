@@ -18,6 +18,11 @@ internal sealed partial class PosPreviewWindow : Window
     private bool busy;
     private bool binding;
     private bool paymentOpen;
+    private Button? paymentPreset;
+    private readonly Queue<string> scanQueue = new();
+    private readonly List<string> scanIssues = new();
+    private int scanIssueCount;
+    private bool scanning;
     private InvoiceHistoryWindow.PrintChoice? printChoice;
     private bool Operational => scope.InstallationSetupComplete && scope.BusinessSetupComplete;
     internal bool AccessDenied { get; private set; }
@@ -115,29 +120,110 @@ internal sealed partial class PosPreviewWindow : Window
 
     private async Task ScanAsync()
     {
-        if (!Ready) return;
-        string term = search.Text;
-        if (string.IsNullOrWhiteSpace(term)) { await SearchAsync(); return; }
-        bool find = false;
-        busy = true;
+        if ((!Ready && !scanning) || AccessDenied)
+        {
+            status.Text = "Finish the current operation, then submit the retained search text.";
+            return;
+        }
+        string term = search.Text.Trim();
+        if (term.Length == 0)
+        {
+            if (Ready) await SearchAsync();
+            return;
+        }
+        if (scanQueue.Count >= 64)
+        {
+            status.Text = "Scan queue full. Input retained; submit it again after the queue drains.";
+            return;
+        }
+        scanQueue.Enqueue(term);
+        search.Clear();
+        if (scanning) return;
+        scanning = busy = true;
+        string? find = null;
         try
         {
-            var result = await workspace.ScanPosPreviewAsync(term);
-            if (!Accepted(result)) return;
-            if (result.Value is not { } match)
-                find = search.Text == term;
-            else
+            while (scanQueue.TryDequeue(out string? input))
             {
-                cart.Add(match, match.Unit.TicksPerUnit);
-                RefreshCart();
-                if (search.Text == term) search.Clear();
-                search.Focus();
+                if (!workspace.HasProductScope || workspace.SelectedBusiness != scope || AccessDenied)
+                {
+                    RecordScanIssue(input);
+                    while (scanQueue.TryDequeue(out string? pending)) RecordScanIssue(pending);
+                    break;
+                }
+                try
+                {
+                    var result = await workspace.ScanPosPreviewAsync(input);
+                    if (!Accepted(result))
+                    {
+                        RecordScanIssue(input);
+                        continue;
+                    }
+                    if (result.Value is { } match)
+                    {
+                        cart.Add(match, match.Unit.TicksPerUnit);
+                        RefreshCart();
+                    }
+                    else if (scanQueue.Count == 0 && search.Text.Length == 0 && !input.All(char.IsDigit))
+                        find = input;
+                    else RecordScanIssue(input);
+                }
+                catch (ArgumentException) { RecordScanIssue(input); }
+                catch (InvalidOperationException) { RecordScanIssue(input); }
             }
         }
-        catch (ArgumentException ex) { status.Text = ex.Message; }
+        finally
+        {
+            scanning = busy = false;
+            if (AccessDenied) Close();
+        }
+        if (!Ready) return;
+        if (find is not null && search.Text.Length == 0)
+        {
+            search.Text = find;
+            await SearchAsync();
+        }
+        if (scanIssueCount > 0)
+            status.Text = scanIssueCount + " submitted inputs not added: " + string.Join(", ", scanIssues) + ". Review before payment.";
+        search.Focus();
+    }
+
+    private void RecordScanIssue(string input)
+    {
+        scanIssueCount++;
+        if (scanIssues.Count == 8) scanIssues.RemoveAt(0);
+        scanIssues.Add(input);
+    }
+
+    private void CartSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        bool hasLine = basket.SelectedItem is PosLineDisplay;
+        cartQuantity.IsEnabled = updateQuantity.IsEnabled = hasLine;
+        cartQuantity.Text = basket.SelectedItem is PosLineDisplay line ? line.Quantity : "";
+    }
+
+    private void UpdateQuantityClick(object sender, RoutedEventArgs e)
+    {
+        if (!Ready || basket.SelectedItem is not PosLineDisplay row) return;
+        int index = basket.SelectedIndex;
+        try
+        {
+            long ticks = QuantityConversion.ParseScaled(cartQuantity.Text, row.Source.Match.Unit.TicksPerUnit,
+                QuantityConversion.MaximumQuantityTicks);
+            cart.ChangeQuantity(index, ticks);
+            RefreshCart();
+            basket.SelectedIndex = index;
+            search.Focus();
+        }
+        catch (ArgumentException ex) { status.Text = ex.Message; PageElements.FocusAndSelect(cartQuantity); }
         catch (InvalidOperationException ex) { status.Text = ex.Message; }
-        finally { busy = false; if (AccessDenied) Close(); }
-        if (find && Ready) await SearchAsync();
+    }
+
+    private void CartQuantityKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        if (!e.IsRepeat) UpdateQuantityClick(sender, e);
     }
 
     private void AddClick(object sender, RoutedEventArgs e)
@@ -189,6 +275,7 @@ internal sealed partial class PosPreviewWindow : Window
     private void FullCash(object sender, RoutedEventArgs e)
     {
         if (!paymentOpen) return;
+        SetPaymentPreset(cashMode);
         SetCashPayment();
         PageElements.FocusAndSelect(tender);
     }
@@ -196,6 +283,7 @@ internal sealed partial class PosPreviewWindow : Window
     private void FullUpi(object sender, RoutedEventArgs e)
     {
         if (!paymentOpen) return;
+        SetPaymentPreset(upiMode);
         upi.Text = ProductApplicationService.FormatPrice(cart.TotalPaise);
         cash.Text = tender.Text = "0.00";
         upiConfirmed.IsChecked = creditConfirmed.IsChecked = false;
@@ -205,6 +293,7 @@ internal sealed partial class PosPreviewWindow : Window
     private void MixedPayment(object sender, RoutedEventArgs e)
     {
         if (!paymentOpen) return;
+        SetPaymentPreset(mixedMode);
         cash.Text = upi.Text = tender.Text = "0.00";
         upiConfirmed.IsChecked = creditConfirmed.IsChecked = false;
         PageElements.FocusAndSelect(cash);
@@ -232,6 +321,7 @@ internal sealed partial class PosPreviewWindow : Window
     private void FullCredit(object sender, RoutedEventArgs e)
     {
         if (!paymentOpen || !scope.Modules.HasFlag(ShopModules.CustomerCredit)) return;
+        SetPaymentPreset(fullCreditButton);
         cash.Text = upi.Text = tender.Text = "0.00";
         creditConfirmed.IsChecked = true;
         upiConfirmed.IsChecked = false;
@@ -258,6 +348,18 @@ internal sealed partial class PosPreviewWindow : Window
                 button == active ? "Current payment allocation" : "Choose payment preset");
         }
         paymentModeLabel.Text = label;
+    }
+
+    private void SetPaymentPreset(Button preset)
+    {
+        paymentPreset = preset;
+        splitAmounts.Visibility = preset == mixedMode ? Visibility.Visible : Visibility.Collapsed;
+        tenderPanel.Visibility = preset == cashMode || preset == mixedMode ? Visibility.Visible : Visibility.Collapsed;
+        upiConfirmed.Visibility = preset == upiMode || preset == mixedMode ? Visibility.Visible : Visibility.Collapsed;
+        creditPanel.Visibility = scope.Modules.HasFlag(ShopModules.CustomerCredit) &&
+            (preset == mixedMode || preset == fullCreditButton) ? Visibility.Visible : Visibility.Collapsed;
+        ShowPaymentMode(preset, preset == cashMode ? "Cash payment" : preset == upiMode ? "UPI payment" :
+            preset == fullCreditButton ? "Full Udhar" : "Mixed / partial payment");
     }
 
     private (long Cash, long Upi, long Tender) ReadPaymentAmounts()
@@ -318,6 +420,8 @@ internal sealed partial class PosPreviewWindow : Window
         });
         content.Children.Add(new TextBlock { Text = customer?.Name ?? "Walk-in customer", TextWrapping = TextWrapping.Wrap });
         layout.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        SetCashPayment();
+        SetPaymentPreset(cashMode);
         PosSettlement? approved = null;
         void Update()
         {
@@ -337,15 +441,7 @@ internal sealed partial class PosPreviewWindow : Window
                 }
                 else
                 {
-                    if (cashAmount == cart.TotalPaise && upiAmount == 0)
-                        ShowPaymentMode(cashMode, "Cash payment");
-                    else if (upiAmount == cart.TotalPaise && cashAmount == 0)
-                        ShowPaymentMode(upiMode, "UPI payment");
-                    else if (cashAmount == 0 && upiAmount == 0 && creditConfirmed.IsChecked == true &&
-                        scope.Modules.HasFlag(ShopModules.CustomerCredit))
-                        ShowPaymentMode(fullCreditButton, "Full Udhar");
-                    else
-                        ShowPaymentMode(mixedMode, "Mixed / partial payment");
+                    SetPaymentPreset(paymentPreset ?? cashMode);
                     paymentSummary.Text = (received < cashAmount
                         ? "Cash short: " + scope.Currency + " " + ProductApplicationService.FormatPrice(cashAmount - received)
                         : "Change: " + scope.Currency + " " + ProductApplicationService.FormatPrice(received - cashAmount)) +
@@ -436,6 +532,13 @@ internal sealed partial class PosPreviewWindow : Window
                     await ConfirmOutcomeAsync(prior);
                     return;
                 }
+            }
+            if (scanIssueCount > 0)
+            {
+                if (!ActionFeedback.Confirm(this, scanIssueCount + " submitted inputs were not added. Recent: " +
+                    string.Join(", ", scanIssues) + ". Have you checked the cart and corrected any missing items?", "Review scan errors")) return;
+                scanIssueCount = 0;
+                scanIssues.Clear();
             }
             if (cart.Lines.Count == 0) { settlement.Text = "Add an item before payment."; return; }
             var approved = OpenPaymentDialog();
@@ -617,6 +720,11 @@ internal sealed partial class PosPreviewWindow : Window
         {
             e.Handled = true;
             PageElements.FocusAndSelect(customerSearch);
+        }
+        else if (e.Key == Key.F6 && Ready && basket.SelectedItem is PosLineDisplay)
+        {
+            e.Handled = true;
+            PageElements.FocusAndSelect(cartQuantity);
         }
         else if (e.Key == Key.Delete && Ready && basket.IsKeyboardFocusWithin && basket.SelectedIndex >= 0)
         {
