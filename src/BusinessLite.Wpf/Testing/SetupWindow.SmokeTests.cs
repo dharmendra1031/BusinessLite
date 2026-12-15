@@ -489,6 +489,18 @@ internal sealed partial class SetupWindow
             Click(productFeature.Editor.productSave); await CommandCompletion(productFeature.Editor.productSave);
             if (productFeature.List.productGrid.Items.Count != 1 || productFeature.List.productGrid.Items[0] is not ProductDisplay changedProduct || changedProduct.Source.SellingPricePaise != 1250)
                 throw new Exception("Product price UI failed");
+            if (preview is not { } posScope || ownerSession is not { } posSession)
+                throw new InvalidOperationException("POS smoke requires the selected owner business.");
+            foreach (var (item, unit, price) in new (string, string, long)[]
+            {
+                ("अरहर दाल", "KG", 14000), ("चना दाल", "KG", 8500), ("बासमती चावल", "KG", 9000),
+                ("चीनी", "KG", 4500), ("गेहूं आटा", "KG", 3500), ("सरसों तेल", "LTR", 15000),
+                ("नमक 1 KG", "PCS", 2500), ("बिस्कुट 10", "PCS", 1000), ("साबुन", "PCS", 3500),
+                ("हल्दी", "KG", 24000), ("जीरा", "KG", 48000), ("चायपत्ती", "KG", 40000)
+            })
+                posSession.CreateStagedProduct(posScope.BusinessId, posScope.LocationId, posScope.SettingsRevision,
+                    new(item, unit, price));
+            await PosPreviewWindow.CaptureSmokeAsync(this, workspaceState, posScope);
             Click(ownerSwitch);
             if (ownerBusinesses.Items.Count != 2 || password.Password.Length != 0) throw new Exception("Business switch list failed");
             ownerBusinesses.SelectedIndex = 1;
