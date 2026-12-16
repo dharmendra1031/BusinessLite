@@ -83,3 +83,36 @@ jobs:
           name: visual-review-Wpf
           path: ui-captures/
           if-no-files-found: warn
+      - name: Verify self-contained Windows x64 publish (internal only)
+        shell: pwsh
+        run: |
+          $project = "src/BusinessLite.Wpf/BusinessLite.Wpf.csproj"
+          $package = Join-Path $env:RUNNER_TEMP ("businesslite-publish-" + [guid]::NewGuid())
+          dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishTrimmed=false -p:PublishSingleFile=false -warnaserror -o $package
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          foreach ($file in @(
+            "BusinessLite.Wpf.exe", "BusinessLite.Wpf.dll", "BusinessLite.Core.dll",
+            "BusinessLite.Licensing.dll", "Microsoft.ReportViewer.NETCore.dll",
+            "Dharmu.Security.Core.dll", "Dharmu.Security.Windows.dll",
+            "e_sqlite3.dll", "coreclr.dll", "hostfxr.dll", "PresentationFramework.dll"
+          )) {
+            $item = Get-Item -LiteralPath (Join-Path $package $file) -ErrorAction Stop
+            if ($item.PSIsContainer -or $item.Length -eq 0) { throw "Missing published payload: $file" }
+          }
+
+          $config = Get-Content -Raw -LiteralPath (Join-Path $package 'BusinessLite.Wpf.runtimeconfig.json') | ConvertFrom-Json
+          $frameworks = $config.runtimeOptions.includedFrameworks
+          if ('Microsoft.NETCore.App' -notin $frameworks.name -or 'Microsoft.WindowsDesktop.App' -notin $frameworks.name) {
+            throw 'Publish must bundle both .NET and Windows Desktop runtimes.'
+          }
+
+          # Start from outside the publish directory. Release must not enter test mode.
+          # This probes the packaged loader, not the not-yet-implemented customer startup.
+          $exe = Join-Path $package 'BusinessLite.Wpf.exe'
+          $p = Start-Process -FilePath $exe -ArgumentList '--ui-test' -WorkingDirectory $env:RUNNER_TEMP -PassThru
+          if (!$p.WaitForExit(15000)) { Stop-Process -Id $p.Id -Force; throw 'Published process did not return.' }
+          if ($p.ExitCode -ne 2) { throw "Published process did not reject test mode: $($p.ExitCode)" }
+
+          $total = (Get-ChildItem -LiteralPath $package -Recurse -File | Measure-Object -Property Length -Sum).Sum
+          Write-Host "Internal Windows x64 publish OK: $total bytes uncompressed; no distribution artifact uploaded."
