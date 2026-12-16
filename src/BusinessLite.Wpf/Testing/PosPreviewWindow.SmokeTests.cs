@@ -148,6 +148,8 @@ internal sealed partial class PosPreviewWindow
                     if (size == "compact" && (pos.catalogueFilters.IsExpanded ||
                         !catalogue.IsVisible || catalogue.ActualHeight < 150))
                         throw new InvalidOperationException($"Compact POS product viewport is too short: {catalogue.ActualHeight:0}.");
+                    if (size == "compact")
+                        pos.AssertCompactCart();
                     var visual = (FrameworkElement)pos.Content;
                     var dpi = VisualTreeHelper.GetDpi(visual);
                     int pixelWidth = (int)Math.Ceiling(visual.ActualWidth * dpi.DpiScaleX);
@@ -172,5 +174,24 @@ internal sealed partial class PosPreviewWindow
             }
             ShopUi.SelectLanguage(originalHindi);
         }
+    }
+    private void AssertCompactCart()
+    {
+        if (basket.Template.FindName("DG_ScrollViewer", basket) is not ScrollViewer scroll ||
+            scroll.Template.FindName("PART_ScrollContentPresenter", scroll) is not ScrollContentPresenter viewport)
+            throw new InvalidOperationException("Cart scroll viewport is unavailable.");
+        var visibleRows = new Rect(0, 0, viewport.ActualWidth, viewport.ActualHeight);
+        for (int i = 0; i < 2; i++)
+        {
+            if (basket.ItemContainerGenerator.ContainerFromIndex(i) is not DataGridRow row)
+                throw new InvalidOperationException($"Compact POS cart row {i + 1} is not realized.");
+            var bounds = row.TransformToAncestor(viewport).TransformBounds(new Rect(row.RenderSize));
+            if (bounds.Top < -1 || bounds.Bottom > visibleRows.Bottom + 1 || bounds.Height <= 0)
+                throw new InvalidOperationException($"Compact POS hides cart row {i + 1}: {bounds.Bottom:0}/{visibleRows.Bottom:0}.");
+        }
+        var screen = (FrameworkElement)Content;
+        var pay = paymentButton.TransformToAncestor(screen).TransformBounds(new Rect(paymentButton.RenderSize));
+        if (pay.Height < 60 || !new Rect(screen.RenderSize).Contains(pay))
+            throw new InvalidOperationException("Compact POS payment button is clipped.");
     }
 }

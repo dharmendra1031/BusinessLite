@@ -8,6 +8,11 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/BusinessLite.Wpf;component/Themes/ThemeResources.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="PosOptionalStatusText" TargetType="TextBlock">
+                <Style.Triggers>
+                    <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                </Style.Triggers>
+            </Style>
             <Style TargetType="TextBox" BasedOn="{StaticResource CommonTextBox}" />
             <Style TargetType="ComboBox" BasedOn="{StaticResource CommonComboBox}" />
             <Style TargetType="DataGrid" BasedOn="{StaticResource CommonDataGrid}" />
@@ -86,7 +91,7 @@
         <Border DockPanel.Dock="Bottom" Padding="12,8" Background="{StaticResource ToolbarBrush}">
             <StackPanel>
                 <TextBlock x:Name="status" TextWrapping="Wrap" Foreground="{StaticResource NavyBrush}" />
-                <TextBlock x:Name="printStatus" TextWrapping="Wrap" Foreground="{StaticResource NavyBrush}" />
+                <TextBlock x:Name="printStatus" Style="{StaticResource PosOptionalStatusText}" TextWrapping="Wrap" Foreground="{StaticResource NavyBrush}" />
             </StackPanel>
         </Border>
         <Grid Margin="12">
@@ -287,19 +292,19 @@
                         </StackPanel>
                         <TextBlock x:Name="billCount" Foreground="{StaticResource MutedBrush}" FontSize="13" Margin="0,3,0,4"/>
                     </StackPanel>
-                    <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-                        <Border Background="{StaticResource NavyBrush}" CornerRadius="6" Padding="12" Margin="0,6">
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                        <Border Background="{StaticResource NavyBrush}" CornerRadius="6" Padding="12,6" Margin="0,4">
                             <StackPanel>
-                                <TextBlock x:Name="totalLabel" Text="Total payable" Foreground="{StaticResource HeaderTextBrush}" />
-                                <TextBlock x:Name="total" Foreground="White" FontSize="38" FontWeight="SemiBold" />
+                                <TextBlock x:Name="totalLabel" Text="Total payable" TextWrapping="Wrap" Foreground="{StaticResource HeaderTextBrush}" />
+                                <TextBlock x:Name="total" Foreground="White" FontSize="34" FontWeight="SemiBold" />
                             </StackPanel>
                         </Border>
                         <Button x:Name="paymentButton" Content="Preview payment (F8)" Click="PaymentClick"
                                 Style="{StaticResource CommonPrimaryButton}" FontSize="20" MinHeight="60" Margin="0,4" />
-                        <TextBlock x:Name="settlement" TextWrapping="Wrap" Foreground="{StaticResource PrimaryBrush}" FontWeight="SemiBold" />
+                        <TextBlock x:Name="settlement" Style="{StaticResource PosOptionalStatusText}" TextWrapping="Wrap" Foreground="{StaticResource PrimaryBrush}" FontWeight="SemiBold" />
                     </StackPanel>
                     <DataGrid x:Name="basket" AutomationProperties.Name="Current bill items" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                              SelectionMode="Single" MinRowHeight="50" FontSize="15"
+                              SelectionMode="Single" MinRowHeight="44" FontSize="15"
                               CanUserSortColumns="False" CanUserReorderColumns="False"
                               EnableRowVirtualization="True" EnableColumnVirtualization="True">
                         <DataGrid.Columns>
