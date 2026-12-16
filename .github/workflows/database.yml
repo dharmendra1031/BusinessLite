@@ -35,7 +35,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           [xml]$report = Get-Content -Raw TestResults/database/database.trx
           $counts = $report.TestRun.ResultSummary.Counters
-          if ([int]$counts.total -ne 12 -or [int]$counts.passed -ne 12) { throw "Expected twelve passing database test scenarios." }
+          if ([int]$counts.total -ne 13 -or [int]$counts.passed -ne 13) { throw "Expected thirteen passing database test scenarios." }
       - name: Publish measured scale benchmark results
         shell: pwsh
         run: |
@@ -69,6 +69,28 @@ jobs:
           }
           $lines | ForEach-Object { Write-Host $_ }
           $lines | Set-Content -Encoding utf8 TestResults/database/scale-results.txt
+          $summary | Add-Content -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+      - name: Publish POS catalogue benchmark results
+        shell: pwsh
+        run: |
+          [xml]$report = Get-Content -Raw TestResults/database/database.trx
+          $nodes = $report.SelectNodes("//*[local-name()='StdOut']")
+          $lines = @($nodes | ForEach-Object { $_.InnerText -split '\r?\n' } |
+            ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^POSBENCH ' })
+          $summary = @('## Actual POS catalogue Core benchmark', '', 'Shared CI runner; synthetic fixtures, not physical 4 GB PC or WPF render latency.', '',
+            '| Products | Operation | Samples | p50 ms | p95 ms | Max ms |', '|---:|---|---:|---:|---:|---:|')
+          foreach ($size in @(2000,10000,50000)) {
+            foreach ($op in @('barcode','exact_sku','prefix','hinglish','brand','category','favourites','popular','last_page','missing')) {
+              $pattern = '^POSBENCH products=' + $size + '; op=' + $op + '; n=(\d+); p50_ms=(\d+\.\d+); p95_ms=(\d+\.\d+); max_ms=(\d+\.\d+)$'
+              $found = @($lines | Where-Object { $_ -match $pattern })
+              if ($found.Count -ne 1) { throw "Missing or duplicate POS evidence: $size / $op" }
+              $m = [regex]::Match($found[0], $pattern)
+              if ([int]$m.Groups[1].Value -ne 20) { throw "Unexpected POS sample count" }
+              $summary += "| $size | $op | $($m.Groups[1].Value) | $($m.Groups[2].Value) | $($m.Groups[3].Value) | $($m.Groups[4].Value) |"
+            }
+          }
+          $lines | ForEach-Object { Write-Host $_ }
+          $lines | Set-Content -Encoding utf8 TestResults/database/pos-benchmark.txt
           $summary | Add-Content -Encoding utf8 $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         if: always()
