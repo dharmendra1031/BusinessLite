@@ -206,8 +206,6 @@ internal sealed class AuthenticationFeature
         {
             workspace.Commission(View.UsernameValue, View.DeveloperNameValue, View.Password.Password);
             DeveloperLoginPage();
-            status.Foreground = ThemePalette.Get("SuccessText");
-            status.Text = "Test installation created successfully. Sign in with your developer account.";
         }
         catch (Exception ex)
         {

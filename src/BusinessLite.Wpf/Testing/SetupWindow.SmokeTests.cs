@@ -206,8 +206,8 @@ internal sealed partial class SetupWindow
             password.Password = secret; confirmation.Password = secret;
             Click(commission);
             if (!File.Exists(path) || confirmation.IsVisible || confirmation.Password.Length != 0 ||
-                password.Password.Length != 0 || !status.Text.Contains("successfully"))
-                throw new InvalidOperationException("Installation result or credential cleanup incorrect.");
+                password.Password.Length != 0 || !string.IsNullOrEmpty(status.Text))
+                throw new InvalidOperationException("Installation must open clean developer sign-in without retaining credentials or a setup notice.");
             if (authentication.View.Parent != body || password.Parent is null ||
                 commission.Visibility != Visibility.Collapsed || developerName.IsVisible ||
                 login.Visibility != Visibility.Visible || password.DataContext is not null)
