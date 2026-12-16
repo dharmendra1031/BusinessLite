@@ -171,6 +171,8 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
             if (window.AccessDenied) authentication.OwnerLoginPage();
         };
         body.SizeChanged += (_, _) => FitPage();
+        shell.SizeChanged += (_, _) => FitPage();
+        contentHost.SizeChanged += (_, _) => FitPage();
         ApplyStyle();
         var sessionTimer = new System.Windows.Threading.DispatcherTimer
         {
@@ -346,7 +348,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
         status.Text = "";
         body.HorizontalAlignment = signedIn || preview is not null ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
         body.MaxWidth = signedIn || preview is not null ? double.PositiveInfinity : 460;
-        shell.ColumnDefinitions[0].Width = new GridLength(signedIn || preview is not null ? 222 : 310);
+        FitSidebar();
         SidebarView.Render(navigation, page, signedIn, ownerMode, preview,
             businessFeature.View.NewShop, businessFeature.View.ListShops,
             licenceFeature.View.LicencePage, authentication.Logout,
@@ -383,7 +385,19 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
     }
 
     private void FitWorkArea() => NativeLayout.FitWorkArea(this);
-    private void FitPage() => NativeLayout.FitPage(body, contentHost, productFeature.List, productFeature.Editor, signedIn || preview is not null);
+    private void FitSidebar()
+    {
+        bool workspaceOpen = signedIn || preview is not null;
+        double width = workspaceOpen ? 222 : Math.Clamp(shell.ActualWidth * 0.28, 190, 290);
+        if (shell.ColumnDefinitions[0].Width.Value != width)
+            shell.ColumnDefinitions[0].Width = new GridLength(width);
+    }
+
+    private void FitPage()
+    {
+        FitSidebar();
+        NativeLayout.FitPage(body, contentHost, productFeature.List, productFeature.Editor, signedIn || preview is not null);
+    }
 
     private Control? invalidField;
     StackPanel ISetupPageHost.OpenPage(SetupPage page)

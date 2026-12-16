@@ -27,7 +27,6 @@
             <Style x:Key="LoginField" TargetType="Control" BasedOn="{StaticResource CommonField}">
                 <Setter Property="MinHeight" Value="44" />
                 <Setter Property="FontSize" Value="16" />
-                <Setter Property="MaxWidth" Value="400" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="Margin" Value="0,0,0,4" />
             </Style>
@@ -44,9 +43,9 @@
         <Border Background="{StaticResource SurfaceBrush}"
                 BorderBrush="{StaticResource LineBrush}"
                 BorderThickness="1"
-                CornerRadius="8"
+                CornerRadius="12"
                 Margin="0,0,0,12">
-            <StackPanel Margin="14">
+            <StackPanel Margin="22">
                 <StackPanel x:Name="languagePanel" Orientation="Horizontal" Margin="0,0,0,12" Visibility="Collapsed">
                     <Button x:Name="HindiButton" Content="हिंदी" Click="HindiClick" MinHeight="44" MinWidth="95"
                             FontSize="16" Style="{StaticResource CommonButton}" Margin="0,0,8,0"/>
@@ -55,7 +54,7 @@
                 </StackPanel>
                 <TextBlock x:Name="heading"
                            Text="Welcome back"
-                           FontSize="18"
+                           FontSize="24"
                            FontWeight="SemiBold"
                            Foreground="{StaticResource InkBrush}"
                            TextWrapping="Wrap" />
@@ -64,7 +63,7 @@
                            FontSize="13"
                            Foreground="{StaticResource MutedBrush}"
                            TextWrapping="Wrap"
-                           Margin="0,4,0,7" />
+                           Margin="0,4,0,10" />
 
                 <StackPanel x:Name="commissionFields" Visibility="Collapsed">
                     <TextBlock Text="Developer name *" Style="{StaticResource LoginLabel}" />

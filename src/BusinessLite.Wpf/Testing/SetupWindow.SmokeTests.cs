@@ -97,6 +97,18 @@ internal sealed partial class SetupWindow
             label.Name == "FrameworkLabel" && label.IsVisible);
         if (developerPage != Title.Contains("WPF") || developerPage != frameworkLabelVisible)
             throw new Exception("Technical identity visibility incorrect: " + name);
+        if (name.StartsWith("06-") || name.StartsWith("07-"))
+        {
+            FrameworkElement input = name.StartsWith("06-") ? username : ownerBusinesses;
+            FrameworkElement action = name.StartsWith("06-") ? ownerLogin : ownerSelect;
+            var client = new Rect(shell.RenderSize);
+            foreach (var element in new[] { input, action })
+            {
+                var bounds = element.TransformToAncestor(shell).TransformBounds(new Rect(element.RenderSize));
+                if (!client.Contains(bounds) || !element.IsVisible || bounds.Width < (ReferenceEquals(element, input) ? 260 : 100) || bounds.Height < 36)
+                    throw new InvalidOperationException($"Compact owner access layout clipped {element.Name}: {bounds} ({name}).");
+            }
+        }
         if (signedIn || name.StartsWith("09-") || name.StartsWith("10-") || name.StartsWith("11-"))
         {
             Button[] required = currentPage == SetupPage.DeveloperDashboard ? [developerRefresh] : name.StartsWith("09-") ? [productFeature.List.productAdd, productFeature.List.productEdit] :

@@ -33,7 +33,13 @@ internal static class NativeLayout
         foreach (var element in body.Children)
         {
             if (element is LoginView or OwnerSelectionView)
-                ((FrameworkElement)element).Width = FitWidth(body, 440);
+            {
+                // Measure from the host, not the centered form's own width. The latter
+                // repeatedly subtracts padding when layout raises SizeChanged.
+                double hostWidth = contentHost.ActualWidth > 0 ? contentHost.ActualWidth : 460;
+                double gutter = body.Margin.Left + body.Margin.Right + SystemParameters.VerticalScrollBarWidth;
+                ((FrameworkElement)element).Width = Math.Clamp(hostWidth - gutter, 0, 440);
+            }
 
             if (element is BusinessSetupView setup)
                 setup.ResizeFor(body);
