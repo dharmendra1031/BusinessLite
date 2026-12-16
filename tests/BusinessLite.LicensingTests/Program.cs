@@ -92,7 +92,7 @@ try
     runtime.InitializeNewState(start);
     Check(runtime.Evaluate(null, start).Status == "NotActivated", "New state not activated");
     Check(runtime.Evaluate(Sign(1, 1, "OTHER-PC", start.AddHours(2)), start).Status == "MachineMismatch", "Signed other machine denied");
-    Check(runtime.Evaluate(Sign(1, 1, machine, start.AddHours(2), product: "Other"), start).Status == "ProductMismatch", "Wrong product denied");
+    Check(runtime.Evaluate(Sign(1, 1, machine, start.AddHours(2), product: "BusinessLite-DEMO"), start).Status == "ProductMismatch", "Public generator demo product denied");
     Check(runtime.Evaluate(Sign(1, 1, machine, null), start).Status == "FixedExpiryRequired", "Lifetime denied");
     var envelope = JsonSerializer.Deserialize<LicenseEnvelope>(signed, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
     byte[] signature = Convert.FromBase64String(envelope.Signature);
