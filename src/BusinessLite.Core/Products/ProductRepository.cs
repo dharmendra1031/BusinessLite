@@ -201,7 +201,7 @@ internal static partial class ProductRepository
 
     internal static IReadOnlyList<StagedProduct> Search(SqliteConnection db, SqliteTransaction tx,
         OwnerBusinessPreview scope, string key, string exactCode, string prefix, int limit,
-        long? categoryId = null, int offset = 0)
+        long? categoryId = null, int offset = 0, string? brand = null)
     {
         using var cmd = db.CreateCommand(); cmd.Transaction = tx;
         cmd.CommandText = """
@@ -221,6 +221,7 @@ internal static partial class ProductRepository
                 JOIN Products p ON p.Id=bp.ProductId JOIN Units u ON u.Id=p.BaseUnitId
                 WHERE bp.Active=1 AND p.Active=1 AND u.Active=1
                     AND ($category IS NULL OR ($category=0 AND bp.CategoryId IS NULL) OR bp.CategoryId IN (SELECT Id FROM category_tree))
+                    AND ($brand IS NULL OR COALESCE(p.Brand,'') COLLATE NOCASE=$brand)
             ),
             name_matches AS (
                 SELECT bp.Id,bp.SearchKey,1 AS Priority
@@ -228,6 +229,7 @@ internal static partial class ProductRepository
                 JOIN Units u ON u.Id=p.BaseUnitId
                 WHERE bp.BusinessId=$b AND bp.Active=1 AND p.Active=1 AND u.Active=1
                     AND ($category IS NULL OR ($category=0 AND bp.CategoryId IS NULL) OR bp.CategoryId IN (SELECT Id FROM category_tree))
+                    AND ($brand IS NULL OR COALESCE(p.Brand,'') COLLATE NOCASE=$brand)
                     AND ($key='' OR bp.SearchKey LIKE $prefix ESCAPE '!')
                     AND bp.Id NOT IN (SELECT Id FROM exact_ids)
                 ORDER BY bp.SearchKey,bp.Id LIMIT $limit+$offset
@@ -252,6 +254,7 @@ internal static partial class ProductRepository
         cmd.Parameters.AddWithValue("$code", exactCode); cmd.Parameters.AddWithValue("$prefix", prefix); cmd.Parameters.AddWithValue("$limit", limit);
         cmd.Parameters.AddWithValue("$category", (object?)categoryId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$offset", offset);
+        cmd.Parameters.AddWithValue("$brand", (object?)brand ?? DBNull.Value);
         var result = new List<StagedProduct>();
         using var row = cmd.ExecuteReader();
         while (row.Read()) result.Add(new StagedProduct(row.GetInt64(0), row.GetString(1), row.GetString(2),

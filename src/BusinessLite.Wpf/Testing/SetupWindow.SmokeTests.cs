@@ -509,7 +509,7 @@ internal sealed partial class SetupWindow
                     _ => ["अन्य"]
                 };
                 long id = posSession.CreateStagedProduct(posScope.BusinessId, posScope.LocationId, posScope.SettingsRevision,
-                    new(item, unit, price, CategoryPath: category));
+                    new(item, unit, price, CategoryPath: category, Brand: item == "अरहर दाल" ? "Local" : null));
                 if (item == "अरहर दाल")
                 {
                     // Synthetic in-memory fixture, not a real product photo.

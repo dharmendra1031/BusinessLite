@@ -110,6 +110,34 @@
                             <TextBox x:Name="search" MinHeight="48" FontSize="18" KeyDown="SearchKey" MaxLength="300" AutomationProperties.Name="Search products or scan barcode" />
                         </DockPanel>
                         <TextBlock x:Name="searchHint" Text="F2: find • Enter: scan or search • Down: results • F8: payment" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                        <Grid x:Name="categorySelectors" Margin="0,5,0,2" IsEnabled="False">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,4,0">
+                                <TextBlock x:Name="groupCaption" Text="Group" FontWeight="SemiBold" FontSize="12"/>
+                                <ComboBox x:Name="groupChoice" DisplayMemberPath="Name" SelectionChanged="HierarchySelectionChanged"
+                                          MinHeight="36" AutomationProperties.Name="Group"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="0,0,4,0">
+                                <TextBlock x:Name="subGroupCaption" Text="Sub group" FontWeight="SemiBold" FontSize="12"/>
+                                <ComboBox x:Name="subGroupChoice" DisplayMemberPath="Name" SelectionChanged="HierarchySelectionChanged"
+                                          MinHeight="36" AutomationProperties.Name="Sub group"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Margin="0,0,4,0">
+                                <TextBlock x:Name="categoryCaption" Text="Category" FontWeight="SemiBold" FontSize="12"/>
+                                <ComboBox x:Name="categoryChoice" DisplayMemberPath="Name" SelectionChanged="HierarchySelectionChanged"
+                                          MinHeight="36" AutomationProperties.Name="Category"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="3" Margin="0,0,4,0">
+                                <TextBlock x:Name="brandCaption" Text="Brand" FontWeight="SemiBold" FontSize="12"/>
+                                <ComboBox x:Name="brandChoice" DisplayMemberPath="Name" SelectionChanged="HierarchySelectionChanged"
+                                          MinHeight="36" AutomationProperties.Name="Brand"/>
+                            </StackPanel>
+                        </Grid>
                         <DockPanel Margin="0,4,0,0">
                             <Button x:Name="allCategories" Click="AllCategoriesClick" Content="All" MinHeight="38" DockPanel.Dock="Left"/>
                             <Button x:Name="upCategory" Click="UpCategoryClick" Content="Back" MinHeight="38" DockPanel.Dock="Left"/>

@@ -33,7 +33,10 @@ internal sealed partial class PosPreviewWindow : Window
     private bool cardsVisible;
     private int cardPage, categoryPage;
     private long? currentCategory, parentCategory;
-    private bool moreProducts, moreCategories;
+    private bool moreProducts, moreCategories, bindingHierarchy;
+    private IReadOnlyList<PosCategoryChoice> hierarchy = [];
+    private string? currentBrand;
+    private IReadOnlyList<string> brands = [];
     private const int CardPageSize = 24;
     private const int CategoryPageSize = 6;
     private readonly Queue<PrintJob> printQueue = new();
@@ -106,6 +109,10 @@ internal sealed partial class PosPreviewWindow : Window
         tenderLabel.Text = ShopUi.Text("Cash received from customer", "ग्राहक ने कितने नकद पैसे दिए?");
         dueLabel.Text = ShopUi.Text("Credit due date", "पैसे कब मिलेंगे?");
         productsTitle.Text = ShopUi.Text("Products", "सामान");
+        groupCaption.Text = ShopUi.Text("Group", "मुख्य वर्ग");
+        subGroupCaption.Text = ShopUi.Text("Sub group", "उपवर्ग");
+        categoryCaption.Text = ShopUi.Text("Category", "श्रेणी");
+        brandCaption.Text = ShopUi.Text("Brand", "ब्रांड");
         allCategories.Content = ShopUi.Text("All", "सभी");
         upCategory.Content = ShopUi.Text("Back", "पीछे");
         uncategorized.Content = ShopUi.Text("Other items", "बिना वर्ग");
@@ -208,14 +215,18 @@ internal sealed partial class PosPreviewWindow : Window
         string term = search.Text;
         long version = searchVersion;
         searchReading = true;
+        categorySelectors.IsEnabled = false;
         try
         {
             var result = await workspace.ReadPosCatalogueAsync(scope, currentCategory, term,
-                checked(categoryPage * CategoryPageSize), checked(cardPage * CardPageSize));
+                checked(categoryPage * CategoryPageSize), checked(cardPage * CardPageSize), currentBrand);
             // Never replace a newer query, selected product or a busy checkout.
             if (closed || version != searchVersion || !Ready || search.Text != term) return;
             if (!Accepted(result) || result.Value is not { } page) return;
             parentCategory = page.ParentId;
+            hierarchy = page.Hierarchy;
+            brands = page.Brands;
+            BindHierarchy();
             moreProducts = page.MoreProducts;
             moreCategories = page.MoreCategories;
             categoryTiles.ItemsSource = page.Categories.Select(c => new PosCategoryDisplay(c.Id, c.Name, DecodePhoto(c.Photo))).ToArray();
@@ -235,6 +246,7 @@ internal sealed partial class PosPreviewWindow : Window
         finally
         {
             searchReading = false;
+            categorySelectors.IsEnabled = !AccessDenied && !closed;
             if (AccessDenied && !closed) Close();
         }
     }
@@ -276,6 +288,70 @@ internal sealed partial class PosPreviewWindow : Window
         await SearchAsync();
     }
 
+    private sealed record HierarchyOption(long? Id, string Name);
+    private sealed record BrandOption(string? Key, string Name);
+
+    private void BindHierarchy()
+    {
+        bindingHierarchy = true;
+        try
+        {
+            var chosen = hierarchy.FirstOrDefault(r => r.Id == currentCategory);
+            var parent = hierarchy.FirstOrDefault(r => r.Id == chosen?.ParentId);
+            var grandparent = hierarchy.FirstOrDefault(r => r.Id == parent?.ParentId);
+            long? group = chosen?.Depth switch { 1 => chosen.Id, 2 => parent?.Id, 3 => grandparent?.Id, _ => null };
+            long? sub = chosen?.Depth switch { 2 => chosen.Id, 3 => parent?.Id, _ => null };
+            long? category = chosen?.Depth == 3 ? chosen.Id : null;
+            BindChoice(groupChoice, null, 1, group, true);
+            BindChoice(subGroupChoice, group, 2, sub, group.HasValue);
+            BindChoice(categoryChoice, sub, 3, category, sub.HasValue);
+            var options = new List<BrandOption> { new(null, ShopUi.Text("All", "सभी")) };
+            options.AddRange(brands.Select(s => new BrandOption(s, s.Length == 0 ? ShopUi.Text("No brand", "बिना ब्रांड") : s)));
+            brandChoice.ItemsSource = options;
+            brandChoice.SelectedItem = options.FirstOrDefault(o => string.Equals(o.Key, currentBrand, StringComparison.OrdinalIgnoreCase)) ?? options[0];
+        }
+        finally { bindingHierarchy = false; }
+    }
+
+    private void BindChoice(ComboBox box, long? parentId, int depth, long? selected, bool enabled)
+    {
+        var options = new List<HierarchyOption> { new(null, ShopUi.Text("All", "सभी")) };
+        if (enabled)
+            options.AddRange(hierarchy.Where(r => r.Depth == depth && r.ParentId == parentId)
+                .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Id)
+                .Select(r => new HierarchyOption(r.Id, r.Name)));
+        box.ItemsSource = options;
+        box.SelectedItem = options.FirstOrDefault(r => r.Id == selected) ?? options[0];
+        box.IsEnabled = enabled;
+    }
+
+    private async void HierarchySelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (bindingHierarchy || !Ready || searchReading) return;
+        if (ReferenceEquals(sender, brandChoice) && brandChoice.SelectedItem is BrandOption brand)
+        {
+            await BrowseBrandAsync(brand.Key);
+            return;
+        }
+        if (sender is not ComboBox { SelectedItem: HierarchyOption option }) return;
+        long? id = option.Id;
+        if (!id.HasValue && ReferenceEquals(sender, subGroupChoice))
+            id = (groupChoice.SelectedItem as HierarchyOption)?.Id;
+        else if (!id.HasValue && ReferenceEquals(sender, categoryChoice))
+            id = (subGroupChoice.SelectedItem as HierarchyOption)?.Id;
+        await BrowseCategoryAsync(id);
+    }
+
+    private async Task BrowseBrandAsync(string? brand)
+    {
+        if (!Ready || searchReading) return;
+        currentBrand = brand;
+        cardPage = 0;
+        search.Clear();
+        searchVersion++;
+        await SearchAsync();
+    }
+
     private async Task BrowseCategoryAsync(long? id)
     {
         if (!Ready || searchReading) return;
@@ -291,7 +367,12 @@ internal sealed partial class PosPreviewWindow : Window
     {
         if (sender is Button { DataContext: PosCategoryDisplay tile }) await BrowseCategoryAsync(tile.Id);
     }
-    private async void AllCategoriesClick(object sender, RoutedEventArgs e) => await BrowseCategoryAsync(null);
+    private async void AllCategoriesClick(object sender, RoutedEventArgs e)
+    {
+        if (!Ready || searchReading) return;
+        currentBrand = null;
+        await BrowseCategoryAsync(null);
+    }
     private async void UpCategoryClick(object sender, RoutedEventArgs e) => await BrowseCategoryAsync(parentCategory);
     private async void UncategorizedClick(object sender, RoutedEventArgs e) => await BrowseCategoryAsync(0);
     private async void PreviousCategoriesClick(object sender, RoutedEventArgs e)

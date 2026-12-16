@@ -75,10 +75,19 @@ internal sealed partial class PosPreviewWindow
             await pos.BrowseCategoryAsync(category.Id);
             if (pos.resultRows.Length != 1 || pos.resultRows[0].Name != "अरहर दाल" || pos.resultRows[0].Photo is null)
                 throw new InvalidOperationException("Visual category drill-down or stored product photo failed.");
+            if ((pos.groupChoice.SelectedItem as HierarchyOption)?.Id != group.Id ||
+                (pos.subGroupChoice.SelectedItem as HierarchyOption)?.Id != subgroup.Id ||
+                (pos.categoryChoice.SelectedItem as HierarchyOption)?.Id != category.Id)
+                throw new InvalidOperationException("Hierarchy selectors do not match the photo path.");
+            await pos.BrowseBrandAsync("Local");
+            if (pos.resultRows.Length != 1 || pos.resultRows[0].Name != "अरहर दाल" ||
+                (pos.brandChoice.SelectedItem as BrandOption)?.Key != "Local")
+                throw new InvalidOperationException("Combined brand/category filter failed.");
             pos.search.Text = "बिस्कुट";
             await pos.SearchAsync();
             if (pos.resultRows.Length != 1 || pos.resultRows[0].Name != "बिस्कुट 10")
                 throw new InvalidOperationException("Global search from selected category failed.");
+            await pos.BrowseBrandAsync(null);
             await pos.BrowseCategoryAsync(null);
             if (pos.resultRows.Length < 12 || pos.cart.TotalPaise != 19500)
                 throw new InvalidOperationException("Category reset lost products or cart.");

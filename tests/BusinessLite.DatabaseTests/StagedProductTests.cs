@@ -156,7 +156,13 @@ internal static class StagedProductTests
         var browse = session.ReadPosCatalogue(a, x.LocationId, root.Id, "", 0, 0);
         Check(browse.Items.Count == 2 && browse.Categories.Count == 1 &&
             browse.Items.Single(p => p.Product.Id == dal).Photo!.SequenceEqual(png), "POS descendant browse and product photo");
-        var global = session.ReadPosCatalogue(a, x.LocationId, 0, "Arhar", 0, 0);
+        var filtered = session.ReadPosCatalogue(a, x.LocationId, root.Id, "", 0, 0, "local");
+        Check(filtered.Items.Count == 1 && filtered.Items[0].Product.Id == dal &&
+            filtered.Brands.Contains("Local") && filtered.Hierarchy.Count == 3,
+            "Combined category and brand browse");
+        Check(session.ReadPosCatalogue(a, x.LocationId, root.Id, "", 0, 0, "").Items.Single().Product.Id == second,
+            "Unbranded product filter");
+        var global = session.ReadPosCatalogue(a, x.LocationId, 0, "Arhar", 0, 0, "Other brand");
         Check(global.Items.Count == 2, "POS search is global even in uncategorized view");
         Reject<ArgumentException>(() => session.ReadPosCatalogue(a, x.LocationId, foreign.Id, "", 0, 0),
             "POS rejects cross-business category");

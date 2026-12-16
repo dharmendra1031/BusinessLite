@@ -5,17 +5,20 @@ using Microsoft.Data.Sqlite;
 namespace BusinessLite.Core.Setup;
 
 internal sealed record PosCategoryTile(long Id, string Name, byte[]? Photo);
+internal sealed record PosCategoryChoice(long Id, long? ParentId, string Name, int Depth);
 internal sealed record PosCatalogueItem(StagedProduct Product, byte[]? Photo);
 internal sealed record PosCataloguePage(long? ParentId, string Path, IReadOnlyList<PosCategoryTile> Categories,
-    IReadOnlyList<PosCatalogueItem> Items, bool MoreCategories, bool MoreProducts);
+    IReadOnlyList<PosCatalogueItem> Items, bool MoreCategories, bool MoreProducts,
+    IReadOnlyList<PosCategoryChoice> Hierarchy, IReadOnlyList<string> Brands);
 
 public sealed partial class OwnerPreviewSession
 {
     internal PosCataloguePage ReadPosCatalogue(long businessId, long locationId, long? categoryId,
-        string search, int categoryOffset, int productOffset)
+        string search, int categoryOffset, int productOffset, string? brand = null)
     {
         if (categoryId < 0 || categoryOffset < 0 || productOffset < 0)
             throw new ArgumentException("Invalid catalogue page.");
+        if (brand?.Length > 200) throw new ArgumentException("Brand name is too long.");
         string key = (search ?? "").Trim().ToUpperInvariant();
         if (key.Length > 300) throw new ArgumentException("Search is too long.");
         string exact = BarcodeNormalizer.TryCanonicalGtin(key) ?? key;
@@ -33,7 +36,7 @@ public sealed partial class OwnerPreviewSession
                 rows.Where(r => r.Active && r.ParentId == categoryId).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(r => r.Id).Skip(categoryOffset).Take(7).ToArray();
             var products = ProductRepository.Search(db, tx, scope, key, exact, prefix, 25,
-                key.Length == 0 ? categoryId : null, productOffset);
+                key.Length == 0 ? categoryId : null, productOffset, key.Length == 0 ? brand : null);
             var categoryPage = children.Take(6).ToArray();
             var productPage = products.Take(24).ToArray();
             var categoryPhotos = ReadPosPhotos(db, tx, scope.BusinessId, MasterImageKind.Category, categoryPage.Select(r => r.Id).ToArray());
@@ -41,8 +44,28 @@ public sealed partial class OwnerPreviewSession
             return new PosCataloguePage(chosen?.ParentId, chosen?.Path ?? "",
                 categoryPage.Select(r => new PosCategoryTile(r.Id, r.Name, categoryPhotos.GetValueOrDefault(r.Id))).ToArray(),
                 productPage.Select(r => new PosCatalogueItem(r, productPhotos.GetValueOrDefault(r.Id))).ToArray(),
-                children.Length > 6, products.Count > 24);
+                children.Length > 6, products.Count > 24,
+                rows.Where(r => r.Active).Select(r => new PosCategoryChoice(r.Id, r.ParentId, r.Name, r.Depth)).ToArray(),
+                ReadPosBrands(db, tx, scope.BusinessId));
         });
+    }
+
+    private static IReadOnlyList<string> ReadPosBrands(SqliteConnection db, SqliteTransaction tx, long businessId)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            SELECT DISTINCT COALESCE(p.Brand,'') COLLATE NOCASE AS Brand
+            FROM BusinessProducts bp JOIN Products p ON p.Id=bp.ProductId
+            JOIN Units u ON u.Id=p.BaseUnitId
+            WHERE bp.BusinessId=$b AND bp.Active=1 AND p.Active=1 AND u.Active=1
+            ORDER BY Brand COLLATE NOCASE;
+            """;
+        cmd.Parameters.AddWithValue("$b", businessId);
+        var brands = new List<string>();
+        using var row = cmd.ExecuteReader();
+        while (row.Read()) brands.Add(row.GetString(0));
+        return brands.AsReadOnly();
     }
 
     private static Dictionary<long, byte[]> ReadPosPhotos(SqliteConnection db, SqliteTransaction tx,
