@@ -4,9 +4,17 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <DharmuSecurityRoot Condition="'$(DharmuSecurityRoot)' == ''">$(MSBuildThisFileDirectory)../../.sdk/Dharmu.Security</DharmuSecurityRoot>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(EnableIssuerContract)' == 'true'">
+    <DefineConstants>$(DefineConstants);BUSINESSLITE_ISSUER_CONTRACT</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/BusinessLite.Licensing/BusinessLite.Licensing.csproj" />
     <ProjectReference Include="../../src/BusinessLite.Core/BusinessLite.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EnableIssuerContract)' == 'true'">
+    <Compile Include="$(DharmuSecurityRoot)/src/Dharmu.Security.LicenseTool/LicenseIssuer.cs" Link="Sdk/LicenseIssuer.cs" />
+    <Compile Include="$(DharmuSecurityRoot)/src/Dharmu.Security.LicenseTool/ActivationRequestParser.cs" Link="Sdk/ActivationRequestParser.cs" />
   </ItemGroup>
 </Project>

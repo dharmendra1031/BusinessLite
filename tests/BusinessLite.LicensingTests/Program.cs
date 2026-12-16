@@ -6,6 +6,9 @@ using BusinessLite.Core.Products;
 using BusinessLite.Core.Parties;
 using BusinessLite.Core.Setup;
 using Dharmu.Security.Core.Licensing;
+#if BUSINESSLITE_ISSUER_CONTRACT
+using Dharmu.Security.LicenseTool;
+#endif
 using Dharmu.Security.Windows.Machine;
 using Dharmu.Security.Windows.Secrets;
 
@@ -135,6 +138,11 @@ try
     string livePath = Path.Combine(folder, "business.licence.state");
     string databasePath = Path.Combine(folder, "BusinessLite.db");
     var liveLicence = new OfflineLicense(livePath, device, protector, keys);
+#if BUSINESSLITE_ISSUER_CONTRACT
+    // Same pinned issuer/parser used by Licence-genrator; no production key or customer data.
+    var ownerIssuer = new LicenseIssuer(Path.Combine(folder, "issuer-ledger"), issuer, "test", keys);
+    long issuedLicenceId;
+#endif
     const string developerPassword = "Synthetic-Dev-123";
     const string ownerPassword = "Synthetic-Owner-123";
     using (var workspace = new DevelopmentWorkspace(databasePath, () => liveLicence.Check().IsValid))
@@ -154,8 +162,16 @@ try
             Check(!workspace.ReadDeveloperOverview().InstallationComplete, "Missing licence blocks completion");
         }
         liveLicence.InitializeNewState(start);
+#if BUSINESSLITE_ISSUER_CONTRACT
+        string exportedRequest = liveLicence.CreateActivationRequest();
+        string issuedFile = ownerIssuer.Issue(exportedRequest, "BusinessLite", 1, 1, 1, DateTime.UtcNow);
+        issuedLicenceId = ownerIssuer.List().Single().LicenseId;
+        Check(liveLicence.Activate(File.ReadAllText(issuedFile)).IsValid,
+            "Pinned issuer accepts Windows request and activates fresh BusinessLite installation");
+#else
         Check(liveLicence.Activate(Sign(2, 1, machine, start.AddHours(4))).IsValid,
             "Actual signed licence activates fresh installation");
+#endif
         Check(workspace.CompleteBusiness(shop, "owner", ownerPassword).Single().SetupComplete,
             "Valid signed licence permits first business completion");
         long second = workspace.StageBusiness("Second shop", "Retail", ShopProfile.BillingCredit,
@@ -541,7 +557,12 @@ try
             throw new Exception("Cross-business payment history disclosed");
         }
         catch (InvalidOperationException) { Check(true, "Cross-business history blocked"); }
+#if BUSINESSLITE_ISSUER_CONTRACT
+        string revokeFile = ownerIssuer.Revoke(issuedLicenceId, DateTime.UtcNow);
+        Check(liveLicence.Activate(File.ReadAllText(revokeFile)).Status == "Revoked",
+#else
         Check(liveLicence.Activate(Sign(2, 2, machine, start.AddHours(4), revoked: true)).Status == "Revoked",
+#endif
             "Signed revocation imported while owner session remains open");
         try
         {

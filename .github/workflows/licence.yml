@@ -13,7 +13,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Checkout the existing issuer at the pinned development revision
+        shell: pwsh
+        run: ./scripts/Initialize-Development.ps1 -IncludeIssuerTests
       - name: Restore published runtime packages
-        run: dotnet restore tests/BusinessLite.LicensingTests --source https://api.nuget.org/v3/index.json --no-http-cache
+        run: dotnet restore tests/BusinessLite.LicensingTests -p:EnableIssuerContract=true --source https://api.nuget.org/v3/index.json --no-http-cache
       - name: Execute offline Windows licence integration
-        run: dotnet run --project tests/BusinessLite.LicensingTests -c Release --no-restore -- --disposable-windows-runner
+        run: dotnet run --project tests/BusinessLite.LicensingTests -c Release -p:EnableIssuerContract=true --no-restore -- --disposable-windows-runner
