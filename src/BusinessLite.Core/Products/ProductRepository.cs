@@ -202,7 +202,7 @@ internal static partial class ProductRepository
     internal static IReadOnlyList<StagedProduct> Search(SqliteConnection db, SqliteTransaction tx,
         OwnerBusinessPreview scope, string key, string exactCode, string prefix, int limit,
         long? categoryId = null, int offset = 0, string? brand = null,
-        bool smartSearch = false, string? popularSince = null)
+        bool smartSearch = false, string? popularSince = null, IReadOnlyList<long>? favouriteIds = null)
     {
         using var cmd = db.CreateCommand(); cmd.Transaction = tx;
         cmd.CommandText = """
@@ -229,6 +229,7 @@ internal static partial class ProductRepository
                 WHERE bp.Active=1 AND p.Active=1 AND u.Active=1
                     AND ($category IS NULL OR ($category=0 AND bp.CategoryId IS NULL) OR bp.CategoryId IN (SELECT Id FROM category_tree))
                     AND ($brand IS NULL OR COALESCE(p.Brand,'') COLLATE NOCASE=$brand)
+                    AND (/*favourites*/ 1)
             ),
             name_matches AS (
                 SELECT bp.Id,bp.SearchKey,CASE WHEN bp.SearchKey LIKE $prefix ESCAPE '!' THEN 1 ELSE 2 END AS Priority,
@@ -238,6 +239,7 @@ internal static partial class ProductRepository
                 WHERE bp.BusinessId=$b AND bp.Active=1 AND p.Active=1 AND u.Active=1
                     AND ($category IS NULL OR ($category=0 AND bp.CategoryId IS NULL) OR bp.CategoryId IN (SELECT Id FROM category_tree))
                     AND ($brand IS NULL OR COALESCE(p.Brand,'') COLLATE NOCASE=$brand)
+                    AND (/*favourites*/ 1)
                     AND ($key='' OR bp.SearchKey LIKE $prefix ESCAPE '!' OR (/*smart*/ 0))
                     AND bp.Id NOT IN (SELECT Id FROM exact_ids)
                 ORDER BY Priority,Bills DESC,bp.SearchKey,bp.Id LIMIT $limit+$offset
@@ -265,6 +267,16 @@ internal static partial class ProductRepository
         cmd.Parameters.AddWithValue("$brand", (object?)brand ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$location", scope.LocationId);
         cmd.Parameters.AddWithValue("$since", (object?)popularSince ?? DBNull.Value);
+        if (favouriteIds is not null)
+        {
+            if (favouriteIds.Count > 100 || favouriteIds.Any(id => id <= 0))
+                throw new ArgumentException("Invalid favourites list.");
+            var ids = favouriteIds.Distinct().ToArray();
+            var parameters = ids.Select((_, i) => "$fav" + i).ToArray();
+            for (int i = 0; i < ids.Length; i++) cmd.Parameters.AddWithValue(parameters[i], ids[i]);
+            cmd.CommandText = cmd.CommandText.Replace("/*favourites*/ 1",
+                ids.Length == 0 ? "0" : "bp.Id IN (" + string.Join(",", parameters) + ")", StringComparison.Ordinal);
+        }
         if (smartSearch && key.Length > 0)
             PosSearchTerms.Apply(cmd, key);
         var result = new List<StagedProduct>();

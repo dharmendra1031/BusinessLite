@@ -162,6 +162,13 @@ internal static class StagedProductTests
             "Combined category and brand browse");
         Check(session.ReadPosCatalogue(a, x.LocationId, root.Id, "", 0, 0, "").Items.Single().Product.Id == second,
             "Unbranded product filter");
+        var favourites = session.ReadPosCatalogue(a, x.LocationId, null, "", 0, 0, favouriteIds: [dal, other]);
+        Check(favourites.Items.Count == 1 && favourites.Items[0].Product.Id == dal,
+            "Favourites scoped to business; foreign product excluded");
+        Check(session.ReadPosCatalogue(a, x.LocationId, null, "", 0, 0, favouriteIds: []).Items.Count == 0,
+            "Empty favourites returns no products");
+        Check(session.ReadPosCatalogue(a, x.LocationId, null, "medium", 0, 0, favouriteIds: [dal]).Items.Single().Product.Id == second,
+            "Search remains global from favourites");
         var global = session.ReadPosCatalogue(a, x.LocationId, 0, "Arhar", 0, 0, "Other brand");
         Check(global.Items.Count == 2, "POS search is global even in uncategorized view");
         Check(session.ReadPosCatalogue(a, x.LocationId, null, "medium arhar", 0, 0).Items.Single().Product.Id == second,

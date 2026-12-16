@@ -40,8 +40,21 @@ internal sealed partial class PosPreviewWindow
             if (pos.FindName("addProductButton") is not null || pos.FindName("units") is not null ||
                 pos.FindName("quantity") is not null)
                 throw new InvalidOperationException("Permanent catalogue entry footer must be removed.");
+            if (pos.FindName("cartQuantity") is not null || pos.FindName("updateQuantity") is not null ||
+                pos.FindName("removeLineButton") is not null)
+                throw new InvalidOperationException("Duplicate cart quantity footer still exists.");
             var biscuit = pos.resultRows.Single(r => r.Source.Name == "बिस्कुट 10");
-            await pos.OpenProductAsync(biscuit, forceQuantity: false);
+            await pos.ToggleFavouriteAsync(biscuit);
+            await pos.BrowseFavouritesAsync();
+            if (pos.resultRows.Length != 1 || pos.resultRows[0].Name != "बिस्कुट 10" || !pos.resultRows[0].IsFavourite)
+                throw new InvalidOperationException("Favourite product filter failed.");
+            var persisted = new PosFavouriteStore(workspace.DatabasePath, scope.BusinessId, scope.LocationId);
+            if (!persisted.Contains(biscuit.Source.Id))
+                throw new InvalidOperationException("Favourite was not persisted.");
+            await pos.OpenProductAsync(pos.resultRows[0], forceQuantity: false);
+            await pos.ToggleFavouriteAsync(pos.resultRows[0]);
+            if (pos.resultRows.Length != 0) throw new InvalidOperationException("Favourite removal failed.");
+            await pos.BrowseCategoryAsync(null);
             if (pos.cart.Lines.Count != 1 || pos.cart.TotalPaise != 1000)
                 throw new InvalidOperationException("Piece product must add directly.");
             foreach (var name in new[] { "अरहर दाल", "चीनी" })

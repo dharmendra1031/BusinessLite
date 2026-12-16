@@ -139,13 +139,14 @@
                             </StackPanel>
                         </Grid>
                         <DockPanel Margin="0,4,0,0">
+                            <Button x:Name="favouriteItems" Click="FavouriteItemsClick" Content="★ Favourites" MinHeight="38" DockPanel.Dock="Left"/>
                             <Button x:Name="popularItems" Click="PopularItemsClick" Content="Fast selling" MinHeight="38" DockPanel.Dock="Left"/>
                             <Button x:Name="allCategories" Click="AllCategoriesClick" Content="All" MinHeight="38" DockPanel.Dock="Left"/>
                             <Button x:Name="upCategory" Click="UpCategoryClick" Content="Back" MinHeight="38" DockPanel.Dock="Left"/>
                             <Button x:Name="uncategorized" Click="UncategorizedClick" Content="Uncategorized" MinHeight="38" DockPanel.Dock="Right"/>
                             <TextBlock x:Name="categoryPath" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
                         </DockPanel>
-                        <DockPanel Margin="0,2,0,4">
+                        <DockPanel x:Name="categoryStrip" Margin="0,2,0,4">
                             <Button x:Name="previousCategories" Click="PreviousCategoriesClick" Content="‹" DockPanel.Dock="Left" MinWidth="30" Padding="4"/>
                             <Button x:Name="nextCategories" Click="NextCategoriesClick" Content="›" DockPanel.Dock="Right" MinWidth="30" Padding="4"/>
                             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
@@ -192,10 +193,17 @@
                     </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Base" Binding="{Binding BaseUnitCode}" Width="*" />
                             <DataGridTextColumn Header="Price" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Price}" Width="*" />
-                            <DataGridTemplateColumn Header="" Width="100">
+                            <DataGridTemplateColumn Header="" Width="84">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Button Click="CardOptionsClick" Content="{Binding ListAction}" AutomationProperties.Name="{Binding OptionsLabel}" MinHeight="34" Padding="4,2" Margin="0"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="★" Width="36">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Click="ToggleFavouriteClick" Content="{Binding FavouriteGlyph}" ToolTip="{Binding FavouriteLabel}" AutomationProperties.Name="{Binding FavouriteLabel}" Padding="0" Margin="0" FontSize="19" MinHeight="34"/>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
@@ -212,6 +220,8 @@
                                 <DataTemplate>
                                     <Border Width="142" Margin="3" Padding="6" CornerRadius="6" BorderThickness="1" BorderBrush="{StaticResource LineBrush}">
                                         <StackPanel>
+                                            <Button Click="ToggleFavouriteClick" Content="{Binding FavouriteGlyph}" ToolTip="{Binding FavouriteLabel}"
+                                                    AutomationProperties.Name="{Binding FavouriteLabel}" HorizontalAlignment="Right" MinWidth="30" MinHeight="30" Padding="0" Margin="0" FontSize="19"/>
                                             <Button Click="QuickAddClick" AutomationProperties.Name="{Binding AddLabel}" ToolTip="{Binding AddLabel}"
                                                     Style="{StaticResource CommonButton}" Margin="0" MinHeight="94" Padding="6">
                                                 <StackPanel>
@@ -274,12 +284,6 @@
                         <TextBlock x:Name="billCount" Foreground="{StaticResource MutedBrush}" FontSize="13" Margin="0,3,0,4"/>
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-                        <WrapPanel>
-                            <TextBlock x:Name="qtyLabel" Text="Selected qty (F6)" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                            <TextBox x:Name="cartQuantity" Width="85" MaxLength="24" KeyDown="CartQuantityKey" IsEnabled="False" AutomationProperties.Name="Selected cart line quantity"/>
-                            <Button x:Name="updateQuantity" Content="Update" Click="UpdateQuantityClick" IsEnabled="False"/>
-                            <Button x:Name="removeLineButton" Content="Remove (Del)" Style="{StaticResource CommonDestructiveButton}" Click="RemoveClick"/>
-                        </WrapPanel>
                         <Border Background="{StaticResource NavyBrush}" CornerRadius="6" Padding="12" Margin="0,6">
                             <StackPanel>
                                 <TextBlock x:Name="totalLabel" Text="Total payable" Foreground="{StaticResource HeaderTextBrush}" />
@@ -291,13 +295,21 @@
                         <TextBlock x:Name="settlement" TextWrapping="Wrap" Foreground="{StaticResource PrimaryBrush}" FontWeight="SemiBold" />
                     </StackPanel>
                     <DataGrid x:Name="basket" AutomationProperties.Name="Current bill items" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                              SelectionMode="Single" SelectionChanged="CartSelectionChanged" MinRowHeight="44" FontSize="15"
+                              SelectionMode="Single" MinRowHeight="50" FontSize="15"
                               CanUserSortColumns="False" CanUserReorderColumns="False"
                               EnableRowVirtualization="True" EnableColumnVirtualization="True">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Product" Binding="{Binding Name}" Width="2*" MinWidth="90" />
-                            <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="*" MinWidth="48" />
-                            <DataGridTemplateColumn Header="Qty" Width="112">
+                            <DataGridTemplateColumn Header="Product" Width="*" MinWidth="104">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="4,2">
+                                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontWeight="SemiBold" ToolTip="{Binding Name}"/>
+                                            <TextBlock Text="{Binding Unit}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Qty" Width="116">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Grid>
@@ -309,8 +321,8 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Rate" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Rate}" Width="*" />
-                            <DataGridTextColumn Header="Amount" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Amount}" Width="*" />
+                            <DataGridTextColumn Header="Rate" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Rate}" Width="Auto" MinWidth="72" />
+                            <DataGridTextColumn Header="Amount" ElementStyle="{StaticResource CommonNumberCell}" Binding="{Binding Amount}" Width="Auto" MinWidth="88" />
                             <DataGridTemplateColumn Header="" Width="40">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>

@@ -14,7 +14,8 @@ internal sealed record PosCataloguePage(long? ParentId, string Path, IReadOnlyLi
 public sealed partial class OwnerPreviewSession
 {
     internal PosCataloguePage ReadPosCatalogue(long businessId, long locationId, long? categoryId,
-        string search, int categoryOffset, int productOffset, string? brand = null, bool popular = false)
+        string search, int categoryOffset, int productOffset, string? brand = null, bool popular = false,
+        IReadOnlyList<long>? favouriteIds = null)
     {
         if (categoryId < 0 || categoryOffset < 0 || productOffset < 0)
             throw new ArgumentException("Invalid catalogue page.");
@@ -41,7 +42,7 @@ public sealed partial class OwnerPreviewSession
                 : null;
             var products = ProductRepository.Search(db, tx, scope, key, exact, prefix, 25,
                 key.Length == 0 ? categoryId : null, productOffset, key.Length == 0 ? brand : null,
-                smartSearch: true, popularSince: since);
+                smartSearch: true, popularSince: since, favouriteIds: key.Length == 0 ? favouriteIds : null);
             var categoryPage = children.Take(6).ToArray();
             var productPage = products.Take(24).ToArray();
             var categoryPhotos = ReadPosPhotos(db, tx, scope.BusinessId, MasterImageKind.Category, categoryPage.Select(r => r.Id).ToArray());

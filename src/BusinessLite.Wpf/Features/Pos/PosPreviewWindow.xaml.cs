@@ -36,7 +36,8 @@ internal sealed partial class PosPreviewWindow : Window
     private bool moreProducts, moreCategories, bindingHierarchy;
     private IReadOnlyList<PosCategoryChoice> hierarchy = [];
     private string? currentBrand;
-    private bool popular = true;
+    private bool popular = true, favouritesOnly;
+    private readonly PosFavouriteStore favourites;
     private IReadOnlyList<string> brands = [];
     private const int CardPageSize = 24;
     private const int CategoryPageSize = 6;
@@ -52,6 +53,7 @@ internal sealed partial class PosPreviewWindow : Window
     {
         this.workspace = workspace;
         this.scope = scope;
+        favourites = new PosFavouriteStore(workspace.DatabasePath, scope.BusinessId, scope.LocationId);
         InitializeComponent();
         basket.ItemsSource = cartRows;
         search.TextChanged += (_, _) => ScheduleSearch();
@@ -114,6 +116,7 @@ internal sealed partial class PosPreviewWindow : Window
         subGroupCaption.Text = ShopUi.Text("Sub group", "उपवर्ग");
         categoryCaption.Text = ShopUi.Text("Category", "श्रेणी");
         brandCaption.Text = ShopUi.Text("Brand", "ब्रांड");
+        favouriteItems.Content = ShopUi.Text("★ Favourites", "★ पसंदीदा");
         popularItems.Content = ShopUi.Text("Fast selling", "रोज बिकने वाले");
         popularItems.ToolTip = ShopUi.Text("Most bills in the last 30 days; other items follow", "पिछले 30 दिनों में सबसे अधिक बिलों में बिके सामान पहले");
         allCategories.Content = ShopUi.Text("All", "सभी");
@@ -124,20 +127,17 @@ internal sealed partial class PosPreviewWindow : Window
         searchHint.Text = ShopUi.Text("Scan or search • Down: list • Enter on product: quantity • F8: payment",
             "बारकोड स्कैन करें या सामान चुनें। सूची में Enter से मात्रा चुनें।");
         billTitle.Text = ShopUi.Text("Current bill", "अभी का बिल");
-        qtyLabel.Text = ShopUi.Text("Selected qty (F6)", "मात्रा बदलें");
         totalLabel.Text = ShopUi.Text("Bill total • final amount at payment", "सामान की कुल कीमत • भुगतान पर अंतिम रकम");
         ShopUi.Action(exitButton, "Exit (Esc)", "बाहर (Esc)", "\uE8BB", template);
         ShopUi.Action(findProductButton, "Find / scan (Enter)", "खोजें / स्कैन करें", "\uE721", template);
         ShopUi.Action(clearBillButton, "Clear cart", "बिल खाली करें", "\uE74D", template);
         ShopUi.Action(clearCustomerButton, "Clear", "हटाएं", "\uE711", template);
         ShopUi.Action(findCustomerButton, "Find", "ग्राहक खोजें", "\uE721", template);
-        ShopUi.Action(removeLineButton, "Remove (Del)", "सामान हटाएं", "\uE74D", template);
         ShopUi.Action(invoiceHistory, "Old bills", "पुराने बिल", "\uE8A5", template);
         ShopUi.Action(cashMode, "Cash", "नकद", "\uE8C7", template, 52);
         ShopUi.Action(upiMode, "UPI", "UPI", "\uE8C8", template, 52);
         ShopUi.Action(mixedMode, "Mixed / partial", "कुछ नकद / UPI", "\uE8AB", template, 52);
         ShopUi.Action(fullCreditButton, "Udhar", "उधार", "\uE82D", template, 52);
-        ShopUi.Action(updateQuantity, "Update", "बदलें", "\uE73E", template);
         ShopUi.Action(paymentButton, Operational ? "Take payment (F8)" : "Payment preview (F8)",
             Operational ? "पैसे लें (F8)" : "पैसे लेने का अभ्यास", "\uE8C7", template, 60);
         ShopUi.Action(listViewButton, "List", "सूची", "\uE8FD", template, 38);
@@ -155,10 +155,9 @@ internal sealed partial class PosPreviewWindow : Window
             products.Columns[1].Header = "इकाई";
             products.Columns[2].Header = "भाव";
             basket.Columns[0].Header = "सामान";
-            basket.Columns[1].Header = "इकाई";
-            basket.Columns[2].Header = "मात्रा";
-            basket.Columns[3].Header = "भाव";
-            basket.Columns[4].Header = "रकम";
+            basket.Columns[1].Header = "मात्रा";
+            basket.Columns[2].Header = "भाव";
+            basket.Columns[3].Header = "रकम";
         }
     }
 
@@ -222,7 +221,8 @@ internal sealed partial class PosPreviewWindow : Window
         try
         {
             var result = await workspace.ReadPosCatalogueAsync(scope, currentCategory, term,
-                checked(categoryPage * CategoryPageSize), checked(cardPage * CardPageSize), currentBrand, popular);
+                checked(categoryPage * CategoryPageSize), checked(cardPage * CardPageSize), currentBrand, popular,
+                favouritesOnly ? favourites.Snapshot() : null);
             // Never replace a newer query, selected product or a busy checkout.
             if (closed || version != searchVersion || !Ready || search.Text != term) return;
             if (!Accepted(result) || result.Value is not { } page) return;
@@ -235,16 +235,22 @@ internal sealed partial class PosPreviewWindow : Window
             categoryTiles.ItemsSource = page.Categories.Select(c => new PosCategoryDisplay(c.Id, c.Name, DecodePhoto(c.Photo))).ToArray();
             categoryPath.Text = !string.IsNullOrWhiteSpace(term) ? ShopUi.Text("Search all items", "सभी सामान में खोज") :
                 currentCategory == 0 ? ShopUi.Text("Other items", "बिना वर्ग") :
+                favouritesOnly ? ShopUi.Text("Favourites", "पसंदीदा सामान") :
                 currentCategory is null ? (popular && currentBrand is null ? ShopUi.Text("Fast selling first", "रोज बिकने वाले पहले") :
                     ShopUi.Text("All items", "सभी सामान")) : page.Path;
             upCategory.IsEnabled = currentCategory.HasValue;
             previousCategories.IsEnabled = categoryPage > 0;
             nextCategories.IsEnabled = moreCategories;
-            resultRows = page.Items.Select(p => new PosProductDisplay(p.Product, CurrencyLabel, DecodePhoto(p.Photo))).ToArray();
+            categoryStrip.Visibility = page.Categories.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            previousCategories.Visibility = categoryPage > 0 ? Visibility.Visible : Visibility.Collapsed;
+            nextCategories.Visibility = moreCategories ? Visibility.Visible : Visibility.Collapsed;
+            resultRows = page.Items.Select(p => new PosProductDisplay(p.Product, CurrencyLabel, DecodePhoto(p.Photo), favourites.Contains(p.Product.Id))).ToArray();
             products.ItemsSource = resultRows;
             RefreshCardPage();
             resultsTerm = term;
-            status.Text = resultRows.Length == 0 ? ShopUi.Text("No matching items.", "कोई सामान नहीं मिला।") :
+            status.Text = resultRows.Length == 0 ? (favouritesOnly && string.IsNullOrWhiteSpace(term)
+                ? ShopUi.Text("No favourites yet. Open All and click a product star.", "अभी पसंदीदा सामान नहीं हैं। सभी खोलकर सामान का तारा दबाएं।")
+                : ShopUi.Text("No matching items.", "कोई सामान नहीं मिला।")) :
                 resultRows.Length + ShopUi.Text(" items on this page.", " सामान इस पेज पर।");
         }
         finally
@@ -350,6 +356,7 @@ internal sealed partial class PosPreviewWindow : Window
     {
         if (!Ready || searchReading) return;
         currentBrand = brand;
+        favouritesOnly = false;
         popular = false;
         cardPage = 0;
         search.Clear();
@@ -362,6 +369,7 @@ internal sealed partial class PosPreviewWindow : Window
         if (!Ready || searchReading) return;
         if (currentCategory != id) currentBrand = null;
         currentCategory = id;
+        favouritesOnly = false;
         popular = false;
         categoryPage = cardPage = 0;
         search.Clear();
@@ -374,11 +382,45 @@ internal sealed partial class PosPreviewWindow : Window
     {
         if (sender is Button { DataContext: PosCategoryDisplay tile }) await BrowseCategoryAsync(tile.Id);
     }
+    private async void FavouriteItemsClick(object sender, RoutedEventArgs e) => await BrowseFavouritesAsync();
+
+    private async Task BrowseFavouritesAsync()
+    {
+        if (!Ready || searchReading) return;
+        currentCategory = null;
+        currentBrand = null;
+        popular = false;
+        favouritesOnly = true;
+        categoryPage = cardPage = 0;
+        search.Clear();
+        searchVersion++;
+        ShowCatalogueView(true);
+        await SearchAsync();
+    }
+
+    private async void ToggleFavouriteClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: PosProductDisplay row }) await ToggleFavouriteAsync(row);
+    }
+
+    private async Task ToggleFavouriteAsync(PosProductDisplay row)
+    {
+        if (!Ready || searchReading || !resultRows.Contains(row)) return;
+        if (!favourites.TryToggle(row.Source.Id))
+        {
+            status.Text = ShopUi.Text("Could not save favourites. Limit: 100 items.", "पसंदीदा सेव नहीं हुए। अधिकतम 100 सामान।");
+            return;
+        }
+        if (favouritesOnly) cardPage = 0;
+        await SearchAsync();
+    }
+
     private async void PopularItemsClick(object sender, RoutedEventArgs e)
     {
         if (!Ready || searchReading) return;
         currentCategory = null;
         currentBrand = null;
+        favouritesOnly = false;
         popular = true;
         categoryPage = cardPage = 0;
         search.Clear();
@@ -623,7 +665,12 @@ internal sealed partial class PosPreviewWindow : Window
 
     private void EditLineQuantityClick(object sender, RoutedEventArgs e)
     {
-        if (!Ready || sender is not Button { DataContext: PosLineDisplay row }) return;
+        if (sender is Button { DataContext: PosLineDisplay row }) EditCartLineQuantity(row);
+    }
+
+    private void EditCartLineQuantity(PosLineDisplay row)
+    {
+        if (!Ready) return;
         int index = FindCartLine(row);
         if (index < 0) return;
         busy = true;
@@ -686,7 +733,7 @@ internal sealed partial class PosPreviewWindow : Window
             {
                 status.Text = ShopUi.Text("Use F6 for a fractional quantity, or remove the line.", "कम मात्रा के लिए F6 दबाएं या सामान हटाएं।");
                 basket.SelectedIndex = index;
-                PageElements.FocusAndSelect(cartQuantity);
+                EditCartLineQuantity(row);
                 return;
             }
             long next = checked(line.QuantityTicks + (increase ? step : -step));
@@ -786,38 +833,6 @@ internal sealed partial class PosPreviewWindow : Window
         System.Media.SystemSounds.Exclamation.Play();
         if (scanIssues.Count == 8) scanIssues.RemoveAt(0);
         scanIssues.Add(input);
-    }
-
-    private void CartSelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        bool hasLine = basket.SelectedItem is PosLineDisplay;
-        cartQuantity.IsEnabled = updateQuantity.IsEnabled = hasLine;
-        cartQuantity.Text = basket.SelectedItem is PosLineDisplay line ? line.Quantity : "";
-    }
-
-    private void UpdateQuantityClick(object sender, RoutedEventArgs e)
-    {
-        if (!Ready || basket.SelectedItem is not PosLineDisplay row) return;
-        int index = FindCartLine(row);
-        if (index < 0) return;
-        try
-        {
-            long ticks = QuantityConversion.ParseScaled(cartQuantity.Text, row.Source.Match.Unit.TicksPerUnit,
-                QuantityConversion.MaximumQuantityTicks);
-            cart.ChangeQuantity(index, ticks);
-            RefreshCart();
-            basket.SelectedIndex = index;
-            search.Focus();
-        }
-        catch (ArgumentException ex) { status.Text = ex.Message; PageElements.FocusAndSelect(cartQuantity); }
-        catch (InvalidOperationException ex) { status.Text = ex.Message; }
-    }
-
-    private void CartQuantityKey(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter) return;
-        e.Handled = true;
-        if (!e.IsRepeat) UpdateQuantityClick(sender, e);
     }
 
     private void HighlightAdded(long productId, long unitId)
@@ -1447,10 +1462,10 @@ internal sealed partial class PosPreviewWindow : Window
             customerExpander.IsExpanded = true;
             PageElements.FocusAndSelect(customerSearch);
         }
-        else if (e.Key == Key.F6 && Ready && basket.SelectedItem is PosLineDisplay)
+        else if (e.Key == Key.F6 && Ready && basket.SelectedItem is PosLineDisplay line)
         {
             e.Handled = true;
-            PageElements.FocusAndSelect(cartQuantity);
+            if (!e.IsRepeat) EditCartLineQuantity(line);
         }
         else if (e.Key == Key.Delete && Ready && basket.IsKeyboardFocusWithin && basket.SelectedIndex >= 0)
         {
@@ -1468,8 +1483,11 @@ internal sealed partial class PosPreviewWindow : Window
 
     private sealed record PosCategoryDisplay(long Id, string Name, System.Windows.Media.ImageSource? Photo);
 
-    private sealed record PosProductDisplay(StagedProduct Source, string Currency, System.Windows.Media.ImageSource? Photo)
+    private sealed record PosProductDisplay(StagedProduct Source, string Currency, System.Windows.Media.ImageSource? Photo, bool IsFavourite)
     {
+        public string FavouriteGlyph => IsFavourite ? "★" : "☆";
+        public string FavouriteLabel => (IsFavourite ? ShopUi.Text("Remove favourite: ", "पसंदीदा से हटाएं: ") :
+            ShopUi.Text("Add favourite: ", "पसंदीदा बनाएं: ")) + Name;
         public string Name => Source.Name;
         public string BaseUnitCode => Source.BaseUnitCode;
         public string Price => ProductApplicationService.FormatPrice(Source.SellingPricePaise);
