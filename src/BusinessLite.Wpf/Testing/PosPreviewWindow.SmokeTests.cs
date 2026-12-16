@@ -79,6 +79,27 @@ internal sealed partial class PosPreviewWindow
             }
             if (pos.cart.Lines.Count != 3 || pos.cart.TotalPaise != 19500)
                 throw new InvalidOperationException("POS preview cart total is incorrect.");
+            pos.paymentOpen = true;
+            try
+            {
+                pos.FullCash(pos.cashMode, new RoutedEventArgs());
+                Button note = pos.cashShortcuts.Children.OfType<Button>().Single(b => b.Tag as string == "100");
+                const long expectedPayable = 19500;
+                if (pos.ReadPaymentAmounts().Tender != expectedPayable)
+                    throw new InvalidOperationException("Cash preset did not suggest the bill total.");
+                pos.CashNoteClick(note, new RoutedEventArgs());
+                if (pos.ReadPaymentAmounts().Tender != 10000)
+                    throw new InvalidOperationException("The first note must replace the suggested tender.");
+                pos.CashNoteClick(note, new RoutedEventArgs());
+                var (cash, upi, received) = pos.ReadPaymentAmounts();
+                if (cash != expectedPayable || received != 20000 ||
+                    pos.ReadPaymentQuote(cash, upi, received).ChangePaise != 500)
+                    throw new InvalidOperationException("Two 100-rupee notes must give five rupees change on a 195-rupee bill.");
+                pos.ExactCashClick(pos.exactCashButton, new RoutedEventArgs());
+                if (pos.ReadPaymentAmounts().Tender != expectedPayable)
+                    throw new InvalidOperationException("Exact cash must reset the received amount.");
+            }
+            finally { pos.paymentOpen = false; }
             var group = pos.categoryTiles.Items.Cast<PosCategoryDisplay>().Single(c => c.Name == "राशन");
             if (group.Photo is null) throw new InvalidOperationException("Stored group photo did not decode.");
             await pos.BrowseCategoryAsync(group.Id);

@@ -20,6 +20,7 @@ internal sealed partial class PosPreviewWindow : Window
     private bool customerReading;
     private Action? paymentCustomerUpdate;
     private Button? paymentPreset;
+    private bool cashTenderIsSuggested;
     private readonly Queue<string> scanQueue = new();
     private readonly List<string> scanIssues = new();
     private int scanIssueCount;
@@ -91,7 +92,7 @@ internal sealed partial class PosPreviewWindow : Window
         creditConfirmed.Checked += (_, _) => settlement.Text = "";
         creditConfirmed.Unchecked += (_, _) => settlement.Text = "";
         upi.TextChanged += (_, _) => { upiConfirmed.IsChecked = false; creditConfirmed.IsChecked = false; settlement.Text = ""; };
-        tender.TextChanged += (_, _) => settlement.Text = "";
+        tender.TextChanged += (_, _) => { cashTenderIsSuggested = false; settlement.Text = ""; };
         upiConfirmed.Checked += (_, _) => settlement.Text = "";
         upiConfirmed.Unchecked += (_, _) => settlement.Text = "";
         Closing += (_, e) =>
@@ -165,14 +166,32 @@ internal sealed partial class PosPreviewWindow : Window
     private void ExactCashClick(object sender, RoutedEventArgs e)
     {
         if (paymentOpen && paymentPreset == cashMode)
+        {
             tender.Text = cash.Text;
+            cashTenderIsSuggested = true;
+        }
     }
 
     private void CashNoteClick(object sender, RoutedEventArgs e)
     {
         if (!paymentOpen || paymentPreset != cashMode || scope.Currency != "INR" ||
             sender is not Button { Tag: string note }) return;
-        tender.Text = note;
+        try
+        {
+            const long max = QuantityConversion.MaximumLinePaise;
+            long notePaise = QuantityConversion.ParseScaled(note, 100, max);
+            long received = cashTenderIsSuggested || string.IsNullOrWhiteSpace(tender.Text)
+                ? 0 : QuantityConversion.ParseScaled(tender.Text, 100, max);
+            if (received > max - notePaise) throw new ArgumentException();
+            tender.Text = ProductApplicationService.FormatPrice(received + notePaise);
+            cashTenderIsSuggested = false;
+        }
+        catch (ArgumentException)
+        {
+            paymentValidation.Text = ShopUi.Text("Check the cash received before adding another note.",
+                "अगला नोट जोड़ने से पहले मिली नकद रकम जांचें।");
+            paymentValidation.Visibility = Visibility.Visible;
+        }
     }
 
     private bool Ready => !busy && !AccessDenied && workspace.HasProductScope &&
@@ -883,6 +902,7 @@ internal sealed partial class PosPreviewWindow : Window
             amount = CashRoundOff.SalePayable(amount, scope.Currency, true);
         cash.Text = ProductApplicationService.FormatPrice(amount);
         tender.Text = cash.Text;
+        cashTenderIsSuggested = true;
         upi.Text = "0.00";
         upiConfirmed.IsChecked = creditConfirmed.IsChecked = false;
     }
