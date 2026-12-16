@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using BusinessLite.Core.Database;
 using Microsoft.Data.Sqlite;
 using BusinessLite.Core.Security;
@@ -76,26 +75,29 @@ public static partial class DeveloperSetup
     // In-process identity, never a retained password. Validate in the operation transaction.
     internal sealed class Session : IDisposable
     {
-        private static readonly TimeSpan IdleLimit = TimeSpan.FromMinutes(30);
+        private static readonly TimeSpan IdleLimit = TimeSpan.FromMinutes(10);
         private readonly long userId, revision;
         private readonly string installation;
         private readonly object gate = new();
-        private long lastAccess = Stopwatch.GetTimestamp();
+        private readonly TimeProvider clock;
+        private long lastAccess;
         private bool closed;
 
-        private Session(long userId, long revision, string installation)
+        private Session(long userId, long revision, string installation, TimeProvider clock)
         {
             this.userId = userId;
             this.revision = revision;
             this.installation = installation;
+            this.clock = clock;
+            lastAccess = clock.GetTimestamp();
         }
 
         internal bool IsExpired
         {
-            get { lock (gate) return closed || Stopwatch.GetElapsedTime(lastAccess) >= IdleLimit; }
+            get { lock (gate) return closed || clock.GetElapsedTime(lastAccess) >= IdleLimit; }
         }
 
-        internal static Session? SignIn(string path, string username, string password)
+        internal static Session? SignIn(string path, string username, string password, TimeProvider? clock = null)
         {
             using var db = LocalDatabase.Open(path);
             using var tx = db.BeginTransaction(deferred: false);
@@ -112,7 +114,7 @@ public static partial class DeveloperSetup
             using (var row = command.ExecuteReader())
             {
                 if (!row.Read()) throw new UnauthorizedAccessException("Developer identity unavailable.");
-                session = new Session(id.Value, row.GetInt64(0), row.GetString(1));
+                session = new Session(id.Value, row.GetInt64(0), row.GetString(1), clock ?? TimeProvider.System);
             }
             tx.Commit();
             return session;
@@ -135,7 +137,7 @@ public static partial class DeveloperSetup
                 command.Parameters.AddWithValue("$revision", revision);
                 command.Parameters.AddWithValue("$installation", installation);
                 if (command.ExecuteScalar() is null) { closed = true; throw new DeveloperSessionExpiredException(); }
-                lastAccess = Stopwatch.GetTimestamp();
+                lastAccess = clock.GetTimestamp();
                 return userId;
             }
         }

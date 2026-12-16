@@ -189,6 +189,25 @@ internal static class SetupTests
         const string secret = "Dev-1234";
         const string ownerSecret = "87654321";
         DeveloperSetup.Commission(path, "developer", "Session Developer", secret);
+        var clock = new DeveloperTestClock();
+        using (var expiring = DeveloperSetup.Session.SignIn(path, "developer", secret, clock)
+            ?? throw new InvalidOperationException("Developer timeout fixture sign-in failed."))
+        using (var idleDb = LocalDatabase.Open(path))
+        {
+            clock.Advance(TimeSpan.FromMinutes(9));
+            using (var tx = idleDb.BeginTransaction())
+            {
+                Check(expiring.Authorize(idleDb, tx).HasValue, "Developer activity refreshes idle timer");
+                tx.Commit();
+            }
+            clock.Advance(TimeSpan.FromMinutes(10) - TimeSpan.FromTicks(1));
+            Check(!expiring.IsExpired, "Developer session stays active before ten minutes");
+            clock.Advance(TimeSpan.FromTicks(1));
+            Check(expiring.IsExpired, "Developer session expires exactly at ten minutes");
+            using var expiredTx = idleDb.BeginTransaction();
+            try { expiring.Authorize(idleDb, expiredTx); throw new Exception("Idle developer still authorized"); }
+            catch (DeveloperSessionExpiredException) { Check(true, "Expired developer cannot authorize an operation"); }
+        }
         using var workspace = new DevelopmentWorkspace(path);
         try { workspace.ReadDeveloperOverview(); throw new Exception("Signed-out session accepted"); }
         catch (UnauthorizedAccessException) { Check(true, "Signed-out developer session denied"); }
@@ -233,6 +252,14 @@ internal static class SetupTests
         }
         try { workspace.CheckDeveloperSession(); throw new Exception("Inactive account accepted"); }
         catch (DeveloperSessionExpiredException) { Check(true, "Inactive developer cannot authorize"); }
+    }
+
+    private sealed class DeveloperTestClock : TimeProvider
+    {
+        private long timestamp;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => timestamp;
+        internal void Advance(TimeSpan interval) => timestamp += interval.Ticks;
     }
 
     private static void VerifySetupCompletion(string folder)
