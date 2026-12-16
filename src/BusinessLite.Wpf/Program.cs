@@ -52,7 +52,13 @@ internal static class Program
             ? Path.Combine(Path.GetTempPath(), "BusinessLite-Wpf-" + Guid.NewGuid())
             : FreshInstallationProvisioner.DevelopmentFolder;
         if (retailDemo) folder = Path.Combine(folder, "RetailDemo");
-        Directory.CreateDirectory(folder);
+        if (!TryCreateDataFolder(folder))
+        {
+            if (!test)
+                MessageBox.Show("BusinessLite could not open its local data folder. Check available space and folder access, or contact support. Do not move or delete existing data.",
+                    "BusinessLite startup", MessageBoxButton.OK, MessageBoxImage.Error);
+            return 1;
+        }
         ShopUi.Initialize(folder);
         LocalDiagnostics.Initialize(Path.Combine(folder, "logs"));
         LocalDiagnostics.Record(DiagnosticOperation.ApplicationStart);
@@ -113,6 +119,19 @@ internal static class Program
 #if BUSINESSLITE_UI_SMOKE
             if (test) Directory.Delete(folder, true);
 #endif
+        }
+    }
+    // Startup must stop before touching the workspace when its storage is unavailable.
+    internal static bool TryCreateDataFolder(string folder)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return false;
         }
     }
 }
