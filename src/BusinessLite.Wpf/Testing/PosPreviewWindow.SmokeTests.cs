@@ -104,6 +104,13 @@ internal sealed partial class PosPreviewWindow
             await pos.BrowseCategoryAsync(null);
             if (pos.resultRows.Length < 12 || pos.cart.TotalPaise != 19500)
                 throw new InvalidOperationException("Category reset lost products or cart.");
+            if (pos.catalogueFilters.IsExpanded)
+                throw new InvalidOperationException("Catalogue filters must start collapsed.");
+            pos.catalogueFilters.IsExpanded = true;
+            pos.UpdateLayout();
+            if (!pos.groupChoice.IsVisible || !pos.brandChoice.IsVisible || !pos.categoryTiles.IsVisible)
+                throw new InvalidOperationException("Expanded filters must retain category and brand controls.");
+            pos.catalogueFilters.IsExpanded = false;
             foreach (var (width, height, size) in new[] { (1280, 720, "wide"), (1024, 600, "compact") })
             {
                 pos.Width = width;
@@ -116,6 +123,10 @@ internal sealed partial class PosPreviewWindow
                     pos.UpdateLayout();
                     if (!pos.paymentButton.IsVisible || !pos.basket.IsVisible || pos.ActualWidth <= 0 || pos.ActualHeight <= 0)
                         throw new InvalidOperationException("POS primary actions are not visible.");
+                    FrameworkElement catalogue = cards ? pos.cardScroll : pos.products;
+                    if (size == "compact" && (pos.catalogueFilters.IsExpanded ||
+                        !catalogue.IsVisible || catalogue.ActualHeight < 150))
+                        throw new InvalidOperationException($"Compact POS product viewport is too short: {catalogue.ActualHeight:0}.");
                     var visual = (FrameworkElement)pos.Content;
                     var dpi = VisualTreeHelper.GetDpi(visual);
                     int pixelWidth = (int)Math.Ceiling(visual.ActualWidth * dpi.DpiScaleX);

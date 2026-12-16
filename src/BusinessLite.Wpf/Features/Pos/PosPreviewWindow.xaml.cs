@@ -112,6 +112,7 @@ internal sealed partial class PosPreviewWindow : Window
         tenderLabel.Text = ShopUi.Text("Cash received from customer", "ग्राहक ने कितने नकद पैसे दिए?");
         dueLabel.Text = ShopUi.Text("Credit due date", "पैसे कब मिलेंगे?");
         productsTitle.Text = ShopUi.Text("Products", "सामान");
+        catalogueFilters.Header = ShopUi.Text("Filters and categories", "फ़िल्टर और श्रेणियाँ");
         groupCaption.Text = ShopUi.Text("Group", "मुख्य वर्ग");
         subGroupCaption.Text = ShopUi.Text("Sub group", "उपवर्ग");
         categoryCaption.Text = ShopUi.Text("Category", "श्रेणी");
