@@ -36,6 +36,7 @@ internal sealed partial class PosPreviewWindow : Window
     private bool moreProducts, moreCategories, bindingHierarchy;
     private IReadOnlyList<PosCategoryChoice> hierarchy = [];
     private string? currentBrand;
+    private bool popular = true;
     private IReadOnlyList<string> brands = [];
     private const int CardPageSize = 24;
     private const int CategoryPageSize = 6;
@@ -113,6 +114,8 @@ internal sealed partial class PosPreviewWindow : Window
         subGroupCaption.Text = ShopUi.Text("Sub group", "उपवर्ग");
         categoryCaption.Text = ShopUi.Text("Category", "श्रेणी");
         brandCaption.Text = ShopUi.Text("Brand", "ब्रांड");
+        popularItems.Content = ShopUi.Text("Fast selling", "रोज बिकने वाले");
+        popularItems.ToolTip = ShopUi.Text("Most bills in the last 30 days; other items follow", "पिछले 30 दिनों में सबसे अधिक बिलों में बिके सामान पहले");
         allCategories.Content = ShopUi.Text("All", "सभी");
         upCategory.Content = ShopUi.Text("Back", "पीछे");
         uncategorized.Content = ShopUi.Text("Other items", "बिना वर्ग");
@@ -219,7 +222,7 @@ internal sealed partial class PosPreviewWindow : Window
         try
         {
             var result = await workspace.ReadPosCatalogueAsync(scope, currentCategory, term,
-                checked(categoryPage * CategoryPageSize), checked(cardPage * CardPageSize), currentBrand);
+                checked(categoryPage * CategoryPageSize), checked(cardPage * CardPageSize), currentBrand, popular);
             // Never replace a newer query, selected product or a busy checkout.
             if (closed || version != searchVersion || !Ready || search.Text != term) return;
             if (!Accepted(result) || result.Value is not { } page) return;
@@ -232,7 +235,8 @@ internal sealed partial class PosPreviewWindow : Window
             categoryTiles.ItemsSource = page.Categories.Select(c => new PosCategoryDisplay(c.Id, c.Name, DecodePhoto(c.Photo))).ToArray();
             categoryPath.Text = !string.IsNullOrWhiteSpace(term) ? ShopUi.Text("Search all items", "सभी सामान में खोज") :
                 currentCategory == 0 ? ShopUi.Text("Other items", "बिना वर्ग") :
-                currentCategory is null ? ShopUi.Text("All items", "सभी सामान") : page.Path;
+                currentCategory is null ? (popular && currentBrand is null ? ShopUi.Text("Fast selling first", "रोज बिकने वाले पहले") :
+                    ShopUi.Text("All items", "सभी सामान")) : page.Path;
             upCategory.IsEnabled = currentCategory.HasValue;
             previousCategories.IsEnabled = categoryPage > 0;
             nextCategories.IsEnabled = moreCategories;
@@ -346,6 +350,7 @@ internal sealed partial class PosPreviewWindow : Window
     {
         if (!Ready || searchReading) return;
         currentBrand = brand;
+        popular = false;
         cardPage = 0;
         search.Clear();
         searchVersion++;
@@ -355,7 +360,9 @@ internal sealed partial class PosPreviewWindow : Window
     private async Task BrowseCategoryAsync(long? id)
     {
         if (!Ready || searchReading) return;
+        if (currentCategory != id) currentBrand = null;
         currentCategory = id;
+        popular = false;
         categoryPage = cardPage = 0;
         search.Clear();
         searchVersion++;
@@ -367,6 +374,19 @@ internal sealed partial class PosPreviewWindow : Window
     {
         if (sender is Button { DataContext: PosCategoryDisplay tile }) await BrowseCategoryAsync(tile.Id);
     }
+    private async void PopularItemsClick(object sender, RoutedEventArgs e)
+    {
+        if (!Ready || searchReading) return;
+        currentCategory = null;
+        currentBrand = null;
+        popular = true;
+        categoryPage = cardPage = 0;
+        search.Clear();
+        searchVersion++;
+        ShowCatalogueView(true);
+        await SearchAsync();
+    }
+
     private async void AllCategoriesClick(object sender, RoutedEventArgs e)
     {
         if (!Ready || searchReading) return;

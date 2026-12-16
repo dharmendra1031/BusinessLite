@@ -14,7 +14,7 @@ internal sealed record PosCataloguePage(long? ParentId, string Path, IReadOnlyLi
 public sealed partial class OwnerPreviewSession
 {
     internal PosCataloguePage ReadPosCatalogue(long businessId, long locationId, long? categoryId,
-        string search, int categoryOffset, int productOffset, string? brand = null)
+        string search, int categoryOffset, int productOffset, string? brand = null, bool popular = false)
     {
         if (categoryId < 0 || categoryOffset < 0 || productOffset < 0)
             throw new ArgumentException("Invalid catalogue page.");
@@ -35,8 +35,13 @@ public sealed partial class OwnerPreviewSession
             var children = categoryId == 0 ? Array.Empty<CategoryMasterRow>() :
                 rows.Where(r => r.Active && r.ParentId == categoryId).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(r => r.Id).Skip(categoryOffset).Take(7).ToArray();
+            string? since = popular && key.Length == 0 && categoryId is null && brand is null
+                ? BusinessDate.FromUtc(DateTime.UtcNow, BusinessDate.ReadTimeZone(db, tx, scope.BusinessId))
+                    .AddDays(-29).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+                : null;
             var products = ProductRepository.Search(db, tx, scope, key, exact, prefix, 25,
-                key.Length == 0 ? categoryId : null, productOffset, key.Length == 0 ? brand : null);
+                key.Length == 0 ? categoryId : null, productOffset, key.Length == 0 ? brand : null,
+                smartSearch: true, popularSince: since);
             var categoryPage = children.Take(6).ToArray();
             var productPage = products.Take(24).ToArray();
             var categoryPhotos = ReadPosPhotos(db, tx, scope.BusinessId, MasterImageKind.Category, categoryPage.Select(r => r.Id).ToArray());
@@ -46,22 +51,30 @@ public sealed partial class OwnerPreviewSession
                 productPage.Select(r => new PosCatalogueItem(r, productPhotos.GetValueOrDefault(r.Id))).ToArray(),
                 children.Length > 6, products.Count > 24,
                 rows.Where(r => r.Active).Select(r => new PosCategoryChoice(r.Id, r.ParentId, r.Name, r.Depth)).ToArray(),
-                ReadPosBrands(db, tx, scope.BusinessId));
+                ReadPosBrands(db, tx, scope.BusinessId, categoryId));
         });
     }
 
-    private static IReadOnlyList<string> ReadPosBrands(SqliteConnection db, SqliteTransaction tx, long businessId)
+    private static IReadOnlyList<string> ReadPosBrands(SqliteConnection db, SqliteTransaction tx, long businessId, long? categoryId)
     {
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
+            WITH RECURSIVE tree(Id,Depth) AS (
+                SELECT Id,1 FROM Categories WHERE BusinessId=$b AND Id=$category AND Active=1
+                UNION ALL
+                SELECT c.Id,t.Depth+1 FROM Categories c JOIN tree t ON c.ParentId=t.Id
+                WHERE c.BusinessId=$b AND c.Active=1 AND t.Depth<3
+            )
             SELECT DISTINCT COALESCE(p.Brand,'') COLLATE NOCASE AS Brand
             FROM BusinessProducts bp JOIN Products p ON p.Id=bp.ProductId
             JOIN Units u ON u.Id=p.BaseUnitId
             WHERE bp.BusinessId=$b AND bp.Active=1 AND p.Active=1 AND u.Active=1
+                AND ($category IS NULL OR ($category=0 AND bp.CategoryId IS NULL) OR bp.CategoryId IN (SELECT Id FROM tree))
             ORDER BY Brand COLLATE NOCASE;
             """;
         cmd.Parameters.AddWithValue("$b", businessId);
+        cmd.Parameters.AddWithValue("$category", (object?)categoryId ?? DBNull.Value);
         var brands = new List<string>();
         using var row = cmd.ExecuteReader();
         while (row.Read()) brands.Add(row.GetString(0));

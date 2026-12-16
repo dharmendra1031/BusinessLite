@@ -139,6 +139,7 @@
                             </StackPanel>
                         </Grid>
                         <DockPanel Margin="0,4,0,0">
+                            <Button x:Name="popularItems" Click="PopularItemsClick" Content="Fast selling" MinHeight="38" DockPanel.Dock="Left"/>
                             <Button x:Name="allCategories" Click="AllCategoriesClick" Content="All" MinHeight="38" DockPanel.Dock="Left"/>
                             <Button x:Name="upCategory" Click="UpCategoryClick" Content="Back" MinHeight="38" DockPanel.Dock="Left"/>
                             <Button x:Name="uncategorized" Click="UncategorizedClick" Content="Uncategorized" MinHeight="38" DockPanel.Dock="Right"/>

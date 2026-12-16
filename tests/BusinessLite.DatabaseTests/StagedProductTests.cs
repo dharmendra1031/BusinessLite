@@ -164,6 +164,14 @@ internal static class StagedProductTests
             "Unbranded product filter");
         var global = session.ReadPosCatalogue(a, x.LocationId, 0, "Arhar", 0, 0, "Other brand");
         Check(global.Items.Count == 2, "POS search is global even in uncategorized view");
+        Check(session.ReadPosCatalogue(a, x.LocationId, null, "medium arhar", 0, 0).Items.Single().Product.Id == second,
+            "POS multi-token search in any order");
+        Check(session.ReadPosCatalogue(a, x.LocationId, null, "तूर local", 0, 0).Items.Single().Product.Id == dal,
+            "POS Hindi synonym and brand token");
+        Check(session.ReadPosCatalogue(a, x.LocationId, 0, "", 0, 0).Brands.Count == 0,
+            "POS brands scoped to category");
+        Check(session.ReadPosCatalogue(a, x.LocationId, null, "", 0, 0, popular: true).Items.Count == 2,
+            "No sales history falls back to existing catalogue");
         Reject<ArgumentException>(() => session.ReadPosCatalogue(a, x.LocationId, foreign.Id, "", 0, 0),
             "POS rejects cross-business category");
         Check(session.ReadPosCatalogue(b, y.LocationId, foreign.Id, "", 0, 0).Items.Single().Photo is null,

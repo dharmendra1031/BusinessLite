@@ -201,7 +201,8 @@ internal static partial class ProductRepository
 
     internal static IReadOnlyList<StagedProduct> Search(SqliteConnection db, SqliteTransaction tx,
         OwnerBusinessPreview scope, string key, string exactCode, string prefix, int limit,
-        long? categoryId = null, int offset = 0, string? brand = null)
+        long? categoryId = null, int offset = 0, string? brand = null,
+        bool smartSearch = false, string? popularSince = null)
     {
         using var cmd = db.CreateCommand(); cmd.Transaction = tx;
         cmd.CommandText = """
@@ -210,13 +211,19 @@ internal static partial class ProductRepository
                 UNION ALL
                 SELECT c.Id,t.Depth+1 FROM Categories c JOIN category_tree t ON c.ParentId=t.Id
                 WHERE c.BusinessId=$b AND c.Active=1 AND t.Depth<3
+            ), popular AS MATERIALIZED (
+                SELECT l.BusinessProductId,COUNT(DISTINCT d.Id) AS Bills
+                FROM Documents d JOIN DocumentLines l ON l.BusinessId=d.BusinessId AND l.DocumentId=d.Id
+                WHERE $since IS NOT NULL AND d.BusinessId=$b AND d.LocationId=$location
+                    AND d.Type='Sale' AND d.State='Posted' AND d.BusinessDate >= $since
+                GROUP BY l.BusinessProductId
             ), exact_ids AS MATERIALIZED (
                 SELECT Id FROM BusinessProducts WHERE BusinessId=$b AND SkuKey=$key AND $key<>''
                 UNION
                 SELECT BusinessProductId FROM ProductCodes WHERE BusinessId=$b AND CodeKey=$code AND $key<>''
             ),
             exact_matches AS (
-                SELECT bp.Id,bp.SearchKey,0 AS Priority
+                SELECT bp.Id,bp.SearchKey,0 AS Priority,0 AS Bills
                 FROM exact_ids x JOIN BusinessProducts bp ON bp.Id=x.Id AND bp.BusinessId=$b
                 JOIN Products p ON p.Id=bp.ProductId JOIN Units u ON u.Id=p.BaseUnitId
                 WHERE bp.Active=1 AND p.Active=1 AND u.Active=1
@@ -224,19 +231,20 @@ internal static partial class ProductRepository
                     AND ($brand IS NULL OR COALESCE(p.Brand,'') COLLATE NOCASE=$brand)
             ),
             name_matches AS (
-                SELECT bp.Id,bp.SearchKey,1 AS Priority
+                SELECT bp.Id,bp.SearchKey,CASE WHEN bp.SearchKey LIKE $prefix ESCAPE '!' THEN 1 ELSE 2 END AS Priority,
+                    COALESCE(pop.Bills,0) AS Bills
                 FROM BusinessProducts bp JOIN Products p ON p.Id=bp.ProductId
-                JOIN Units u ON u.Id=p.BaseUnitId
+                JOIN Units u ON u.Id=p.BaseUnitId LEFT JOIN popular pop ON pop.BusinessProductId=bp.Id
                 WHERE bp.BusinessId=$b AND bp.Active=1 AND p.Active=1 AND u.Active=1
                     AND ($category IS NULL OR ($category=0 AND bp.CategoryId IS NULL) OR bp.CategoryId IN (SELECT Id FROM category_tree))
                     AND ($brand IS NULL OR COALESCE(p.Brand,'') COLLATE NOCASE=$brand)
-                    AND ($key='' OR bp.SearchKey LIKE $prefix ESCAPE '!')
+                    AND ($key='' OR bp.SearchKey LIKE $prefix ESCAPE '!' OR (/*smart*/ 0))
                     AND bp.Id NOT IN (SELECT Id FROM exact_ids)
-                ORDER BY bp.SearchKey,bp.Id LIMIT $limit+$offset
+                ORDER BY Priority,Bills DESC,bp.SearchKey,bp.Id LIMIT $limit+$offset
             ),
             selected AS MATERIALIZED (
                 SELECT * FROM exact_matches UNION ALL SELECT * FROM name_matches
-                ORDER BY Priority,SearchKey,Id LIMIT $limit OFFSET $offset
+                ORDER BY Priority,Bills DESC,SearchKey,Id LIMIT $limit OFFSET $offset
             ),
             first_codes AS MATERIALIZED (
                 SELECT BusinessProductId,MIN(Id) AS CodeId
@@ -248,13 +256,17 @@ internal static partial class ProductRepository
             JOIN Products p ON p.Id=bp.ProductId JOIN Units u ON u.Id=p.BaseUnitId
             LEFT JOIN first_codes fc ON fc.BusinessProductId=bp.Id
             LEFT JOIN ProductCodes pc ON pc.Id=fc.CodeId AND pc.BusinessId=$b
-            ORDER BY s.Priority,s.SearchKey,s.Id;
+            ORDER BY s.Priority,s.Bills DESC,s.SearchKey,s.Id;
             """;
         cmd.Parameters.AddWithValue("$b", scope.BusinessId); cmd.Parameters.AddWithValue("$key", key);
         cmd.Parameters.AddWithValue("$code", exactCode); cmd.Parameters.AddWithValue("$prefix", prefix); cmd.Parameters.AddWithValue("$limit", limit);
         cmd.Parameters.AddWithValue("$category", (object?)categoryId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$offset", offset);
         cmd.Parameters.AddWithValue("$brand", (object?)brand ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$location", scope.LocationId);
+        cmd.Parameters.AddWithValue("$since", (object?)popularSince ?? DBNull.Value);
+        if (smartSearch && key.Length > 0)
+            PosSearchTerms.Apply(cmd, key);
         var result = new List<StagedProduct>();
         using var row = cmd.ExecuteReader();
         while (row.Read()) result.Add(new StagedProduct(row.GetInt64(0), row.GetString(1), row.GetString(2),
