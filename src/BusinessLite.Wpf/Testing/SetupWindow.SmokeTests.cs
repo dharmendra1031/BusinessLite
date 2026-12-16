@@ -212,6 +212,8 @@ internal sealed partial class SetupWindow
                 commission.Visibility != Visibility.Collapsed || developerName.IsVisible ||
                 login.Visibility != Visibility.Visible || password.DataContext is not null)
                 throw new InvalidOperationException("Developer login did not restore its native password field.");
+            if (body.Children.Count != 1 || !ReferenceEquals(body.Children[0], authentication.View))
+                throw new InvalidOperationException("Developer Login must show only the sign-in card without a duplicate page heading.");
             Capture("02-login");
             AssertTab(username, password, true); AssertTab(password, username, false);
             if (!login.IsDefault || commission.IsDefault || ownerEntry.IsDefault ||

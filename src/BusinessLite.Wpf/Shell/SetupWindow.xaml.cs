@@ -353,9 +353,9 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
             businessFeature.View.NewShop, businessFeature.View.ListShops,
             licenceFeature.View.LicencePage, authentication.Logout,
             productFeature.NavigationButton, authentication.OwnerSwitch, authentication.OwnerBack, databaseStudio, dashboardNav, posPreview, partiesNav, purchaseNav, inventoryNav, developerDashboardNav, cashNav, reportsNav, ordersNav, backupNav);
-        // The login card already provides the complete prompt. Avoid repeating
-        // English headings above the language choice and sign-in form.
-        if (page == SetupPage.OwnerLogin) return;
+        // Each sign-in card provides its own title and instructions.
+        // The first-install commissioning page retains its separate heading.
+        if (page is SetupPage.OwnerLogin or SetupPage.DeveloperLogin) return;
         body.Children.Add(Copy(SetupNavigation.Breadcrumb(page, signedIn, preview is not null), 12, Muted, true));
         var heading = Copy(title, preview is not null ? 26 : 32, Ink, true);
         heading.Margin = new Thickness(0, 7, 0, 6);
