@@ -74,6 +74,12 @@ jobs:
           $pos = Join-Path $PWD "ui-captures/pos"
           if ((Get-ChildItem $pos -Filter *.png -File).Count -ne 4) { throw "Expected four POS screenshots" }
           Get-Content (Join-Path $pos "metrics.txt")
+      - name: Verify purchase layout captures
+        shell: pwsh
+        run: |
+          $purchase = Join-Path $PWD "ui-captures/purchase"
+          if ((Get-ChildItem $purchase -Filter *.png -File).Count -ne 2) { throw "Expected wide and compact purchase screenshots" }
+          Get-Content (Join-Path $purchase "metrics.txt")
       - name: Verify visual artifacts independently
         shell: powershell
         run: ./tests/Visual/Verify-NativeCaptures.ps1 -CaptureDirectory ./ui-captures -HostKind Wpf

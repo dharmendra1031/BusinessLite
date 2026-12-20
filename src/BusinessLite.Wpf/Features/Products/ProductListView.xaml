@@ -13,7 +13,7 @@
              VerticalContentAlignment="Stretch"
              Focusable="False"
              IsTabStop="False"
-             Margin="0,0,12,12">
+             Margin="0,0,6,6">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -36,33 +36,35 @@
             BorderBrush="{StaticResource LineBrush}"
             BorderThickness="1"
             CornerRadius="8">
-        <StackPanel Margin="14">
-            <DockPanel Margin="0,0,0,8">
-                <TextBlock x:Name="resultCount" DockPanel.Dock="Right" VerticalAlignment="Center"
-                           Foreground="{StaticResource MutedBrush}" Text="0 products" />
-                <TextBlock Text="Product register" FontSize="18" FontWeight="SemiBold"
-                           Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" />
-            </DockPanel>
-            <TextBlock Text="F2 Search • Ctrl+N New • Enter / double-click Edit price (up to 100 matches)"
-                       FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
-                       Margin="0,0,0,5" />
-            <DockPanel Margin="0,0,0,10" LastChildFill="True">
-                <Button x:Name="productFind" DockPanel.Dock="Right" Content="Search"
-                        Command="{Binding SearchCommand}" Style="{StaticResource CommonPrimaryButton}"
-                        MinWidth="80" Margin="6,0,0,0" />
-                <TextBox x:Name="productSearch" AutomationProperties.Name="Search name, SKU or barcode"
-                         MaxLength="300" Style="{StaticResource CommonTextBox}"
-                         Text="{Binding SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            </DockPanel>
-            <WrapPanel>
-            <Button x:Name="manageCategories" Content="Group / Category masters"
-                    Style="{StaticResource CommonButton}" Margin="0,0,8,8" MinHeight="40"/>
-            <Button x:Name="managePhoto" Content="Product photo"
-                    Style="{StaticResource CommonButton}" Margin="0,0,8,8" MinHeight="40"/>
-            <Button x:Name="manageUnits" Content="Units and barcodes"
-                    AutomationProperties.Name="Manage product units" Style="{StaticResource CommonButton}"
-                    HorizontalAlignment="Left" Margin="0,0,0,8" />
-            </WrapPanel>
+        <StackPanel Margin="10">
+            <StackPanel x:Name="listHeader">
+                <DockPanel Margin="0,0,0,6">
+                    <TextBlock x:Name="resultCount" DockPanel.Dock="Right" VerticalAlignment="Center"
+                               Foreground="{StaticResource MutedBrush}" Text="0 products" />
+                    <TextBlock x:Name="listTitle" Text="Product register" FontSize="18" FontWeight="SemiBold"
+                               Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" />
+                </DockPanel>
+                <TextBlock x:Name="shortcutHint" Text="F2 Search • Ctrl+N New • Enter / double-click Edit price (up to 100 matches)"
+                           FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                           Margin="0,0,0,5" />
+                <DockPanel Margin="0,0,0,6" LastChildFill="True">
+                    <Button x:Name="productFind" DockPanel.Dock="Right" Content="Search"
+                            Command="{Binding SearchCommand}" Style="{StaticResource CommonPrimaryButton}"
+                            MinWidth="80" Margin="6,0,0,0" />
+                    <TextBox x:Name="productSearch" AutomationProperties.Name="Search name, SKU or barcode"
+                             MaxLength="300" Style="{StaticResource CommonTextBox}"
+                             Text="{Binding SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                </DockPanel>
+                <WrapPanel>
+                    <Button x:Name="manageCategories" Content="Group / Category masters"
+                            Style="{StaticResource CommonButton}" Margin="0,0,6,6" MinHeight="34"/>
+                    <Button x:Name="managePhoto" Content="Product photo"
+                            Style="{StaticResource CommonButton}" Margin="0,0,6,6" MinHeight="34"/>
+                    <Button x:Name="manageUnits" Content="Units and barcodes"
+                            AutomationProperties.Name="Manage product units" Style="{StaticResource CommonButton}"
+                            HorizontalAlignment="Left" Margin="0,0,0,6" />
+                </WrapPanel>
+            </StackPanel>
             <DataGrid x:Name="productGrid" AutomationProperties.Name="Products" Style="{StaticResource CommonDataGrid}"
                       ItemsSource="{Binding Rows, Mode=OneWay}"
                       IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"

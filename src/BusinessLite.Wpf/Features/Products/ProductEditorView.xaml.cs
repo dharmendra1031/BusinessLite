@@ -76,8 +76,10 @@ internal sealed partial class ProductEditorView : UserControl
         AutomationProperties.SetName(productBarcode, barcodeLabel.Text);
 
         bool creating = row is null;
+        optionalTitle.Text = ShopUi.Text("Additional details (optional)", "अतिरिक्त जानकारी (जरूरी नहीं)");
         identification.IsExpanded = false;
         identityCard.Visibility = creating ? Visibility.Visible : Visibility.Collapsed;
+        optionalCard.Visibility = creating ? Visibility.Visible : Visibility.Collapsed;
         productTrack.Visibility = creating && allowInventory ? Visibility.Visible : Visibility.Collapsed;
         priceHint.Visibility = creating ? Visibility.Visible : Visibility.Collapsed;
         pricingTitle.Text = creating ? ShopUi.Text("Pricing & inventory", "भाव और माल का हिसाब") : ShopUi.Text("Selling price", "बिक्री भाव");
@@ -89,7 +91,7 @@ internal sealed partial class ProductEditorView : UserControl
             : ShopUi.Text($"Price per {row.BaseUnitCode} ({currency}, optional)", $"एक {row.BaseUnitCode} का भाव ({currency}, जरूरी नहीं)");
         UpdatePriceLabel();
         AutomationProperties.SetName(productPrice, priceLabel.Text);
-        productPrice.MaxWidth = creating ? 294 : 500;
+        productPrice.MaxWidth = creating ? double.PositiveInfinity : 500;
 
         ResizeFor(body);
         body.Children.Add(this);
@@ -129,6 +131,7 @@ internal sealed partial class ProductEditorView : UserControl
         double cardWidth = available >= 620 ? (available - 24) / 2 : Math.Min(available, 460);
         identityCard.Width = cardWidth;
         pricingCard.Width = EditingProduct is null ? cardWidth : Math.Min(available, 550);
+        optionalCard.Width = cardWidth;
     }
 
     internal void Reset()

@@ -50,38 +50,72 @@
                 <Setter Property="FontSize" Value="16" />
                 <Setter Property="Padding" Value="7,4" />
                 <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-                <Setter Property="MaxWidth" Value="294" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="Margin" Value="0,0,0,4" />
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <WrapPanel Orientation="Horizontal">
-        <Border x:Name="identityCard" Style="{StaticResource EditorCard}" Width="330">
-            <StackPanel Margin="14">
-                <TextBlock x:Name="detailsTitle" Text="Product details" Style="{StaticResource CardTitle}" />
-                <TextBlock x:Name="detailsHint" Text="Name and base unit are required." Style="{StaticResource CardDescription}" />
+    <StackPanel>
+        <WrapPanel Orientation="Horizontal">
+            <Border x:Name="identityCard" Style="{StaticResource EditorCard}" Width="330">
+                <StackPanel Margin="12">
+                    <TextBlock x:Name="detailsTitle" Text="Product details" Style="{StaticResource CardTitle}" />
+                    <TextBlock x:Name="detailsHint" Text="Name and base unit are required." Style="{StaticResource CardDescription}" />
 
-                <TextBlock x:Name="nameLabel" Text="Product name *" Style="{StaticResource FieldLabel}" />
-                <TextBox x:Name="productName"
-                         Style="{StaticResource EditorField}"
-                         AutomationProperties.Name="Product name *"
-                         MaxLength="300"
-                         Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock x:Name="nameLabel" Text="Product name *" Style="{StaticResource FieldLabel}" />
+                    <TextBox x:Name="productName"
+                             Style="{StaticResource EditorField}"
+                             AutomationProperties.Name="Product name *"
+                             MaxLength="300"
+                             Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
-                <TextBlock x:Name="unitLabel" Text="Base stock unit *" Style="{StaticResource FieldLabel}" />
-                <WrapPanel Margin="0,0,0,4">
-                    <Button x:Name="pieceShortcut" Tag="PCS" Content="PCS" Click="UnitShortcutClick" MinHeight="40" Style="{StaticResource CommonButton}" />
-                    <Button x:Name="kgShortcut" Tag="KG" Content="KG" Click="UnitShortcutClick" MinHeight="40" Style="{StaticResource CommonButton}" />
-                    <Button x:Name="litreShortcut" Tag="LTR" Content="LTR" Click="UnitShortcutClick" MinHeight="40" Style="{StaticResource CommonButton}" />
-                </WrapPanel>
-                <ComboBox x:Name="productUnit" SelectionChanged="UnitSelectionChanged"
-                          Style="{StaticResource EditorField}"
-                          AutomationProperties.Name="Base stock unit *"
-                          ItemsSource="{Binding Units, Mode=OneWay}"
-                          SelectedItem="{Binding Unit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock x:Name="unitLabel" Text="Base stock unit *" Style="{StaticResource FieldLabel}" />
+                    <WrapPanel Margin="0,0,0,4">
+                        <Button x:Name="pieceShortcut" Tag="PCS" Content="PCS" Click="UnitShortcutClick" MinHeight="40" Style="{StaticResource CommonButton}" />
+                        <Button x:Name="kgShortcut" Tag="KG" Content="KG" Click="UnitShortcutClick" MinHeight="40" Style="{StaticResource CommonButton}" />
+                        <Button x:Name="litreShortcut" Tag="LTR" Content="LTR" Click="UnitShortcutClick" MinHeight="40" Style="{StaticResource CommonButton}" />
+                    </WrapPanel>
+                    <ComboBox x:Name="productUnit" SelectionChanged="UnitSelectionChanged"
+                              Style="{StaticResource EditorField}"
+                              AutomationProperties.Name="Base stock unit *"
+                              ItemsSource="{Binding Units, Mode=OneWay}"
+                              SelectedItem="{Binding Unit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="pricingCard" Style="{StaticResource EditorCard}" Width="330">
+                <StackPanel Margin="12">
+                    <TextBlock x:Name="pricingTitle"
+                               Text="Pricing &amp; inventory"
+                               Style="{StaticResource CardTitle}" />
+                    <TextBlock x:Name="pricingDescription"
+                               Text="Selling price is for one base unit."
+                               Style="{StaticResource CardDescription}" />
+
+                    <TextBlock x:Name="priceLabel"
+                               Text="Selling price (optional)"
+                               Style="{StaticResource FieldLabel}" />
+                    <TextBox x:Name="productPrice" AutomationProperties.Name="Selling price"
+                             Style="{StaticResource EditorField}"
+                             MaxLength="16"
+                             Text="{Binding Price, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock x:Name="priceHint"
+                               Text="Leave blank if the item is not priced yet."
+                               FontSize="12"
+                               Foreground="{StaticResource MutedBrush}"
+                               TextWrapping="Wrap" />
+                    <CheckBox x:Name="productTrack"
+                              Content="Maintain stock for this product" Margin="0,10,0,0"
+                              Visibility="Collapsed"
+                              IsChecked="{Binding TrackStock, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
+            </Border>
+        </WrapPanel>
+        <Border x:Name="optionalCard" Style="{StaticResource EditorCard}" Width="330">
+            <StackPanel Margin="12">
+                <TextBlock x:Name="optionalTitle" Text="Additional details" Style="{StaticResource CardTitle}" />
                 <Expander x:Name="classification" Header="Category and brand (optional)" Margin="0,10,0,2">
                     <StackPanel>
                         <TextBlock x:Name="categoryHint" Style="{StaticResource CardDescription}" Text="Existing names are reused; new names are created with the product. Fill parent levels first."/>
@@ -97,50 +131,22 @@
                 </Expander>
                 <Expander x:Name="identification" Header="Barcode / item code (optional)" Margin="0,10,0,2">
                     <StackPanel>
-                <TextBlock x:Name="skuLabel" Text="Item code / SKU" Style="{StaticResource FieldLabel}" />
-                <TextBox x:Name="productSku"
-                         Style="{StaticResource EditorField}"
-                         AutomationProperties.Name="Item code / SKU (optional)"
-                         MaxLength="128"
-                         Text="{Binding Sku, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock x:Name="skuLabel" Text="Item code / SKU" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="productSku"
+                                 Style="{StaticResource EditorField}"
+                                 AutomationProperties.Name="Item code / SKU (optional)"
+                                 MaxLength="128"
+                                 Text="{Binding Sku, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
-                <TextBlock x:Name="barcodeLabel" Text="Barcode" Style="{StaticResource FieldLabel}" />
-                <TextBox x:Name="productBarcode"
-                         Style="{StaticResource EditorField}"
-                         AutomationProperties.Name="Barcode (optional)"
-                         MaxLength="128"
-                         Text="{Binding Barcode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock x:Name="barcodeLabel" Text="Barcode" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="productBarcode"
+                                 Style="{StaticResource EditorField}"
+                                 AutomationProperties.Name="Barcode (optional)"
+                                 MaxLength="128"
+                                 Text="{Binding Barcode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
                 </Expander>
             </StackPanel>
         </Border>
-
-        <Border x:Name="pricingCard" Style="{StaticResource EditorCard}" Width="330">
-            <StackPanel Margin="14">
-                <TextBlock x:Name="pricingTitle"
-                           Text="Pricing &amp; inventory"
-                           Style="{StaticResource CardTitle}" />
-                <TextBlock x:Name="pricingDescription"
-                           Text="Selling price is for one base unit."
-                           Style="{StaticResource CardDescription}" />
-
-                <TextBlock x:Name="priceLabel"
-                           Text="Selling price (optional)"
-                           Style="{StaticResource FieldLabel}" />
-                <TextBox x:Name="productPrice" AutomationProperties.Name="Selling price"
-                         Style="{StaticResource EditorField}"
-                         MaxLength="16"
-                         Text="{Binding Price, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                <TextBlock x:Name="priceHint"
-                           Text="Leave blank if the item is not priced yet."
-                           FontSize="12"
-                           Foreground="{StaticResource MutedBrush}"
-                           TextWrapping="Wrap" />
-                <CheckBox x:Name="productTrack"
-                          Content="Maintain stock for this product" Margin="0,10,0,0"
-                          Visibility="Collapsed"
-                          IsChecked="{Binding TrackStock, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
-        </Border>
-    </WrapPanel>
+    </StackPanel>
 </UserControl>

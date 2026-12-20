@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using BusinessLite.Core.Setup;
@@ -55,6 +56,18 @@ internal sealed partial class ProductListView : UserControl
     internal void Render(StackPanel body)
     {
         Width = NativeLayout.FitWidth(body, 1200);
+        listTitle.Text = ShopUi.Text("Product register", "सामान की सूची");
+        shortcutHint.Text = ShopUi.Text("F2 Search • Ctrl+N New • Enter / double-click Edit price (up to 100 matches)",
+            "F2 खोजें • Ctrl+N नया सामान • Enter / डबल क्लिक से भाव बदलें (100 तक)");
+        productFind.Content = ShopUi.Text("Search", "खोजें");
+        manageUnits.Content = ShopUi.Text("Units and barcodes", "इकाई और बारकोड");
+        AutomationProperties.SetName(productSearch, ShopUi.Text("Search name, SKU or barcode", "नाम, सामान कोड या बारकोड खोजें"));
+        AutomationProperties.SetName(productGrid, ShopUi.Text("Products", "सामान"));
+        string[] headers = [ShopUi.Text("Product", "सामान"), ShopUi.Text("Unit", "इकाई"),
+            ShopUi.Text("Selling price", "बिक्री भाव"), ShopUi.Text("SKU", "सामान कोड"),
+            ShopUi.Text("Barcode", "बारकोड")];
+        for (int i = 0; i < headers.Length; i++) productGrid.Columns[i].Header = headers[i];
+        UpdateCount(productGrid.Items.Count);
         // The existing application applies common button styling during initialization.
         productFind.Margin = new Thickness(6, 0, 0, 0);
         body.Children.Add(this);
@@ -65,19 +78,23 @@ internal sealed partial class ProductListView : UserControl
     internal void Bind(IReadOnlyList<StagedProduct> rows)
     {
         ViewModel.ReplaceRows(rows);
-        resultCount.Text = rows.Count == 0 ? "No matching products" :
-            rows.Count == 100 ? "100 matches (limit)" : rows.Count + " products";
+        UpdateCount(rows.Count);
     }
+
+    private void UpdateCount(int count) =>
+        resultCount.Text = count == 0 ? ShopUi.Text("No matching products", "कोई सामान नहीं मिला") :
+            count == 100 ? ShopUi.Text("100 matches (limit)", "100 परिणाम (सीमा)") :
+            count + ShopUi.Text(" products", " सामान");
 
     internal void ClearRows()
     {
         ViewModel.ClearRows();
-        resultCount.Text = "0 products";
+        UpdateCount(0);
     }
 
     internal void Reset()
     {
         ViewModel.Reset();
-        resultCount.Text = "0 products";
+        UpdateCount(0);
     }
 }

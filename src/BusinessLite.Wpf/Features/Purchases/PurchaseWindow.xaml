@@ -9,39 +9,49 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/BusinessLite.Wpf;component/Themes/ThemeResources.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <Style TargetType="DataGrid" BasedOn="{StaticResource CommonDataGrid}" />
+            <Style TargetType="DataGrid" BasedOn="{StaticResource CommonDataGrid}">
+                <Setter Property="MinRowHeight" Value="32" />
+            </Style>
             <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource CommonColumnHeader}" />
-            <Style TargetType="Button" BasedOn="{StaticResource CommonWorkspaceButton}" />
-            <Style TargetType="TextBox" BasedOn="{StaticResource CommonTextBox}"><Setter Property="Margin" Value="3" /></Style>
-            <Style TargetType="ComboBox" BasedOn="{StaticResource CommonComboBox}"><Setter Property="Margin" Value="3" /></Style>
+            <Style TargetType="Button" BasedOn="{StaticResource CommonWorkspaceButton}">
+                <Setter Property="MinHeight" Value="32" />
+                <Setter Property="Padding" Value="8,3" />
+                <Setter Property="Margin" Value="2" />
+            </Style>
+            <Style TargetType="TextBox" BasedOn="{StaticResource CommonTextBox}"><Setter Property="Margin" Value="2" /><Setter Property="MinHeight" Value="32" /></Style>
+            <Style TargetType="ComboBox" BasedOn="{StaticResource CommonComboBox}"><Setter Property="Margin" Value="2" /><Setter Property="MinHeight" Value="32" /></Style>
         </ResourceDictionary>
     </Window.Resources>
     <DockPanel>
-        <Border DockPanel.Dock="Top" Background="{StaticResource NavyBrush}" Padding="14">
+        <Border DockPanel.Dock="Top" Background="{StaticResource NavyBrush}" Padding="8">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="{shop:ShopText English='Close', Hindi='बंद करें'}" Click="CloseClick" />
-                <StackPanel><TextBlock Text="{shop:ShopText English='Direct purchase', Hindi='माल खरीदें'}" FontSize="24" Foreground="White" FontWeight="SemiBold" />
+                <StackPanel><TextBlock Text="{shop:ShopText English='Direct purchase', Hindi='माल खरीदें'}" FontSize="21" Foreground="White" FontWeight="SemiBold" />
                     <TextBlock x:Name="identity" Foreground="{StaticResource HeaderTextBrush}" /></StackPanel>
             </DockPanel>
         </Border>
-        <TextBlock DockPanel.Dock="Bottom" x:Name="status" Margin="12" TextWrapping="Wrap" Foreground="{StaticResource NavyBrush}" />
-        <TabControl x:Name="tabs" Margin="12">
+        <TextBlock DockPanel.Dock="Bottom" x:Name="status" Margin="8,3" TextWrapping="Wrap" Foreground="{StaticResource NavyBrush}" />
+        <TabControl x:Name="tabs" Margin="8">
             <TabItem Header="{shop:ShopText English='New purchase', Hindi='नई खरीद'}">
-                <Grid Margin="8">
+                <Grid Margin="5">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="45*" /><ColumnDefinition Width="55*" /></Grid.ColumnDefinitions>
-                    <DockPanel Margin="0,0,10,0">
+                    <DockPanel Margin="0,0,8,0">
                         <StackPanel DockPanel.Dock="Top">
                             <TextBlock Text="{shop:ShopText English='Find product', Hindi='सामान खोजें'}" FontWeight="SemiBold" />
                             <DockPanel><Button DockPanel.Dock="Right" Content="{shop:ShopText English='Search (Enter)', Hindi='खोजें (Enter)'}" Click="SearchClick" /><TextBox x:Name="search" MaxLength="300" AutomationProperties.Name="{shop:ShopText English='Search product name, item code or barcode', Hindi='नाम या बारकोड से सामान खोजें'}" /></DockPanel>
                         </StackPanel>
-                        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <StackPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
                             <TextBlock x:Name="selection" Text="{shop:ShopText English='Select product', Hindi='सामान चुनें'}" FontWeight="SemiBold" />
-                            <TextBlock Text="{shop:ShopText English='Purchase unit', Hindi='किस इकाई में खरीद रहे हैं?'}" Margin="3,4,3,0" Foreground="{StaticResource MutedBrush}" />
-                            <ComboBox x:Name="units" DisplayMemberPath="Label" SelectionChanged="UnitChanged" AutomationProperties.Name="{shop:ShopText English='Purchase unit', Hindi='किस इकाई में खरीद रहे हैं?'}" />
-                            <Border Background="{StaticResource CanvasBrush}" CornerRadius="6" Padding="6" Margin="3,2">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Left" Text="{shop:ShopText English='Purchase unit', Hindi='खरीद की इकाई'}" Margin="3,0,10,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                                <ComboBox x:Name="units" DisplayMemberPath="Label" SelectionChanged="UnitChanged" AutomationProperties.Name="{shop:ShopText English='Purchase unit', Hindi='किस इकाई में खरीद रहे हैं?'}" />
+                            </DockPanel>
+                            <Border Background="{StaticResource CanvasBrush}" CornerRadius="6" Padding="4" Margin="2,2">
                                 <StackPanel>
-                                    <TextBlock x:Name="itemInfo" TextWrapping="Wrap" Margin="3" Foreground="{StaticResource PrimaryBrush}" />
-                                    <Button x:Name="useLastRate" Content="{shop:ShopText English='Use last purchase rate', Hindi='पिछला खरीद भाव लें'}" Click="UseLastRateClick" IsEnabled="False" HorizontalAlignment="Left" />
+                                    <DockPanel>
+                                        <Button x:Name="useLastRate" DockPanel.Dock="Right" Content="{shop:ShopText English='Last rate', Hindi='पिछला भाव'}" ToolTip="{shop:ShopText English='Use last purchase rate', Hindi='पिछला खरीद भाव लें'}" AutomationProperties.Name="{shop:ShopText English='Use last purchase rate', Hindi='पिछला खरीद भाव लें'}" Click="UseLastRateClick" IsEnabled="False" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="itemInfo" TextWrapping="Wrap" Margin="3" Foreground="{StaticResource PrimaryBrush}" VerticalAlignment="Center" />
+                                    </DockPanel>
                                 </StackPanel>
                             </Border>
                             <UniformGrid Columns="2">
@@ -49,7 +59,7 @@
                                 <StackPanel><TextBlock Text="{shop:ShopText English='Purchase rate per unit', Hindi='एक इकाई का खरीद भाव'}" /><TextBox x:Name="rate" MaxLength="20" AutomationProperties.Name="{shop:ShopText English='Purchase rate per unit', Hindi='एक इकाई का खरीद भाव'}" /></StackPanel>
                             </UniformGrid>
                             <TextBlock x:Name="linePreview" Margin="3,4" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
-                            <Button Content="{shop:ShopText English='Add / update line', Hindi='बिल में जोड़ें / बदलें'}" Click="AddClick" Style="{StaticResource CommonPrimaryButton}" />
+                            <Button Content="{shop:ShopText English='Add / update line', Hindi='बिल में जोड़ें / बदलें'}" Click="AddClick" Style="{StaticResource CommonPrimaryButton}" MinHeight="40" />
                         </StackPanel>
                         <DataGrid x:Name="products" AutomationProperties.Name="{shop:ShopText English='Purchase product list', Hindi='सामान की सूची'}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                                   SelectionMode="Single" SelectionChanged="ProductSelected">
@@ -63,31 +73,43 @@
                             <DockPanel><Button DockPanel.Dock="Right" Content="{shop:ShopText English='Clear', Hindi='हटाएं'}" Click="SupplierClearClick" />
                                 <Button DockPanel.Dock="Right" Content="{shop:ShopText English='Find (F4)', Hindi='खोजें (F4)'}" Click="SupplierSearchClick" />
                                 <TextBox x:Name="supplierSearch" AutomationProperties.Name="{shop:ShopText English='Search supplier', Hindi='सप्लायर खोजें'}" MaxLength="100" /></DockPanel>
-                            <ComboBox x:Name="suppliers" AutomationProperties.Name="{shop:ShopText English='Select supplier', Hindi='सप्लायर चुनें'}" DisplayMemberPath="Label" />
-                            <TextBlock Text="{shop:ShopText English='Supplier invoice reference (if available)', Hindi='सप्लायर का बिल नंबर (यदि है)'}" />
-                            <TextBox x:Name="reference" AutomationProperties.Name="{shop:ShopText English='Supplier invoice reference', Hindi='सप्लायर का बिल नंबर'}" MaxLength="128" />
-                        </StackPanel>
-                        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                            <WrapPanel><Button Content="{shop:ShopText English='Edit selected line', Hindi='मात्रा / भाव बदलें'}" Click="EditClick" /><Button Content="{shop:ShopText English='Remove selected line', Hindi='सामान हटाएं'}" Click="RemoveClick" Style="{StaticResource CommonDestructiveButton}" /></WrapPanel>
-                            <Border Background="{StaticResource NavyBrush}" CornerRadius="6" Padding="10" Margin="0,4">
-                                <DockPanel>
-                                    <TextBlock x:Name="lineCount" DockPanel.Dock="Right" Foreground="{StaticResource HeaderTextBrush}" VerticalAlignment="Center" />
-                                    <StackPanel>
-                                        <TextBlock Text="{shop:ShopText English='Purchase total', Hindi='खरीद की कुल रकम'}" Foreground="{StaticResource HeaderTextBrush}" />
-                                        <TextBlock x:Name="total" FontSize="26" Foreground="White" />
-                                    </StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="55*" /><ColumnDefinition Width="45*" /></Grid.ColumnDefinitions>
+                                <ComboBox x:Name="suppliers" AutomationProperties.Name="{shop:ShopText English='Select supplier', Hindi='सप्लायर चुनें'}" ToolTip="{shop:ShopText English='Select supplier', Hindi='सप्लायर चुनें'}" DisplayMemberPath="Label" />
+                                <DockPanel Grid.Column="1" Margin="4,0,0,0">
+                                    <TextBlock DockPanel.Dock="Left" Text="{shop:ShopText English='Bill no. (optional)', Hindi='बिल नं. (वैकल्पिक)'}" VerticalAlignment="Center" Margin="0,0,3,0" />
+                                    <TextBox x:Name="reference" AutomationProperties.Name="{shop:ShopText English='Supplier invoice reference', Hindi='सप्लायर का बिल नंबर'}" MaxLength="128" />
                                 </DockPanel>
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
+                            <WrapPanel><Button Content="{shop:ShopText English='Edit selected line', Hindi='मात्रा / भाव बदलें'}" Click="EditClick" /><Button Content="{shop:ShopText English='Remove selected line', Hindi='सामान हटाएं'}" Click="RemoveClick" Style="{StaticResource CommonDestructiveButton}" /></WrapPanel>
+                            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,3">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{shop:ShopText English='Purchase total', Hindi='खरीद की कुल रकम'}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
+                                        <TextBlock x:Name="lineCount" Foreground="{StaticResource MutedBrush}" FontSize="12" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="total" Grid.Column="1" FontSize="25" FontWeight="SemiBold" Foreground="{StaticResource PrimaryBrush}" VerticalAlignment="Center" />
+                                </Grid>
                             </Border>
                             <UniformGrid Columns="2">
                                 <StackPanel><TextBlock Text="{shop:ShopText English='Cash paid', Hindi='नकद दिए'}" /><TextBox x:Name="cash" AutomationProperties.Name="{shop:ShopText English='Cash paid', Hindi='नकद दिए'}" Text="0" MaxLength="20" /></StackPanel>
                                 <StackPanel><TextBlock Text="{shop:ShopText English='UPI paid', Hindi='UPI से दिए'}" /><TextBox x:Name="upi" AutomationProperties.Name="{shop:ShopText English='UPI paid', Hindi='UPI से दिए'}" Text="0" MaxLength="20" /></StackPanel>
                             </UniformGrid>
                             <TextBlock x:Name="balance" Margin="3" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <CheckBox x:Name="upiConfirmed" Content="{shop:ShopText English='UPI payment confirmed', Hindi='UPI भुगतान हो गया'}" Margin="3" />
-                            <CheckBox x:Name="credit" Content="{shop:ShopText English='Confirm remaining supplier payable', Hindi='बाकी पैसे सप्लायर को देने हैं'}" Margin="3" />
-                            <WrapPanel><Button Content="{shop:ShopText English='Full cash', Hindi='पूरा नकद'}" Click="FullCash" /><Button Content="{shop:ShopText English='Full UPI', Hindi='पूरा UPI'}" Click="FullUpi" />
+                            <WrapPanel>
+                                <CheckBox x:Name="upiConfirmed" Content="{shop:ShopText English='UPI payment confirmed', Hindi='UPI भुगतान हो गया'}" Margin="3,0,8,0" />
+                                <CheckBox x:Name="credit" Content="{shop:ShopText English='Confirm remaining payable', Hindi='बाकी पैसे सप्लायर को देने हैं'}" Margin="3,0" />
+                            </WrapPanel>
+                            <DockPanel Margin="0,2,0,0">
+                                <Button x:Name="savePurchase" DockPanel.Dock="Right" Content="{shop:ShopText English='Save purchase (F8)', Hindi='खरीद सेव करें (F8)'}" Click="SaveClick" Style="{StaticResource CommonPrimaryButton}" MinHeight="44" Padding="10,4" Margin="4,0,0,0" />
+                                <WrapPanel VerticalAlignment="Center">
+                                    <Button Content="{shop:ShopText English='Full cash', Hindi='पूरा नकद'}" Click="FullCash" />
+                                    <Button Content="{shop:ShopText English='Full UPI', Hindi='पूरा UPI'}" Click="FullUpi" />
                                 </WrapPanel>
-                            <Button Content="{shop:ShopText English='Save purchase (F8)', Hindi='खरीद सेव करें (F8)'}" Click="SaveClick" Style="{StaticResource CommonPrimaryButton}" MinHeight="38" />
+                            </DockPanel>
                         </StackPanel>
                         <DataGrid x:Name="basket" AutomationProperties.Name="{shop:ShopText English='Purchase items', Hindi='खरीद का बिल'}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single">
                             <DataGrid.Columns><DataGridTextColumn Header="{shop:ShopText English='Product', Hindi='सामान'}" Binding="{Binding Name}" Width="2*" />

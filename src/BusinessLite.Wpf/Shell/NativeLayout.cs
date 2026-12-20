@@ -25,7 +25,10 @@ internal static class NativeLayout
         if (products.Parent is not null)
         {
             products.Width = FitWidth(body, 1200);
-            products.productGrid.Height = Math.Max(160, contentHost.ActualHeight - 240);
+            double viewport = contentHost.RowDefinitions[0].ActualHeight;
+            double header = products.listHeader.ActualHeight > 0 ? products.listHeader.ActualHeight : 150;
+            // Exclude the persistent footer and body/card margins, not the list itself.
+            products.productGrid.Height = Math.Max(160, viewport - header - 70);
         }
         if (editor.Parent is not null)
             editor.ResizeFor(body);

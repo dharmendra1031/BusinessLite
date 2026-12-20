@@ -448,6 +448,9 @@ internal sealed partial class SetupWindow
                 !ReferenceEquals(productFeature.Editor.FindName("productName"), productFeature.Editor.productName) ||
                 !ReferenceEquals(productFeature.Editor.FindName("productPrice"), productFeature.Editor.productPrice))
                 throw new InvalidOperationException("Product editor is not hosted as an intact XAML UserControl.");
+            if (productFeature.Editor.optionalCard.Visibility != Visibility.Visible ||
+                productFeature.Editor.classification.IsExpanded || productFeature.Editor.identification.IsExpanded)
+                throw new InvalidOperationException("Optional product details must start collapsed below the required fields.");
             if (productFeature.Editor.productTrack.Visibility != Visibility.Collapsed ||
                 productFeature.Editor.productTrack.IsVisible ||
                 productFeature.Editor.productTrack.IsChecked == true)
@@ -543,6 +546,7 @@ internal sealed partial class SetupWindow
                 }
             }
             await PosPreviewWindow.CaptureSmokeAsync(this, workspaceState, posScope);
+            await PurchaseWindow.VerifyLayoutAsync(this, workspaceState, posScope);
             Click(ownerSwitch);
             if (ownerBusinesses.Items.Count != 2 || password.Password.Length != 0) throw new Exception("Business switch list failed");
             ownerBusinesses.SelectedIndex = 1;
