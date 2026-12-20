@@ -181,7 +181,7 @@ internal sealed partial class PosPreviewWindow
             scroll.Template.FindName("PART_ScrollContentPresenter", scroll) is not ScrollContentPresenter viewport)
             throw new InvalidOperationException("Cart scroll viewport is unavailable.");
         var visibleRows = new Rect(0, 0, viewport.ActualWidth, viewport.ActualHeight);
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < 3; i++)
         {
             if (basket.ItemContainerGenerator.ContainerFromIndex(i) is not DataGridRow row)
                 throw new InvalidOperationException($"Compact POS cart row {i + 1} is not realized.");

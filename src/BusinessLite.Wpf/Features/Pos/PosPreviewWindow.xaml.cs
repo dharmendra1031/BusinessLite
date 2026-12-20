@@ -129,13 +129,17 @@ internal sealed partial class PosPreviewWindow : Window
         searchHint.Text = ShopUi.Text("Scan or search • Down: list • Enter on product: quantity • F8: payment",
             "बारकोड स्कैन करें या सामान चुनें। सूची में Enter से मात्रा चुनें।");
         billTitle.Text = ShopUi.Text("Current bill", "अभी का बिल");
-        totalLabel.Text = ShopUi.Text("Bill total • final amount at payment", "सामान की कुल कीमत • भुगतान पर अंतिम रकम");
+        totalLabel.Text = ShopUi.Text("Bill total", "बिल कुल");
+        totalLabel.ToolTip = ShopUi.Text("Final payable is shown at payment, including applicable cash round-off.",
+            "अंतिम रकम और लागू नकद राउंड ऑफ भुगतान के समय दिखते हैं।");
         ShopUi.Action(exitButton, "Exit (Esc)", "बाहर (Esc)", "\uE8BB", template);
         ShopUi.Action(findProductButton, "Find / scan (Enter)", "खोजें / स्कैन करें", "\uE721", template);
         ShopUi.Action(clearBillButton, "Clear cart", "बिल खाली करें", "\uE74D", template);
         ShopUi.Action(clearCustomerButton, "Clear", "हटाएं", "\uE711", template);
         ShopUi.Action(findCustomerButton, "Find", "ग्राहक खोजें", "\uE721", template);
         ShopUi.Action(invoiceHistory, "Old bills", "पुराने बिल", "\uE8A5", template);
+        autoPrint.Content = ShopUi.Text("Auto-print", "अपने आप प्रिंट");
+        autoPrint.ToolTip = ShopUi.Text("Configure printer in Old bills.", "पुराने बिल में प्रिंटर चुनें।");
         ShopUi.Action(cashMode, "Cash", "नकद", "\uE8C7", template, 52);
         ShopUi.Action(upiMode, "UPI", "UPI", "\uE8C8", template, 52);
         ShopUi.Action(mixedMode, "Mixed / partial", "कुछ नकद / UPI", "\uE8AB", template, 52);
@@ -881,7 +885,7 @@ internal sealed partial class PosPreviewWindow : Window
             else if (cartRows[i].Source != line) cartRows[i] = new(line);
         }
         total.Text = Money(cart.TotalPaise);
-        billCount.Text = cart.Lines.Count + ShopUi.Text(" item lines", " सामान की लाइनें");
+        billCount.Text = cart.Lines.Count + ShopUi.Text(" items", " सामान");
         paymentButton.IsEnabled = cart.Lines.Count > 0;
         SetCashPayment();
         settlement.Text = "";
@@ -1410,7 +1414,7 @@ internal sealed partial class PosPreviewWindow : Window
         autoPrint.IsChecked = false;
         autoPrint.IsEnabled = false;
         printChoice = null;
-        autoPrint.Content = "Auto-print off (configure in Order Management)";
+        autoPrint.ToolTip = ShopUi.Text("Auto-print off. Configure printer in Old bills.", "अपने आप प्रिंट बंद है। पुराने बिल में प्रिंटर चुनें।");
         printStatus.Text = message;
     }
 
@@ -1424,7 +1428,7 @@ internal sealed partial class PosPreviewWindow : Window
         if (window.AutoPrintChoice is { } choice)
         {
             printChoice = choice;
-            autoPrint.Content = "Auto-print: " + choice.Printer + " • " + choice.Layout;
+            autoPrint.ToolTip = ShopUi.Text("Auto-print: ", "अपने आप प्रिंट: ") + choice.Printer + " • " + choice.Layout;
             autoPrint.IsEnabled = true;
             autoPrint.IsChecked = true;
         }

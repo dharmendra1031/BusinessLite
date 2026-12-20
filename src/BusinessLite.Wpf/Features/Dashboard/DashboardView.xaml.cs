@@ -142,5 +142,8 @@ internal sealed partial class DashboardView : UserControl
     {
         double width = NativeLayout.FitWidth(body, 1100);
         businessCard.Width = quickCard.Width = modulesCard.Width = dailySalesCard.Width = width;
+        // One horizontal summary row on desktop; keep two columns on a small screen.
+        dailyMetrics.Columns = width >= 830 ? 4 : width >= 450 ? 2 : 1;
+        quickActions.Columns = width >= 730 ? 3 : width >= 390 ? 2 : 1;
     }
 }

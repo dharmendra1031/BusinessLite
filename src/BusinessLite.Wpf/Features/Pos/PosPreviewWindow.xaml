@@ -77,30 +77,31 @@
                 </Border>
             </StackPanel>
         </Border>
-        <Border DockPanel.Dock="Top" Background="{StaticResource NavyBrush}" Padding="16,10">
+        <Border DockPanel.Dock="Top" Background="{StaticResource NavyBrush}" Padding="12,6">
             <DockPanel>
                 <Button DockPanel.Dock="Right" x:Name="exitButton" Content="Exit (Esc)" Click="ExitClick" />
                 <Button x:Name="invoiceHistory" DockPanel.Dock="Right" Content="Order Management" Click="InvoiceHistoryClick" Visibility="Collapsed" />
+                <CheckBox x:Name="autoPrint" DockPanel.Dock="Right" Visibility="Collapsed" Foreground="White" Margin="6,0,8,0" VerticalAlignment="Center"
+                          Content="Auto-print" ToolTip="Configure printer in Old bills" IsEnabled="False" />
                 <StackPanel>
-                    <TextBlock x:Name="identity" Foreground="White" FontSize="20" FontWeight="SemiBold" />
-                    <TextBlock x:Name="billingMode" Text="Development preview • no invoice, payment or stock posting" Foreground="{StaticResource HeaderTextBrush}" />
-                    <CheckBox x:Name="autoPrint" Visibility="Collapsed" Foreground="White" Margin="0,5,0,0" Content="Auto-print after billing (configure in Order Management)" IsEnabled="False" />
+                    <TextBlock x:Name="identity" Foreground="White" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                    <TextBlock x:Name="billingMode" Text="Development preview • no invoice, payment or stock posting" Foreground="{StaticResource HeaderTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                 </StackPanel>
             </DockPanel>
         </Border>
-        <Border DockPanel.Dock="Bottom" Padding="12,8" Background="{StaticResource ToolbarBrush}">
+        <Border DockPanel.Dock="Bottom" Padding="10,4" Background="{StaticResource ToolbarBrush}">
             <StackPanel>
                 <TextBlock x:Name="status" TextWrapping="Wrap" Foreground="{StaticResource NavyBrush}" />
                 <TextBlock x:Name="printStatus" Style="{StaticResource PosOptionalStatusText}" TextWrapping="Wrap" Foreground="{StaticResource NavyBrush}" />
             </StackPanel>
         </Border>
-        <Grid Margin="12">
+        <Grid Margin="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="53*" />
                 <ColumnDefinition Width="8" />
                 <ColumnDefinition Width="47*" />
             </Grid.ColumnDefinitions>
-            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
+            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="8">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top">
                         <DockPanel>
@@ -108,11 +109,11 @@
                                 <Button x:Name="listViewButton" Content="List" Click="ListViewClick" MinHeight="38" />
                                 <Button x:Name="cardViewButton" Content="Cards" Click="CardViewClick" MinHeight="38" />
                             </WrapPanel>
-                            <TextBlock x:Name="productsTitle" Text="Products" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="productsTitle" Text="Products" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         </DockPanel>
-                        <DockPanel Margin="0,8,0,8">
+                        <DockPanel Margin="0,4,0,4">
                             <Button DockPanel.Dock="Right" x:Name="findProductButton" Content="Find / scan (Enter)" Click="SearchClick" />
-                            <TextBox x:Name="search" MinHeight="48" FontSize="18" KeyDown="SearchKey" MaxLength="300" AutomationProperties.Name="Search products or scan barcode" />
+                            <TextBox x:Name="search" MinHeight="44" FontSize="18" KeyDown="SearchKey" MaxLength="300" AutomationProperties.Name="Search products or scan barcode" />
                         </DockPanel>
                         <Expander x:Name="catalogueFilters" Header="Filters and categories" IsExpanded="False" Margin="0,0,0,4">
                             <StackPanel>
@@ -270,14 +271,15 @@
                     </Grid>
                 </DockPanel>
             </Border>
-            <Border Grid.Column="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
+            <Border Grid.Column="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="8">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top">
                         <DockPanel>
                             <Button DockPanel.Dock="Right" x:Name="clearBillButton" Content="Clear cart" Click="ClearClick" />
-                            <TextBlock x:Name="billTitle" Text="Current bill" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock x:Name="billCount" DockPanel.Dock="Right" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="6,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="billTitle" Text="Current bill" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
-                        <StackPanel x:Name="customerPanel" Visibility="Collapsed" Margin="0,5">
+                        <StackPanel x:Name="customerPanel" Visibility="Collapsed" Margin="0,2,0,4">
                             <Expander x:Name="customerExpander" Header="Walk-in customer • F4" IsExpanded="False">
                             <StackPanel Margin="0,4,0,0">
                             <DockPanel>
@@ -290,14 +292,17 @@
                             </StackPanel>
                             </Expander>
                         </StackPanel>
-                        <TextBlock x:Name="billCount" Foreground="{StaticResource MutedBrush}" FontSize="13" Margin="0,3,0,4"/>
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                        <Border Background="{StaticResource NavyBrush}" CornerRadius="6" Padding="12,6" Margin="0,4">
-                            <StackPanel>
-                                <TextBlock x:Name="totalLabel" Text="Total payable" TextWrapping="Wrap" Foreground="{StaticResource HeaderTextBrush}" />
-                                <TextBlock x:Name="total" Foreground="White" FontSize="34" FontWeight="SemiBold" />
-                            </StackPanel>
+                        <Border Background="{StaticResource CanvasBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,5" Margin="0,2">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="totalLabel" Text="Bill total" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock x:Name="total" Grid.Column="1" Foreground="{StaticResource PrimaryBrush}" FontSize="32" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </Grid>
                         </Border>
                         <Button x:Name="paymentButton" Content="Preview payment (F8)" Click="PaymentClick"
                                 Style="{StaticResource CommonPrimaryButton}" FontSize="20" MinHeight="60" Margin="0,4" />

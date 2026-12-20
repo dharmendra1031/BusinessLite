@@ -68,7 +68,7 @@
                     <TextBlock Text="{shop:ShopText English='Today in your shop', Hindi='आज आपकी दुकान का हिसाब'}" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
                 </DockPanel>
                 <TextBlock x:Name="dailyDate" Style="{StaticResource SectionDescription}"/>
-                <UniformGrid Columns="2" Margin="0,4,0,0">
+                <UniformGrid x:Name="dailyMetrics" Columns="2" Margin="0,4,0,0">
                     <Border Background="{StaticResource CanvasBrush}" CornerRadius="6" Padding="12" Margin="0,0,6,6">
                         <StackPanel>
                             <TextBlock Text="{shop:ShopText English='Net sales', Hindi='शुद्ध बिक्री'}" Style="{StaticResource DetailText}"/>
@@ -101,7 +101,7 @@
             <StackPanel Margin="16">
                 <TextBlock x:Name="dailyTitle" Text="Quick actions" Style="{StaticResource SectionTitle}" />
                 <TextBlock x:Name="dailyDescription" Text="Start your daily work directly." Style="{StaticResource SectionDescription}" />
-                <WrapPanel x:Name="quickActions" />
+                <UniformGrid x:Name="quickActions" Columns="2" />
             </StackPanel>
         </Border>
         <Border x:Name="modulesCard" Width="440" Style="{StaticResource SectionCard}">
