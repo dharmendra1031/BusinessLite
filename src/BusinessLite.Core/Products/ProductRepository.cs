@@ -260,6 +260,18 @@ internal static partial class ProductRepository
             LEFT JOIN ProductCodes pc ON pc.Id=fc.CodeId AND pc.BusinessId=$b
             ORDER BY s.Priority,s.Bills DESC,s.SearchKey,s.Id;
             """;
+        // Ordinary search/browse does not need sales popularity or a computed
+        // relevance sort for an empty query. Let the existing shop/search index
+        // return the requested page in display order without sorting all items.
+        if (popularSince is null)
+        {
+            cmd.CommandText = cmd.CommandText.Replace("COALESCE(pop.Bills,0)", "0", StringComparison.Ordinal)
+                .Replace("LEFT JOIN popular pop ON pop.BusinessProductId=bp.Id", "", StringComparison.Ordinal);
+            if (key.Length == 0)
+                cmd.CommandText = cmd.CommandText
+                    .Replace("CASE WHEN bp.SearchKey LIKE $prefix ESCAPE '!' THEN 1 ELSE 2 END", "1", StringComparison.Ordinal)
+                    .Replace("ORDER BY Priority,Bills DESC,bp.SearchKey,bp.Id LIMIT", "ORDER BY bp.SearchKey,bp.Id LIMIT", StringComparison.Ordinal);
+        }
         cmd.Parameters.AddWithValue("$b", scope.BusinessId); cmd.Parameters.AddWithValue("$key", key);
         cmd.Parameters.AddWithValue("$code", exactCode); cmd.Parameters.AddWithValue("$prefix", prefix); cmd.Parameters.AddWithValue("$limit", limit);
         cmd.Parameters.AddWithValue("$category", (object?)categoryId ?? DBNull.Value);

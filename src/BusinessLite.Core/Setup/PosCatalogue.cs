@@ -26,7 +26,7 @@ public sealed partial class OwnerPreviewSession
         string prefix = key.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_") + "%";
         return ExecuteCatalogueTransaction(businessId, locationId, null, false, (db, tx, scope) =>
         {
-            var rows = ReadCategories(db, tx, scope);
+            var rows = ReadCategories(db, tx, scope, includeProductCounts: false);
             var chosen = categoryId is > 0
                 ? rows.SingleOrDefault(r => r.Id == categoryId && r.Active)
                     ?? throw new ArgumentException("Category unavailable in this shop.")

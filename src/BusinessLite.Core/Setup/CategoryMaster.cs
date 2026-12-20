@@ -8,9 +8,10 @@ internal sealed record CategoryMasterRow(long Id, long? ParentId, string Name, b
 public sealed partial class OwnerPreviewSession
 {
     internal IReadOnlyList<CategoryMasterRow> ReadCategoryMaster(long businessId, long locationId)
-        => ExecuteCatalogueTransaction(businessId, locationId, null, false, ReadCategories);
+        => ExecuteCatalogueTransaction(businessId, locationId, null, false, (db, tx, scope) => ReadCategories(db, tx, scope));
 
-    private static IReadOnlyList<CategoryMasterRow> ReadCategories(SqliteConnection db, SqliteTransaction tx, OwnerBusinessPreview scope)
+    private static IReadOnlyList<CategoryMasterRow> ReadCategories(SqliteConnection db, SqliteTransaction tx, OwnerBusinessPreview scope,
+        bool includeProductCounts = true)
     {
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
@@ -28,6 +29,11 @@ public sealed partial class OwnerPreviewSession
             SELECT t.Id,t.ParentId,t.Name,t.Active,t.Depth,t.Path,COALESCE(n.N,0)
             FROM tree t LEFT JOIN counts n ON n.CategoryId=t.Id ORDER BY t.Path,t.Id;
             """;
+        // POS only needs hierarchy and labels. Avoid scanning all products to count
+        // each category on every keystroke; master editing still needs exact counts.
+        if (!includeProductCounts)
+            cmd.CommandText = cmd.CommandText.Replace("COALESCE(n.N,0)", "0", StringComparison.Ordinal)
+                .Replace("LEFT JOIN counts n ON n.CategoryId=t.Id", "", StringComparison.Ordinal);
         cmd.Parameters.AddWithValue("$b", scope.BusinessId);
         var rows = new List<CategoryMasterRow>();
         using (var reader = cmd.ExecuteReader())
