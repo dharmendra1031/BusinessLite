@@ -1098,9 +1098,15 @@ internal sealed partial class PosPreviewWindow : Window
         DockPanel.SetDock(actions, Dock.Bottom);
         var cancel = new Button { Content = ShopUi.Text("Cancel", "वापस"), MinHeight = 48, IsCancel = true, Style = (Style)FindResource("CommonButton"), Margin = new Thickness(0, 0, 8, 0) };
         var confirm = new Button { Content = Operational ? ShopUi.Text("Save bill (F8)", "बिल बनाएं (F8)") : ShopUi.Text("Verify preview (F8)", "अभ्यास जांचें (F8)"), MinHeight = 52, FontSize = 17, Style = (Style)FindResource("CommonPrimaryButton") };
-        var confirmPrint = new Button { Content = ShopUi.Text("Save & Print (F9)", "बिल व प्रिंट (F9)"),
-            MinHeight = 52, FontSize = 17, Style = (Style)FindResource("CommonPrimaryButton"),
-            Margin = new Thickness(8, 0, 0, 0), Visibility = Operational ? Visibility.Visible : Visibility.Collapsed };
+        var confirmPrint = new Button
+        {
+            Content = ShopUi.Text("Save & Print (F9)", "बिल व प्रिंट (F9)"),
+            MinHeight = 52,
+            FontSize = 17,
+            Style = (Style)FindResource("CommonPrimaryButton"),
+            Margin = new Thickness(8, 0, 0, 0),
+            Visibility = Operational ? Visibility.Visible : Visibility.Collapsed
+        };
         actions.Children.Add(cancel);
         actions.Children.Add(confirm);
         actions.Children.Add(confirmPrint);
