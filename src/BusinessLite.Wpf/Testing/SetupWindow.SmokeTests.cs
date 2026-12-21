@@ -547,6 +547,7 @@ internal sealed partial class SetupWindow
             }
             await PosPreviewWindow.CaptureSmokeAsync(this, workspaceState, posScope);
             await PurchaseWindow.VerifyLayoutAsync(this, workspaceState, posScope);
+            await InventoryPartyLayoutSmoke.VerifyAsync(this, workspaceState, posScope);
             Click(ownerSwitch);
             if (ownerBusinesses.Items.Count != 2 || password.Password.Length != 0) throw new Exception("Business switch list failed");
             ownerBusinesses.SelectedIndex = 1;

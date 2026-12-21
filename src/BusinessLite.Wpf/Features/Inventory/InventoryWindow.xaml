@@ -17,23 +17,24 @@
         </ResourceDictionary>
     </Window.Resources>
     <DockPanel>
-        <Border DockPanel.Dock="Top" Background="{StaticResource NavyBrush}" Padding="14">
+        <Border DockPanel.Dock="Top" Background="{StaticResource NavyBrush}" Padding="8">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="{shop:ShopText English='Close', Hindi='बंद करें'}" Click="CloseClick" />
-                <StackPanel><TextBlock Text="{shop:ShopText English='Inventory', Hindi='बचा हुआ माल'}" FontSize="24" Foreground="White" FontWeight="SemiBold" />
+                <StackPanel><TextBlock Text="{shop:ShopText English='Inventory', Hindi='बचा हुआ माल'}" FontSize="21" Foreground="White" FontWeight="SemiBold" />
                     <TextBlock x:Name="identity" Foreground="{StaticResource HeaderTextBrush}" /></StackPanel>
             </DockPanel>
         </Border>
-        <TextBlock DockPanel.Dock="Bottom" x:Name="status" Margin="12" TextWrapping="Wrap" />
-        <Grid x:Name="workspacePanel" Margin="12">
+        <TextBlock DockPanel.Dock="Bottom" x:Name="status" Margin="8,4" TextWrapping="Wrap" />
+        <Grid x:Name="workspacePanel" Margin="8">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="68*" /><ColumnDefinition Width="32*" MinWidth="250" /></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="55*" /><RowDefinition Height="45*" /></Grid.RowDefinitions>
-            <DockPanel>
-                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                    <TextBox x:Name="search" Width="240" MinHeight="32" MaxLength="100" AutomationProperties.Name="{shop:ShopText English='Find product', Hindi='सामान खोजें'}" />
-                    <Button Content="{shop:ShopText English='Search', Hindi='खोजें'}" Click="SearchClick" />
-                    <Button Content="{shop:ShopText English='First page', Hindi='पहला पेज'}" Click="SearchClick" />
-                    <Button x:Name="next" Content="{shop:ShopText English='Next page', Hindi='आगे'}" Click="NextClick" />
-                </WrapPanel>
+            <DockPanel Margin="0,0,8,0">
+                <TextBlock DockPanel.Dock="Top" Text="{shop:ShopText English='Current stock', Hindi='बचा हुआ माल'}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,4" />
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                    <Button x:Name="next" DockPanel.Dock="Right" Content="{shop:ShopText English='Next page', Hindi='आगे'}" Click="NextClick" />
+                    <Button DockPanel.Dock="Right" Content="{shop:ShopText English='Search (F2)', Hindi='खोजें (F2)'}" ToolTip="{shop:ShopText English='Search and return to first page', Hindi='खोजें और पहले पेज पर जाएं'}" Click="SearchClick" />
+                    <TextBox x:Name="search" MinHeight="32" MaxLength="100" AutomationProperties.Name="{shop:ShopText English='Find product', Hindi='सामान खोजें'}" />
+                </DockPanel>
                 <DataGrid x:Name="stock" AutomationProperties.Name="{shop:ShopText English='Current stock register', Hindi='बचे हुए माल की सूची'}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                           SelectionMode="Single" SelectionChanged="Selected">
                     <DataGrid.Columns>
@@ -45,30 +46,29 @@
                     </DataGrid.Columns>
                 </DataGrid>
             </DockPanel>
-            <Grid Grid.Row="1" Margin="0,12,0,0">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
-                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Background="{StaticResource SurfaceBrush}" Padding="10" Margin="0,0,10,0">
+            <Border Grid.Column="1" Grid.RowSpan="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Background="{StaticResource SurfaceBrush}" CornerRadius="8" Padding="10">
                     <DockPanel x:Name="openingPanel">
-                        <Button x:Name="save" DockPanel.Dock="Bottom" Content="{shop:ShopText English='Save opening stock', Hindi='शुरू का माल सेव करें'}" Click="SaveClick" Style="{StaticResource CommonPrimaryButton}" MinHeight="36" />
+                        <Button x:Name="save" DockPanel.Dock="Bottom" Content="{shop:ShopText English='Save opening stock', Hindi='शुरू का माल सेव करें'}" Click="SaveClick" Style="{StaticResource CommonPrimaryButton}" MinHeight="44" Margin="0,6,0,0" />
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
+                        <TextBlock Text="{shop:ShopText English='Stock entry / count', Hindi='माल की एंट्री / गिनती'}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,0,0,8" TextWrapping="Wrap" />
                         <TextBlock x:Name="selectedName" Text="{shop:ShopText English='Select a product', Hindi='सामान चुनें'}" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock x:Name="quantityLabel" Text="{shop:ShopText English='Opening quantity', Hindi='शुरुआत में कितना माल है?'}" Margin="0,6,0,0" />
-                        <TextBox x:Name="quantity" AutomationProperties.Name="{shop:ShopText English='Actual stock quantity', Hindi='गिनकर मिली मात्रा'}" Height="30" MaxLength="24" TextChanged="CountChanged" />
+                        <TextBox x:Name="quantity" AutomationProperties.Name="{shop:ShopText English='Actual stock quantity', Hindi='गिनकर मिली मात्रा'}" MinHeight="36" MaxLength="24" TextChanged="CountChanged" />
                         <Border Background="{StaticResource CanvasBrush}" CornerRadius="6" Padding="8" Margin="0,4">
                             <TextBlock x:Name="difference" TextWrapping="Wrap" FontWeight="SemiBold" />
                         </Border>
                         <StackPanel x:Name="reasonPanel" Visibility="Collapsed">
                             <TextBlock Text="{shop:ShopText English='Reason for difference', Hindi='माल कम या ज्यादा क्यों मिला?'}" />
-                            <TextBox x:Name="reason" AutomationProperties.Name="{shop:ShopText English='Adjustment reason', Hindi='अंतर का कारण'}" Height="28" MaxLength="200" />
+                            <TextBox x:Name="reason" AutomationProperties.Name="{shop:ShopText English='Adjustment reason', Hindi='अंतर का कारण'}" MinHeight="36" MaxLength="200" />
                         </StackPanel>
                         <TextBlock x:Name="costLabel" Text="{shop:ShopText English='Purchase cost per base unit (optional)', Hindi='एक इकाई की खरीद लागत (जरूरी नहीं)'}" Margin="0,6,0,0" TextWrapping="Wrap" />
-                        <TextBox x:Name="cost" AutomationProperties.Name="{shop:ShopText English='Cost per base unit', Hindi='एक इकाई की लागत'}" Height="30" MaxLength="20" />
+                        <TextBox x:Name="cost" AutomationProperties.Name="{shop:ShopText English='Cost per base unit', Hindi='एक इकाई की लागत'}" MinHeight="36" MaxLength="20" />
                         </StackPanel>
                         </ScrollViewer>
                     </DockPanel>
                 </Border>
-                <DockPanel Grid.Column="1">
+            <DockPanel Grid.Row="1" Grid.Column="0" Margin="0,8,8,0">
                     <TextBlock DockPanel.Dock="Top" Text="{shop:ShopText English='Recent stock movements (latest 50)', Hindi='माल आने-जाने का हिसाब (नई 50 एंट्री)'}" FontWeight="SemiBold" Margin="0,0,0,5" />
                     <DataGrid x:Name="movements" AutomationProperties.Name="{shop:ShopText English='Stock movements', Hindi='माल का हिसाब'}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
                         <DataGrid.Columns>
@@ -80,8 +80,7 @@
                             <DataGridTextColumn Header="{shop:ShopText English='Reason', Hindi='कारण'}" Binding="{Binding Reason}" Width="2*" />
                         </DataGrid.Columns>
                     </DataGrid>
-                </DockPanel>
-            </Grid>
+            </DockPanel>
         </Grid>
     </DockPanel>
 </Window>

@@ -21,22 +21,22 @@
             </Style>
         </ResourceDictionary>
     </Window.Resources>
-    <Grid Margin="18">
+    <Grid Margin="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <StackPanel Margin="0,0,0,10">
-            <TextBlock Text="{shop:ShopText English='Customers &amp; suppliers', Hindi='ग्राहक और सप्लायर'}" FontSize="25" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
-            <TextBlock x:Name="businessLabel" Margin="0,4,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+        <StackPanel Margin="0,0,0,6">
+            <TextBlock Text="{shop:ShopText English='Customers &amp; suppliers', Hindi='ग्राहक और सप्लायर'}" FontSize="21" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
+            <TextBlock x:Name="businessLabel" Margin="0,2,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
         </StackPanel>
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="66*" />
+                <ColumnDefinition Width="34*" MinWidth="270" />
             </Grid.ColumnDefinitions>
-            <Grid Margin="0,0,14,0">
+            <Grid Margin="0,0,8,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -47,21 +47,21 @@
                     <CheckBox DockPanel.Dock="Right" x:Name="includeInactive" Content="{shop:ShopText English='Include inactive', Hindi='बंद खाते भी दिखाएं'}"
                               VerticalAlignment="Center" Margin="8,0" />
                     <TextBox x:Name="search" MaxLength="100" Margin="0" KeyDown="SearchKey"
-                             AutomationProperties.Name="Search name, phone or email" />
+                             AutomationProperties.Name="{shop:ShopText English='Search name, phone or email', Hindi='नाम, मोबाइल या ईमेल खोजें'}" />
                 </DockPanel>
                 <DataGrid x:Name="register" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
                           CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
                           SelectionUnit="FullRow" CanUserSortColumns="False"
-                          SelectionChanged="SelectParty" AutomationProperties.Name="Party register"
-                          RowHeight="36">
+                          SelectionChanged="SelectParty" AutomationProperties.Name="{shop:ShopText English='Party register', Hindi='ग्राहक और सप्लायर सूची'}"
+                          RowHeight="32">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="{shop:ShopText English='Name', Hindi='नाम'}" Binding="{Binding Contact.Name}" Width="2*" MinWidth="120" />
-                        <DataGridTextColumn Header="{shop:ShopText English='Roles', Hindi='खाते का प्रकार'}" Binding="{Binding Roles}" Width="2*" MinWidth="110" />
+                        <DataGridTextColumn Header="{shop:ShopText English='Account type', Hindi='खाते का प्रकार'}" Binding="{Binding Roles}" Width="2*" MinWidth="110" />
                         <DataGridTextColumn Header="{shop:ShopText English='Phone', Hindi='मोबाइल'}" Binding="{Binding Contact.Phone}" Width="*" MinWidth="95" />
                         <DataGridTextColumn Header="{shop:ShopText English='Status', Hindi='स्थिति'}" Binding="{Binding Status}" Width="*" MinWidth="65" />
                     </DataGrid.Columns>
                 </DataGrid>
-                <DockPanel Grid.Row="2" Margin="0,10,0,0">
+                <DockPanel Grid.Row="2" Margin="0,6,0,0">
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                         <Button x:Name="previous" Content="{shop:ShopText English='Previous', Hindi='पीछे'}" Click="PreviousClick" />
                         <Button x:Name="next" Content="{shop:ShopText English='Next', Hindi='आगे'}" Click="NextClick" />
@@ -69,13 +69,13 @@
                     <TextBlock x:Name="pageLabel" VerticalAlignment="Center" />
                 </DockPanel>
             </Grid>
-            <Border Grid.Column="1" Background="{StaticResource SurfaceBrush}" CornerRadius="8" Padding="14" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+            <Border Grid.Column="1" Background="{StaticResource SurfaceBrush}" CornerRadius="8" Padding="10" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
                 <DockPanel x:Name="editor">
-                    <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-                        <Button x:Name="save" Content="{shop:ShopText English='Save (Ctrl+S)', Hindi='सेव करें (Ctrl+S)'}" Click="SaveClick"
-                                Style="{StaticResource CommonPrimaryButton}" DockPanel.Dock="Right" Margin="6,0,0,0" />
-                        <Button x:Name="newParty" Content="{shop:ShopText English='New (Ctrl+N)', Hindi='नया जोड़ें (Ctrl+N)'}" Click="NewClick" Margin="0" />
-                    </DockPanel>
+                    <UniformGrid DockPanel.Dock="Bottom" Columns="2" Margin="0,6,0,0">
+                        <Button x:Name="newParty" Content="{shop:ShopText English='New (Ctrl+N)', Hindi='नया (Ctrl+N)'}" Click="NewClick" Margin="0,0,4,0" MinHeight="44" Padding="8,4" />
+                        <Button x:Name="save" Content="{shop:ShopText English='Save (Ctrl+S)', Hindi='सेव (Ctrl+S)'}" Click="SaveClick"
+                                Style="{StaticResource CommonPrimaryButton}" Margin="0" MinHeight="44" Padding="8,4" />
+                    </UniformGrid>
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
                             <TextBlock x:Name="editorTitle" Text="{shop:ShopText English='Contact details', Hindi='नाम और मोबाइल'}" FontSize="18" FontWeight="SemiBold" />
@@ -103,7 +103,7 @@
                 </DockPanel>
             </Border>
         </Grid>
-        <DockPanel Grid.Row="2" Margin="0,14,0,0">
+        <DockPanel Grid.Row="2" Margin="0,6,0,0">
             <Button DockPanel.Dock="Right" Content="{shop:ShopText English='Close', Hindi='बंद करें'}" Click="CloseClick" />
             <TextBlock x:Name="message" TextWrapping="Wrap" VerticalAlignment="Center" />
         </DockPanel>
