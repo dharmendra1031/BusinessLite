@@ -23,17 +23,17 @@
         </ResourceDictionary>
     </Window.Resources>
     <DockPanel>
-        <Border DockPanel.Dock="Top" Background="{StaticResource NavyBrush}" Padding="8">
+        <Border DockPanel.Dock="Top" Background="{StaticResource NavyBrush}" Padding="8,4">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="{shop:ShopText English='Close', Hindi='बंद करें'}" Click="CloseClick" />
-                <StackPanel><TextBlock Text="{shop:ShopText English='Direct purchase', Hindi='माल खरीदें'}" FontSize="21" Foreground="White" FontWeight="SemiBold" />
-                    <TextBlock x:Name="identity" Foreground="{StaticResource HeaderTextBrush}" /></StackPanel>
+                <TextBlock DockPanel.Dock="Left" Text="{shop:ShopText English='Direct purchase', Hindi='माल खरीदें'}" FontSize="21" Foreground="White" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <TextBlock x:Name="identity" Foreground="{StaticResource HeaderTextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
             </DockPanel>
         </Border>
         <TextBlock DockPanel.Dock="Bottom" x:Name="status" Margin="8,3" TextWrapping="Wrap" Foreground="{StaticResource NavyBrush}" />
-        <TabControl x:Name="tabs" Margin="8">
+        <TabControl x:Name="tabs" Margin="4">
             <TabItem Header="{shop:ShopText English='New purchase', Hindi='नई खरीद'}">
-                <Grid Margin="5">
+                <Grid Margin="3">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="45*" /><ColumnDefinition Width="55*" /></Grid.ColumnDefinitions>
                     <DockPanel Margin="0,0,8,0">
                         <StackPanel DockPanel.Dock="Top">
@@ -83,15 +83,18 @@
                             </Grid>
                         </StackPanel>
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
-                            <WrapPanel><Button Content="{shop:ShopText English='Edit selected line', Hindi='मात्रा / भाव बदलें'}" Click="EditClick" /><Button Content="{shop:ShopText English='Remove selected line', Hindi='सामान हटाएं'}" Click="RemoveClick" Style="{StaticResource CommonDestructiveButton}" /></WrapPanel>
-                            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,3">
+                            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="6,2" Margin="0,2">
                                 <Grid>
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="{shop:ShopText English='Purchase total', Hindi='खरीद की कुल रकम'}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
+                                        <TextBlock Text="{shop:ShopText English='Purchase total', Hindi='खरीद की कुल रकम'}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" />
                                         <TextBlock x:Name="lineCount" Foreground="{StaticResource MutedBrush}" FontSize="12" />
                                     </StackPanel>
-                                    <TextBlock x:Name="total" Grid.Column="1" FontSize="25" FontWeight="SemiBold" Foreground="{StaticResource PrimaryBrush}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="total" Grid.Column="1" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource PrimaryBrush}" VerticalAlignment="Center" Margin="4,0,6,0" />
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="{shop:ShopText English='Edit', Hindi='बदलें'}" ToolTip="{shop:ShopText English='Edit selected line', Hindi='मात्रा / भाव बदलें'}" AutomationProperties.Name="{shop:ShopText English='Edit selected line', Hindi='मात्रा / भाव बदलें'}" Click="EditClick" />
+                                        <Button Content="{shop:ShopText English='Remove', Hindi='हटाएं'}" ToolTip="{shop:ShopText English='Remove selected line', Hindi='सामान हटाएं'}" AutomationProperties.Name="{shop:ShopText English='Remove selected line', Hindi='सामान हटाएं'}" Click="RemoveClick" Style="{StaticResource CommonDestructiveButton}" Padding="8,3" MinHeight="32" />
+                                    </StackPanel>
                                 </Grid>
                             </Border>
                             <UniformGrid Columns="2">
