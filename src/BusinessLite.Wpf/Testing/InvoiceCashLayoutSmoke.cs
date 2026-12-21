@@ -16,9 +16,20 @@ internal static class InvoiceCashLayoutSmoke
         ShopUi.SelectLanguage(true);
         try
         {
+            // No physical printer needed: the default-paper rule must reject unsupported sizes.
+            if (InvoicePrinter.LayoutForPaper(827, 1169) != "A4" ||
+                InvoicePrinter.LayoutForPaper(315, 1000) != "Thermal80")
+                throw new InvalidOperationException("Default printer paper classification failed.");
+            bool unsupported = false;
+            try { _ = InvoicePrinter.LayoutForPaper(850, 1100); }
+            catch (InvalidOperationException) { unsupported = true; }
+            if (!unsupported) throw new InvalidOperationException("Unsupported printer paper must not print.");
             // Synthetic display data only. CaptureAsync detaches the XAML so
-            // actual invoice queries, printer enumeration and cash writes cannot run.
+            // actual invoice queries and cash writes cannot run.
             var history = new InvoiceHistoryWindow(workspace, scope with { Modules = scope.Modules | ShopModules.CustomerCredit });
+            foreach (string name in new[] { "paper", "printerSettings", "printer", "printerPaper", "refreshPrinters", "useAutoPrint" })
+                if (history.FindName(name) is not null)
+                    throw new InvalidOperationException("Printer configuration is still visible in Old bills: " + name);
             var register = (DataGrid)history.FindName("register");
             register.ItemsSource = new[]
             {
@@ -37,8 +48,8 @@ internal static class InvoiceCashLayoutSmoke
             SetText(history, "received", "395.00");
             SetText(history, "balance", "250.00");
             await InventoryPartyLayoutSmoke.CaptureAsync(owner, history, Path.Combine(root, "invoice-history"), [register],
-                Elements(history, "viewOrder", "collectPayment", "print", "export", "closeHistory"),
-                Elements(history, "search", "paymentFilter", "fromDate", "toDate", "paper", "printerSettings"));
+                Elements(history, "viewOrder", "collectPayment", "print", "export", "exportThermal", "closeHistory"),
+                Elements(history, "search", "paymentFilter", "fromDate", "toDate"));
 
             foreach (bool open in new[] { true, false })
             {

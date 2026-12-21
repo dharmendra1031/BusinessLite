@@ -31,6 +31,8 @@ internal sealed partial class PosPreviewWindow
                 Height = 720,
                 ShowInTaskbar = false
             };
+            if (pos.FindName("autoPrint") is not null)
+                throw new InvalidOperationException("POS must not expose a printer configuration toggle.");
             pos.Show();
             await pos.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             for (int attempt = 0; attempt < 100 && pos.resultRows.Length < 12 && !pos.AccessDenied; attempt++)

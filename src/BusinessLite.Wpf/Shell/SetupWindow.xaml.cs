@@ -158,7 +158,7 @@ internal sealed partial class SetupWindow : Window, ISetupPageHost
             if (!workspaceState.HasProductScope || feedback.IsBusy || preview is not { } selected ||
                 !selected.InstallationSetupComplete || !selected.BusinessSetupComplete ||
                 !selected.Modules.HasFlag(ShopModules.Billing)) return;
-            var window = new InvoiceHistoryWindow(workspaceState, selected, allowAutoPrint: false) { Owner = this };
+            var window = new InvoiceHistoryWindow(workspaceState, selected) { Owner = this };
             window.ShowDialog();
             if (window.AccessDenied) authentication.OwnerLoginPage();
         };

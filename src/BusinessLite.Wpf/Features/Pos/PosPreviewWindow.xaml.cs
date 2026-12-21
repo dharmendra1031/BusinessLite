@@ -44,9 +44,7 @@ internal sealed partial class PosPreviewWindow : Window
     private const int CategoryPageSize = 6;
     private readonly Queue<PrintJob> printQueue = new();
     private bool printing;
-    private InvoiceHistoryWindow.PrintChoice? printChoice;
-
-    private sealed record PrintJob(InvoiceSnapshot Invoice, InvoiceHistoryWindow.PrintChoice Choice);
+    private sealed record PrintJob(InvoiceSnapshot Invoice, InvoicePrinter.PrintChoice Choice);
     private bool Operational => scope.InstallationSetupComplete && scope.BusinessSetupComplete;
     internal bool AccessDenied { get; private set; }
 
@@ -68,7 +66,7 @@ internal sealed partial class PosPreviewWindow : Window
             Title = "BusinessLite — POS billing";
             billingMode.Text = "Sales counter";
             paymentButton.Content = "Payment (F8)";
-            invoiceHistory.Visibility = autoPrint.Visibility = Visibility.Visible;
+            invoiceHistory.Visibility = Visibility.Visible;
         }
         ApplyShopLanguage();
         ShowCatalogueView(ShopUi.PosCards);
@@ -138,8 +136,6 @@ internal sealed partial class PosPreviewWindow : Window
         ShopUi.Action(clearCustomerButton, "Clear", "हटाएं", "\uE711", template);
         ShopUi.Action(findCustomerButton, "Find", "ग्राहक खोजें", "\uE721", template);
         ShopUi.Action(invoiceHistory, "Old bills", "पुराने बिल", "\uE8A5", template);
-        autoPrint.Content = ShopUi.Text("Auto-print", "अपने आप प्रिंट");
-        autoPrint.ToolTip = ShopUi.Text("Configure printer in Old bills.", "पुराने बिल में प्रिंटर चुनें।");
         ShopUi.Action(cashMode, "Cash", "नकद", "\uE8C7", template, 52);
         ShopUi.Action(upiMode, "UPI", "UPI", "\uE8C8", template, 52);
         ShopUi.Action(mixedMode, "Mixed / partial", "कुछ नकद / UPI", "\uE8AB", template, 52);
@@ -1075,8 +1071,10 @@ internal sealed partial class PosPreviewWindow : Window
         return SaleSettlement.Calculate(payable, cashAmount, upiAmount, received, credit, upiConfirmed.IsChecked == true);
     }
 
-    private PosSettlement? OpenPaymentDialog()
+    private PosSettlement? OpenPaymentDialog(out bool printRequested)
     {
+        printRequested = false;
+        bool requestedPrint = false;
         var dialog = new Window
         {
             Title = Operational ? ShopUi.Text("Receive payment", "पैसे लें") : ShopUi.Text("Payment preview", "पैसे लेने का अभ्यास"),
@@ -1100,8 +1098,12 @@ internal sealed partial class PosPreviewWindow : Window
         DockPanel.SetDock(actions, Dock.Bottom);
         var cancel = new Button { Content = ShopUi.Text("Cancel", "वापस"), MinHeight = 48, IsCancel = true, Style = (Style)FindResource("CommonButton"), Margin = new Thickness(0, 0, 8, 0) };
         var confirm = new Button { Content = Operational ? ShopUi.Text("Save bill (F8)", "बिल बनाएं (F8)") : ShopUi.Text("Verify preview (F8)", "अभ्यास जांचें (F8)"), MinHeight = 52, FontSize = 17, Style = (Style)FindResource("CommonPrimaryButton") };
+        var confirmPrint = new Button { Content = ShopUi.Text("Save & Print (F9)", "बिल व प्रिंट (F9)"),
+            MinHeight = 52, FontSize = 17, Style = (Style)FindResource("CommonPrimaryButton"),
+            Margin = new Thickness(8, 0, 0, 0), Visibility = Operational ? Visibility.Visible : Visibility.Collapsed };
         actions.Children.Add(cancel);
         actions.Children.Add(confirm);
+        actions.Children.Add(confirmPrint);
         layout.Children.Add(actions);
         var content = new StackPanel();
         content.Children.Add(new TextBlock { Text = ShopUi.Text("Bill total", "बिल के कुल पैसे"), Foreground = ThemePalette.Get("Muted") });
@@ -1125,7 +1127,7 @@ internal sealed partial class PosPreviewWindow : Window
         {
             paymentValidation.Text = "";
             paymentValidation.Visibility = Visibility.Collapsed;
-            confirm.IsEnabled = false;
+            confirm.IsEnabled = confirmPrint.IsEnabled = false;
             if (customerReading || AccessDenied) return;
             bool amountsRead = false;
             try
@@ -1154,6 +1156,7 @@ internal sealed partial class PosPreviewWindow : Window
                 }
                 _ = ReadPaymentQuote(cashAmount, upiAmount, received);
                 confirm.IsEnabled = true;
+                confirmPrint.IsEnabled = Operational;
             }
             catch (ArgumentException ex)
             {
@@ -1177,23 +1180,27 @@ internal sealed partial class PosPreviewWindow : Window
         creditConfirmed.Checked += CheckedChanged;
         creditConfirmed.Unchecked += CheckedChanged;
         creditDue.SelectedDateChanged += DateChanged;
-        confirm.Click += (_, _) =>
+        void Approve(bool shouldPrint)
         {
             if (customerReading || AccessDenied) return;
             try
             {
                 var (cashAmount, upiAmount, received) = ReadPaymentAmounts();
                 approved = ReadPaymentQuote(cashAmount, upiAmount, received);
+                requestedPrint = shouldPrint;
                 dialog.DialogResult = true;
             }
             catch (ArgumentException) { Update(); }
-        };
+        }
+        confirm.Click += (_, _) => Approve(false);
+        confirmPrint.Click += (_, _) => Approve(true);
         dialog.PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Key.F8)
+            if (e.Key == Key.F8 || (Operational && e.Key == Key.F9))
             {
                 e.Handled = true;
-                if (!e.IsRepeat && confirm.IsEnabled) confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, confirm));
+                var action = e.Key == Key.F9 ? confirmPrint : confirm;
+                if (!e.IsRepeat && action.IsEnabled) action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, action));
             }
         };
         dialog.Loaded += (_, _) => PageElements.FocusAndSelect(tender);
@@ -1212,7 +1219,9 @@ internal sealed partial class PosPreviewWindow : Window
         try
         {
             Update();
-            return dialog.ShowDialog() == true ? approved : null;
+            bool accepted = dialog.ShowDialog() == true;
+            printRequested = accepted && requestedPrint;
+            return accepted ? approved : null;
         }
         finally
         {
@@ -1238,7 +1247,7 @@ internal sealed partial class PosPreviewWindow : Window
     {
         if (!Ready) return;
         busy = true;
-        customerPanel.IsEnabled = autoPrint.IsEnabled = false;
+        customerPanel.IsEnabled = false;
         try
         {
             if (Operational)
@@ -1259,7 +1268,7 @@ internal sealed partial class PosPreviewWindow : Window
                 scanIssues.Clear();
             }
             if (cart.Lines.Count == 0) { settlement.Text = "Add an item before payment."; return; }
-            var approved = OpenPaymentDialog();
+            var approved = OpenPaymentDialog(out bool printRequested);
             if (approved is null) return;
             long cashAmount = approved.CashPaise;
             long upiAmount = approved.UpiPaise;
@@ -1295,14 +1304,13 @@ internal sealed partial class PosPreviewWindow : Window
             var posted = await workspace.PostSaleAsync(scope, cart.Lines, cart.TotalPaise, cashAmount,
                 upiAmount, received, confirmed, customer?.Id, due);
             if (Accepted(posted) && posted.Value is { } outcome)
-                await ConfirmOutcomeAsync(outcome, freshSale: true, change: quote.ChangePaise);
+                await ConfirmOutcomeAsync(outcome, freshSale: true, change: quote.ChangePaise, printRequested: printRequested);
             else settlement.Text = posted.Message ?? "Checkout not confirmed. Press F8 to resolve.";
         }
         catch (ArgumentException ex) { settlement.Text = ex.Message; }
         finally
         {
             customerPanel.IsEnabled = true;
-            autoPrint.IsEnabled = printChoice is not null;
             busy = false;
             if (AccessDenied) Close();
             else if (cart.Lines.Count == 0) search.Focus();
@@ -1322,13 +1330,13 @@ internal sealed partial class PosPreviewWindow : Window
         finally { busy = false; if (AccessDenied) Close(); }
     }
 
-    private async Task ConfirmOutcomeAsync(PendingSale pending, bool freshSale = false, long change = 0)
+    private async Task ConfirmOutcomeAsync(PendingSale pending, bool freshSale = false, long change = 0, bool printRequested = false)
     {
         string text = pending.Receipt is { } receipt
             ? $"Invoice {receipt.Series}-{receipt.Number} saved: {scope.Currency} {ProductApplicationService.FormatPrice(receipt.TotalPaise)}."
             : "No invoice was committed for the pending request. Review the cart before starting another sale.";
-        // A recovered request may already have printed before a crash. Never auto-print it.
-        bool printNow = freshSale && pending.Receipt is not null && autoPrint.IsChecked == true && printChoice is not null;
+        // A recovered request may already have printed before a crash. Never automatically print it.
+        bool printNow = freshSale && pending.Receipt is not null && printRequested;
         if (freshSale && pending.Receipt is not null && change > 0)
             text += " Return change: " + scope.Currency + " " + ProductApplicationService.FormatPrice(change) + ".";
         // Only recovered or ambiguous outcomes require an interruption. A normal
@@ -1341,12 +1349,12 @@ internal sealed partial class PosPreviewWindow : Window
             if (pending.Receipt is not null) { cart.Clear(); ResetCustomer(); RefreshCart(); }
             settlement.Text = text;
             if (pending.Receipt is not null) status.Text = text;
-            if (printNow && pending.Receipt is { } committed && printChoice is { } choice)
-                await PreparePrintAsync(committed.Id, choice);
+            if (printNow && pending.Receipt is { } committed)
+                await PreparePrintAsync(committed.Id);
         }
     }
 
-    private async Task PreparePrintAsync(long id, InvoiceHistoryWindow.PrintChoice choice)
+    private async Task PreparePrintAsync(long id)
     {
         // Only an acknowledged, committed invoice can enter the in-memory queue.
         // Read and authorize its immutable snapshot before releasing the checkout.
@@ -1354,10 +1362,7 @@ internal sealed partial class PosPreviewWindow : Window
         {
             if (printQueue.Count >= 8)
                 throw new InvalidOperationException("Print queue is full.");
-            var printerResult = await workspace.ReadPrinterAsync(scope);
-            AccessDenied = printerResult.Error == ProductOperationError.AccessDenied;
-            if (!printerResult.Succeeded || !string.Equals(printerResult.Value, choice.Printer, StringComparison.Ordinal))
-                throw new InvalidOperationException("Configured printer changed or is unavailable.");
+            var choice = await Task.Run(InvoicePrinter.DefaultChoice);
             var result = await workspace.ReadPostedInvoiceAsync(scope, id);
             AccessDenied = result.Error == ProductOperationError.AccessDenied;
             if (!result.Succeeded || result.Value is not { } invoice)
@@ -1370,7 +1375,8 @@ internal sealed partial class PosPreviewWindow : Window
         {
             BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(
                 BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave, ex);
-            StopAutoPrint("Invoice saved; automatic print not queued. Check printer and reprint from Order Management.");
+            printStatus.Text = ShopUi.Text("Invoice saved. Print not queued; check Windows default printer and reprint from Old bills.",
+                "बिल सुरक्षित है। Windows के प्रिंटर को जांचें और पुराने बिल से प्रिंट करें।");
         }
     }
 
@@ -1395,9 +1401,9 @@ internal sealed partial class PosPreviewWindow : Window
                         BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave, ex);
                     string notSubmitted = string.Join(", ", printQueue.Select(x => x.Invoice.Number));
                     printQueue.Clear();
-                    StopAutoPrint("Print uncertain: " + job.Invoice.Number +
+                    printStatus.Text = "Print uncertain: " + job.Invoice.Number +
                         (notSubmitted.Length == 0 ? "" : ". Not submitted: " + notSubmitted) +
-                        ". Invoices saved; check printer and reprint from Order Management.");
+                        ". Invoices saved; check printer and reprint from Old bills.";
                     return;
                 }
             }
@@ -1409,15 +1415,6 @@ internal sealed partial class PosPreviewWindow : Window
         }
     }
 
-    private void StopAutoPrint(string message)
-    {
-        autoPrint.IsChecked = false;
-        autoPrint.IsEnabled = false;
-        printChoice = null;
-        autoPrint.ToolTip = ShopUi.Text("Auto-print off. Configure printer in Old bills.", "अपने आप प्रिंट बंद है। पुराने बिल में प्रिंटर चुनें।");
-        printStatus.Text = message;
-    }
-
     private void InvoiceHistoryClick(object sender, RoutedEventArgs e)
     {
         if (!Ready || !Operational) return;
@@ -1425,13 +1422,6 @@ internal sealed partial class PosPreviewWindow : Window
         var window = new InvoiceHistoryWindow(workspace, scope) { Owner = this };
         window.ShowDialog();
         if (window.AccessDenied) { AccessDenied = true; Close(); return; }
-        if (window.AutoPrintChoice is { } choice)
-        {
-            printChoice = choice;
-            autoPrint.ToolTip = ShopUi.Text("Auto-print: ", "अपने आप प्रिंट: ") + choice.Printer + " • " + choice.Layout;
-            autoPrint.IsEnabled = true;
-            autoPrint.IsChecked = true;
-        }
     }
 
     private async void PaymentClick(object sender, RoutedEventArgs e) => await ShowPaymentAsync();

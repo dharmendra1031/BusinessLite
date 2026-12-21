@@ -23,10 +23,7 @@ internal sealed partial class InvoiceHistoryWindow : Window
     private readonly Stack<long> pageHistory = new();
     private long currentBefore = long.MaxValue;
     internal bool AccessDenied { get; private set; }
-    internal sealed record PrintChoice(string Printer, string Layout, InvoicePrinter.PaperChoice Paper);
-    internal PrintChoice? AutoPrintChoice { get; private set; }
-
-    internal InvoiceHistoryWindow(DevelopmentWorkspace workspace, OwnerBusinessPreview scope, bool allowAutoPrint = true)
+    internal InvoiceHistoryWindow(DevelopmentWorkspace workspace, OwnerBusinessPreview scope)
     {
         this.workspace = workspace;
         this.scope = scope;
@@ -35,13 +32,12 @@ internal sealed partial class InvoiceHistoryWindow : Window
         selectedAmount.SetBinding(TextBlock.TextProperty, new Binding("SelectedItem.Total") { Source = register, TargetNullValue = "—", FallbackValue = "—" });
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
-        useAutoPrint.Visibility = allowAutoPrint ? Visibility.Visible : Visibility.Collapsed;
         collectPayment.Visibility = scope.Modules.HasFlag(ShopModules.CustomerCredit) ? Visibility.Visible : Visibility.Collapsed;
         identity.Text = scope.BusinessName + " / " + scope.LocationName + " • " + scope.Currency;
         Loaded += async (_, _) =>
         {
             await LoadAsync(long.MaxValue);
-            if (!AccessDenied) { await LoadPrintersAsync(); search.Focus(); }
+            if (!AccessDenied) search.Focus();
         };
         Closing += (_, args) => { if (busy) args.Cancel = true; };
     }
@@ -49,8 +45,7 @@ internal sealed partial class InvoiceHistoryWindow : Window
     private void SetBusy(bool value)
     {
         busy = value;
-        refresh.IsEnabled = export.IsEnabled = register.IsEnabled = paper.IsEnabled =
-            printer.IsEnabled = printerPaper.IsEnabled = refreshPrinters.IsEnabled = print.IsEnabled = useAutoPrint.IsEnabled = !value;
+        refresh.IsEnabled = export.IsEnabled = exportThermal.IsEnabled = register.IsEnabled = print.IsEnabled = !value;
         older.IsEnabled = !value && hasOlder;
         previous.IsEnabled = !value && pageHistory.Count > 0;
         fromDate.IsEnabled = toDate.IsEnabled = !value;
@@ -119,8 +114,7 @@ internal sealed partial class InvoiceHistoryWindow : Window
         else if (e.Key == Key.F4 && scope.Modules.HasFlag(ShopModules.CustomerCredit)) { e.Handled = true; await CollectAsync(); }
         else if (e.Key == Key.F5) { e.Handled = true; await LatestAsync(); }
         else if (e.Key == Key.Escape && !fromDate.IsDropDownOpen && !toDate.IsDropDownOpen &&
-                 !paymentFilter.IsDropDownOpen && !paper.IsDropDownOpen &&
-                 !printer.IsDropDownOpen && !printerPaper.IsDropDownOpen)
+                 !paymentFilter.IsDropDownOpen)
         { e.Handled = true; Close(); }
     }
 
@@ -219,80 +213,6 @@ internal sealed partial class InvoiceHistoryWindow : Window
         if (!AccessDenied) await LatestAsync();
     }
 
-    private async Task LoadPrintersAsync()
-    {
-        if (busy) return;
-        SetBusy(true);
-        try
-        {
-            var result = await workspace.ReadPrinterAsync(scope);
-            AccessDenied = result.Error == BusinessLite.Core.Products.ProductOperationError.AccessDenied;
-            if (!result.Succeeded) { status.Text = result.Message ?? "Printer setting unavailable."; return; }
-            printer.ItemsSource = await Task.Run(InvoicePrinter.Installed);
-            printer.SelectedItem = result.Value;
-            printerPaper.ItemsSource = null;
-            if (printer.Items.Count == 0) status.Text = "No Windows printers installed. PDF export remains available.";
-        }
-        catch (Exception) { status.Text = "Printer enumeration failed."; }
-        finally { SetBusy(false); if (AccessDenied) Close(); }
-        if (!AccessDenied) await LoadPapersAsync();
-    }
-
-    private async Task LoadPapersAsync()
-    {
-        if (busy) return;
-        printerPaper.ItemsSource = null;
-        if (printer.SelectedItem is not string name || paper.SelectedItem is not ComboBoxItem { Tag: string layout })
-            return;
-        SetBusy(true);
-        try
-        {
-            printerPaper.ItemsSource = await Task.Run(() => InvoicePrinter.Papers(name, layout));
-            if (printerPaper.Items.Count == 0) status.Text = "No compatible paper configured in this printer driver.";
-            if (printerPaper.Items.Count == 1) printerPaper.SelectedIndex = 0;
-        }
-        catch (Exception) { status.Text = "Printer or paper information unavailable."; }
-        finally { SetBusy(false); }
-    }
-
-    private async void RefreshPrintersClick(object sender, RoutedEventArgs e) => await LoadPrintersAsync();
-    private async void PrinterChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (printerPaper is not null && IsLoaded) await LoadPapersAsync();
-    }
-
-    private async void UseAutoPrintClick(object sender, RoutedEventArgs e)
-    {
-        if (busy || printer.SelectedItem is not string name ||
-            paper.SelectedItem is not ComboBoxItem { Tag: string layout } ||
-            printerPaper.SelectedItem is not InvoicePrinter.PaperChoice size)
-        {
-            status.Text = "Select printer and compatible paper first.";
-            return;
-        }
-        SetBusy(true);
-        try
-        {
-            // Revalidate exact selection against the current driver before saving.
-            if (!(await Task.Run(() => InvoicePrinter.Papers(name, layout))).Contains(size))
-            {
-                status.Text = "Selected paper is no longer available.";
-                return;
-            }
-            var saved = await workspace.SavePrinterAsync(scope, name);
-            AccessDenied = saved.Error == BusinessLite.Core.Products.ProductOperationError.AccessDenied;
-            if (!saved.Succeeded) { status.Text = saved.Message ?? "Printer setting not saved."; return; }
-            AutoPrintChoice = new(name, layout, size);
-        }
-        catch (Exception ex)
-        {
-            BusinessLite.Core.Diagnostics.LocalDiagnostics.Record(
-                BusinessLite.Core.Diagnostics.DiagnosticOperation.ProductSave, ex);
-            status.Text = "Unable to configure auto-print. No receipt submitted.";
-        }
-        finally { SetBusy(false); if (AccessDenied || AutoPrintChoice is not null) Close(); }
-    }
-
     private async void PrintClick(object sender, RoutedEventArgs e)
     {
         if (busy) return;
@@ -301,19 +221,12 @@ internal sealed partial class InvoiceHistoryWindow : Window
             status.Text = ShopUi.Text("Select an invoice first.", "पहले बिल चुनें।");
             return;
         }
-        if (printer.SelectedItem is not string name ||
-            paper.SelectedItem is not ComboBoxItem { Tag: string layout } ||
-            printerPaper.SelectedItem is not InvoicePrinter.PaperChoice size)
-        {
-            printerSettings.IsExpanded = true;
-            status.Text = ShopUi.Text("Select printer and compatible paper.", "प्रिंटर और सही कागज चुनें।");
-            return;
-        }
-        if (!ActionFeedback.Confirm(this, "Print original invoice " + selected.Number + " to " + name +
-            "? If already printed, this will be another copy.", "Confirm print")) return;
         SetBusy(true);
         try
         {
+            var choice = await Task.Run(InvoicePrinter.DefaultChoice);
+            if (!ActionFeedback.Confirm(this, "Print original invoice " + selected.Number + " to " + choice.Printer +
+                "? If already printed, this will be another copy.", "Confirm print")) return;
             var result = await workspace.ReadPostedInvoiceAsync(scope, selected.Source.Id);
             AccessDenied = result.Error == BusinessLite.Core.Products.ProductOperationError.AccessDenied;
             if (!result.Succeeded || result.Value is not { } invoice)
@@ -321,10 +234,7 @@ internal sealed partial class InvoiceHistoryWindow : Window
                 status.Text = result.Message ?? "Receipt unavailable.";
                 return;
             }
-            var saved = await workspace.SavePrinterAsync(scope, name);
-            AccessDenied = saved.Error == BusinessLite.Core.Products.ProductOperationError.AccessDenied;
-            if (!saved.Succeeded) { status.Text = saved.Message ?? "Printer setting not saved."; return; }
-            await Task.Run(() => InvoicePrinter.Print(invoice, layout, name, size));
+            await Task.Run(() => InvoicePrinter.Print(invoice, choice.Layout, choice.Printer, choice.Paper));
             status.Text = "Print job submitted to Windows. Check the printer for physical output.";
         }
         catch (Exception ex)
@@ -339,7 +249,7 @@ internal sealed partial class InvoiceHistoryWindow : Window
     private async void ExportClick(object sender, RoutedEventArgs e)
     {
         if (busy || register.SelectedItem is not DisplayRow selected ||
-            paper.SelectedItem is not ComboBoxItem { Tag: string layout }) return;
+            sender is not Button { Tag: string layout }) return;
         SetBusy(true);
         try
         {

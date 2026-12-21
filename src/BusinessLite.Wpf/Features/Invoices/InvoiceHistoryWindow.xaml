@@ -49,27 +49,12 @@
                         </Grid>
                         <Button x:Name="viewOrder" Content="{shop:ShopText English='View details / return', Hindi='बिल देखें / वापसी'}" Click="ViewClick" MinHeight="44" Style="{StaticResource CommonPrimaryButton}" Margin="0,0,0,4"/>
                         <Button x:Name="collectPayment" Content="{shop:ShopText English='Collect payment (F4)', Hindi='उधार जमा (F4)'}" Click="CollectClick" MinHeight="44" Style="{StaticResource CommonPrimaryButton}" Margin="0,0,0,4"/>
-                        <DockPanel Margin="0,0,0,4"><TextBlock DockPanel.Dock="Left" Text="{shop:ShopText English='Paper', Hindi='कागज'}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <ComboBox x:Name="paper" AutomationProperties.Name="Receipt layout" SelectedIndex="0" SelectionChanged="PrinterChanged"><ComboBoxItem Content="80mm" Tag="Thermal80"/><ComboBoxItem Content="A4" Tag="A4"/></ComboBox>
-                        </DockPanel>
+                        <Button x:Name="print" Content="{shop:ShopText English='Print bill', Hindi='प्रिंट करें'}" Click="PrintClick" MinHeight="44" Style="{StaticResource CommonPrimaryButton}" Margin="0,0,0,4"/>
                         <UniformGrid Columns="2" Margin="0,0,0,4">
-                            <Button x:Name="print" Content="{shop:ShopText English='Print bill', Hindi='प्रिंट करें'}" Click="PrintClick" MinHeight="44" Margin="0,0,3,0" Style="{StaticResource CommonPrimaryButton}"/>
-                            <Button x:Name="export" Content="{shop:ShopText English='Save PDF', Hindi='PDF सेव करें'}" Click="ExportClick" MinHeight="44" Margin="3,0,0,0"/>
+                            <Button x:Name="export" Content="PDF A4" Tag="A4" Click="ExportClick" MinHeight="44" Margin="0,0,3,0"/>
+                            <Button x:Name="exportThermal" Content="PDF 80mm" Tag="Thermal80" Click="ExportClick" MinHeight="44" Margin="3,0,0,0"/>
                         </UniformGrid>
                     </StackPanel>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <Expander x:Name="printerSettings" Header="{shop:ShopText English='Printer settings', Hindi='प्रिंटर की सेटिंग'}" IsExpanded="False" Margin="0,2,0,0">
-                            <StackPanel Margin="0,4,0,0">
-                                <TextBlock Text="{shop:ShopText English='Windows printer', Hindi='प्रिंटर'}"/>
-                                <ComboBox x:Name="printer" SelectionChanged="PrinterChanged" AutomationProperties.Name="Windows printer" Margin="0,0,0,4"/>
-                                <TextBlock Text="{shop:ShopText English='Compatible paper', Hindi='कागज'}"/>
-                                <ComboBox x:Name="printerPaper" DisplayMemberPath="Label" AutomationProperties.Name="Printer paper" Margin="0,0,0,4"/>
-                                <Button x:Name="refreshPrinters" Content="{shop:ShopText English='Refresh printers', Hindi='प्रिंटर फिर खोजें'}" Click="RefreshPrintersClick" Margin="0,0,0,4"/>
-                                <Button x:Name="useAutoPrint" Content="{shop:ShopText English='Use for auto-print', Hindi='अपने आप प्रिंट करें'}" Click="UseAutoPrintClick"/>
-                                <TextBlock Text="{shop:ShopText English='Choose compatible paper. Auto-print applies to this billing session.', Hindi='सही कागज चुनें। अपने आप प्रिंट इस बिलिंग सत्र में चलेगा।'}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"/>
-                            </StackPanel>
-                        </Expander>
-                    </ScrollViewer>
                 </DockPanel>
             </Border>
             <DockPanel Grid.Column="0" Margin="0,0,8,0">

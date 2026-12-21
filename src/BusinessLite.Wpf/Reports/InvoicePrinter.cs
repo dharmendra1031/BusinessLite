@@ -5,31 +5,30 @@ using BusinessLite.Core.Setup;
 
 namespace BusinessLite.Wpf;
 
-// No PDF viewer, shell command or print dialog. Only a user-selected Windows printer.
+// No PDF viewer, shell command, print dialog or in-app printer configuration.
 internal static class InvoicePrinter
 {
-    internal sealed record PaperChoice(string Name, int Width, int Height)
+    internal sealed record PaperChoice(string Name, int Width, int Height);
+    internal sealed record PrintChoice(string Printer, string Layout, PaperChoice Paper);
+
+    internal static string LayoutForPaper(int width, int height)
     {
-        public string Label => Name + " (" + Width / 100m + " x " + Height / 100m + " in)";
+        foreach (string layout in new[] { "A4", "Thermal80" })
+        {
+            try { InvoiceRenderer.ValidatePaper(layout, width, height); return layout; }
+            catch (ArgumentException) { }
+        }
+        throw new InvalidOperationException("The Windows default printer paper must be A4 or compatible 80mm.");
     }
 
-    internal static string[] Installed() => PrinterSettings.InstalledPrinters.Cast<string>()
-        .OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToArray();
-
-    internal static PaperChoice[] Papers(string printer, string layout)
+    internal static PrintChoice DefaultChoice()
     {
         using var document = new PrintDocument();
-        document.PrinterSettings.PrinterName = printer;
-        if (!document.PrinterSettings.IsValid) throw new InvalidOperationException("Selected printer is unavailable.");
-        return document.PrinterSettings.PaperSizes.Cast<PaperSize>()
-            .Where(p => Compatible(layout, p.Width, p.Height))
-            .Select(p => new PaperChoice(p.PaperName, p.Width, p.Height)).Distinct().ToArray();
-    }
-
-    private static bool Compatible(string layout, int width, int height)
-    {
-        try { InvoiceRenderer.ValidatePaper(layout, width, height); return true; }
-        catch (ArgumentException) { return false; }
+        if (!document.PrinterSettings.IsValid || string.IsNullOrWhiteSpace(document.PrinterSettings.PrinterName))
+            throw new InvalidOperationException("No available Windows default printer.");
+        var paper = document.DefaultPageSettings.PaperSize;
+        return new PrintChoice(document.PrinterSettings.PrinterName, LayoutForPaper(paper.Width, paper.Height),
+            new PaperChoice(paper.PaperName, paper.Width, paper.Height));
     }
 
     internal static void Print(InvoiceSnapshot invoice, string layout, string printer, PaperChoice paper)
@@ -39,9 +38,9 @@ internal static class InvoicePrinter
         document.PrinterSettings.PrinterName = printer;
         if (!document.PrinterSettings.IsValid)
             throw new InvalidOperationException("Selected printer is unavailable.");
-        var size = document.PrinterSettings.PaperSizes.Cast<PaperSize>().FirstOrDefault(p =>
-            p.PaperName == paper.Name && p.Width == paper.Width && p.Height == paper.Height)
-            ?? throw new InvalidOperationException("Selected paper is no longer available.");
+        var size = document.DefaultPageSettings.PaperSize;
+        if (size.PaperName != paper.Name || size.Width != paper.Width || size.Height != paper.Height)
+            throw new InvalidOperationException("Windows printer paper changed before submission.");
         document.PrinterSettings.Copies = 1;
         document.PrinterSettings.PrintToFile = false;
         document.DefaultPageSettings.PaperSize = size;
