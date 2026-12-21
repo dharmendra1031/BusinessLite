@@ -352,6 +352,7 @@ internal sealed partial class SetupWindow
             if (licenceFeature.View.Parent != body ||
                 !ReferenceEquals(licenceFeature.View.FindName("ComputerId"), computerId) ||
                 !ReferenceEquals(licenceFeature.View.FindName("LicenceKey"), licenceKey) ||
+                !licenceFeature.View.SelectLicenceFile.IsVisible ||
                 password.IsVisible || licenceFeature.View.FindName("DeveloperPassword") is not null ||
                 !computerId.IsReadOnly || password.DataContext is not null ||
                 password.Password.Length != 0)

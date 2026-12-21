@@ -75,9 +75,12 @@
         <Border x:Name="activationCard" Width="640" Style="{StaticResource SectionCard}">
             <StackPanel Margin="14">
                 <TextBlock Text="{shop:ShopText English='02   Activate or renew', Hindi='2. लाइसेंस चालू करें या बढ़ाएं'}" Style="{StaticResource SectionTitle}" />
-                <TextBlock Text="{shop:ShopText English='Paste the signed licence from the authorised issuer. Expiry cannot be edited.', Hindi='अधिकृत विक्रेता से मिला लाइसेंस यहां डालें। समाप्ति की तारीख खुद नहीं बदल सकते।'}"
+                <TextBlock Text="{shop:ShopText English='Select the signed licence file from the authorised issuer, then activate. Expiry cannot be edited.', Hindi='अधिकृत विक्रेता से मिली लाइसेंस फाइल चुनें और लाइसेंस चालू करें। समाप्ति की तारीख खुद नहीं बदल सकते।'}"
                            Style="{StaticResource SectionDescription}" />
-                <TextBlock Text="{shop:ShopText English='Signed licence key', Hindi='मिला हुआ लाइसेंस कोड'}" Style="{StaticResource FieldLabel}" />
+                <Button x:Name="SelectLicenceFile" Content="{shop:ShopText English='Select licence file (.lic)', Hindi='लाइसेंस फाइल चुनें (.lic)'}"
+                        HorizontalAlignment="Left" Padding="12,6" Margin="0,4,0,6"
+                        AutomationProperties.Name="{shop:ShopText English='Select licence file (.lic)', Hindi='लाइसेंस फाइल चुनें (.lic)'}" />
+                <TextBlock Text="{shop:ShopText English='Or paste the signed licence code', Hindi='या लाइसेंस कोड पेस्ट करें'}" Style="{StaticResource FieldLabel}" />
                 <TextBox x:Name="LicenceKey" Style="{StaticResource LicenceField}"
                          AutomationProperties.Name="{shop:ShopText English='Signed licence key', Hindi='मिला हुआ लाइसेंस कोड'}"
                          Height="78" AcceptsReturn="True" TextWrapping="Wrap"

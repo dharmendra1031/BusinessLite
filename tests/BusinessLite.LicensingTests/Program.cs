@@ -102,7 +102,19 @@ try
     signature[0] ^= 1;
     var tampered = JsonSerializer.Serialize(new LicenseEnvelope { Algorithm = envelope.Algorithm, KeyId = envelope.KeyId, Payload = envelope.Payload, Signature = Convert.ToBase64String(signature) }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
     Check(runtime.Evaluate(tampered, start).Status == "InvalidSignature", "Tampered signature denied");
-    Check(runtime.Evaluate(signed, start).IsValid, "Fixed-date licence activated");
+    string signedPath = Path.Combine(folder, "signed.lic");
+    File.WriteAllText(signedPath, signed);
+    Check(OfflineLicense.ReadSignedLicenceFile(signedPath) == signed, "Signed file imports the exact envelope");
+    File.WriteAllText(signedPath, "  " + signed + "\r\n", new System.Text.UTF8Encoding(true));
+    Check(OfflineLicense.ReadSignedLicenceFile(signedPath) == signed, "UTF-8 BOM and outer whitespace accepted");
+    string invalidPath = Path.Combine(folder, "invalid.lic");
+    foreach (string invalid in new[] { "", "   ", new string('x', 65537) })
+    {
+        File.WriteAllText(invalidPath, invalid);
+        try { _ = OfflineLicense.ReadSignedLicenceFile(invalidPath); throw new Exception("Invalid file accepted"); }
+        catch (InvalidDataException) { Check(true, "Empty or oversized licence file rejected"); }
+    }
+    Check(runtime.Evaluate(OfflineLicense.ReadSignedLicenceFile(signedPath), start).IsValid, "Fixed-date licence activated from file");
     var restarted = new OfflineLicense(path, device, protector, keys);
     Check(restarted.Evaluate(null, start.AddMinutes(5)).IsValid, "Persisted state restart");
     Check(restarted.Evaluate(null, start).Status == "ClockRollback", "Backwards clock denied");
@@ -166,7 +178,7 @@ try
         string exportedRequest = liveLicence.CreateActivationRequest();
         string issuedFile = ownerIssuer.Issue(exportedRequest, "BusinessLite", 1, 1, 1, DateTime.UtcNow);
         issuedLicenceId = ownerIssuer.List().Single().LicenseId;
-        Check(liveLicence.Activate(File.ReadAllText(issuedFile)).IsValid,
+        Check(liveLicence.Activate(OfflineLicense.ReadSignedLicenceFile(issuedFile)).IsValid,
             "Pinned issuer accepts Windows request and activates fresh BusinessLite installation");
 #else
         Check(liveLicence.Activate(Sign(2, 1, machine, start.AddHours(4))).IsValid,
@@ -559,7 +571,7 @@ try
         catch (InvalidOperationException) { Check(true, "Cross-business history blocked"); }
 #if BUSINESSLITE_ISSUER_CONTRACT
         string revokeFile = ownerIssuer.Revoke(issuedLicenceId, DateTime.UtcNow);
-        Check(liveLicence.Activate(File.ReadAllText(revokeFile)).Status == "Revoked",
+        Check(liveLicence.Activate(OfflineLicense.ReadSignedLicenceFile(revokeFile)).Status == "Revoked",
 #else
         Check(liveLicence.Activate(Sign(2, 2, machine, start.AddHours(4), revoked: true)).Status == "Revoked",
 #endif

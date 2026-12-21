@@ -46,6 +46,7 @@ internal sealed class LicenceFeature
         View.ActivateLicence.Click += (_, _) => Execute(activate: true);
         View.RefreshLicence.Click += (_, _) => Execute(activate: false);
         View.ExportActivationRequest.Click += (_, _) => ExportRequest();
+        View.SelectLicenceFile.Click += (_, _) => ImportFile();
     }
 
     private void Open()
@@ -56,10 +57,10 @@ internal sealed class LicenceFeature
         var panel = host.OpenPage(SetupPage.Licence);
         View.ClearCredentials();
         View.Render(panel);
-        host.ShowActions(View.ActivateLicence, View.RefreshLicence, View.ActivateLicence, View.LicenceKey);
+        host.ShowActions(View.ActivateLicence, View.RefreshLicence, View.ActivateLicence, View.SelectLicenceFile);
         View.Show(licence, licence.Check());
         host.RefreshLayout();
-        host.FocusField(View.LicenceKey);
+        host.FocusField(View.SelectLicenceFile);
     }
 
     private bool ConfirmAccess()
@@ -106,6 +107,35 @@ internal sealed class LicenceFeature
         }
     }
 
+    private void ImportFile()
+    {
+        if (!workspace.DeveloperSignedIn || View.Parent is null || !ConfirmAccess()) return;
+        var dialog = new OpenFileDialog
+        {
+            Title = ShopUi.Text("Select received licence file", "मिली हुई लाइसेंस फाइल चुनें"),
+            Filter = "Signed licence (*.lic)|*.lic",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(Window.GetWindow(View)) != true) return;
+        View.LicenceKey.Clear();
+        host.ClearValidation();
+        if (!ConfirmAccess()) return;
+        try
+        {
+            View.LicenceKey.Text = OfflineLicense.ReadSignedLicenceFile(dialog.FileName);
+            status.Text = ShopUi.Text("Licence file loaded. Press Activate licence to verify it.",
+                "लाइसेंस फाइल मिल गई। जांच के लिए लाइसेंस चालू करें दबाएं।");
+            host.FocusField(View.ActivateLicence);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException || exception is InvalidDataException)
+        {
+            LocalDiagnostics.Record(DiagnosticOperation.LicenceVerification, exception);
+            status.Text = ShopUi.Text("Licence file could not be read. Select the signed .lic file received from the issuer.",
+                "लाइसेंस फाइल नहीं पढ़ी जा सकी। विक्रेता से मिली सही .lic फाइल चुनें।");
+        }
+    }
+
     private void Execute(bool activate)
     {
         if (!workspace.DeveloperSignedIn || View.Parent is null)
@@ -114,7 +144,7 @@ internal sealed class LicenceFeature
 
         if (activate && string.IsNullOrWhiteSpace(View.LicenceKey.Text))
         {
-            host.ShowValidation(View.LicenceKey, ShopUi.Text("Paste the signed licence key.", "मिला हुआ लाइसेंस कोड यहां डालें।"));
+            host.ShowValidation(View.LicenceKey, ShopUi.Text("Select the licence file or paste the signed licence code.", "लाइसेंस फाइल चुनें या मिला हुआ कोड यहां डालें।"));
             return;
         }
 

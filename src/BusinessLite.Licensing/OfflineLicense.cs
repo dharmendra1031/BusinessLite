@@ -45,6 +45,20 @@ public sealed class OfflineLicense
     public string CreateActivationRequest() =>
         new ActivationRequestGenerator(device).Generate(ProductCode, DateTime.UtcNow);
 
+    // File import only reads the existing signed envelope. Activation still uses Evaluate.
+    public static string ReadSignedLicenceFile(string filePath)
+    {
+        const int maxCharacters = 65536;
+        using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length is 0 or > (maxCharacters * 4L + 4))
+            throw new InvalidDataException("Unsupported licence file size.");
+        using var reader = new StreamReader(stream, new System.Text.UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true);
+        string envelope = reader.ReadToEnd().Trim();
+        if (envelope.Length is 0 or > maxCharacters)
+            throw new InvalidDataException("Unsupported licence envelope length.");
+        return envelope;
+    }
+
     public LicenceStatus Check() => Evaluate(null, DateTime.UtcNow);
     public LicenceStatus Activate(string signedEnvelope) => Evaluate(signedEnvelope, DateTime.UtcNow);
 
