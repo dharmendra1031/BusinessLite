@@ -88,6 +88,14 @@ jobs:
             if ((Get-ChildItem $folder -Filter *.png -File).Count -ne 2) { throw "Expected wide and compact $module screenshots" }
             Get-Content (Join-Path $folder "metrics.txt")
           }
+      - name: Verify invoice history and cash layout captures
+        shell: pwsh
+        run: |
+          foreach ($module in @("invoice-history", "cash-open", "cash-closed")) {
+            $folder = Join-Path $PWD "ui-captures/$module"
+            if ((Get-ChildItem $folder -Filter *.png -File).Count -ne 2) { throw "Expected wide and compact $module screenshots" }
+            Get-Content (Join-Path $folder "metrics.txt")
+          }
       - name: Verify visual artifacts independently
         shell: powershell
         run: ./tests/Visual/Verify-NativeCaptures.ps1 -CaptureDirectory ./ui-captures -HostKind Wpf

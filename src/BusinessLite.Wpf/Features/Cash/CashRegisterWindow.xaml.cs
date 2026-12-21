@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using BusinessLite.Core.Products;
 using BusinessLite.Core.Setup;
 
@@ -18,6 +19,8 @@ internal sealed partial class CashRegisterWindow : Window
         this.workspace = workspace;
         this.scope = scope;
         InitializeComponent();
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width);
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         identity.Text = scope.BusinessName + " / " + scope.LocationName + " • " + scope.Currency;
         amount.TextChanged += (_, _) => ShowDifference();
         Loaded += async (_, _) => await RefreshAsync();
@@ -45,21 +48,22 @@ internal sealed partial class CashRegisterWindow : Window
             (difference < 0 ? ShopUi.Text("Cash short: ", "पैसे कम मिले: ") : ShopUi.Text("Extra cash: ", "पैसे ज्यादा मिले: ")) + Money(Math.Abs(difference));
     }
 
-    private void ShowState(CashRegisterState? next)
+    internal void ShowState(CashRegisterState? next)
     {
         state = next;
         loaded = true;
         bool open = state?.IsOpen == true;
         summary.Text = state is null ? ShopUi.Text("No register session yet.", "गल्ला अभी नहीं खोला गया है।") :
-            ShopUi.Text("Register ", "गल्ला ") + "#" + state.Id + " — " + (open ? ShopUi.Text("OPEN", "खुला") : ShopUi.Text("CLOSED", "बंद")) +
-            ShopUi.Text("\nOpening cash: ", "\nशुरू के पैसे: ") + Money(state.Opening) +
-            ShopUi.Text("\nCash in: ", "\nनकद आया: ") + Money(state.CashIn) +
-            ShopUi.Text("\nCash out: ", "\nनकद गया: ") + Money(state.CashOut) +
-            ShopUi.Text("\nExpected cash: ", "\nगल्ले में होने चाहिए: ") + Money(state.Expected) +
-            (state.Counted is long counted && state.Difference is long diff ?
-                ShopUi.Text("\nCounted cash: ", "\nगिने हुए पैसे: ") + Money(counted) +
-                ShopUi.Text("\nDifference: ", "\nअंतर: ") + Money(diff) : "");
+            ShopUi.Text("Register ", "गल्ला ") + "#" + state.Id + " — " + (open ? ShopUi.Text("OPEN", "खुला") : ShopUi.Text("CLOSED", "बंद"));
+        openingValue.Text = state is null ? "—" : Money(state.Opening);
+        cashInValue.Text = state is null ? "—" : Money(state.CashIn);
+        cashOutValue.Text = state is null ? "—" : Money(state.CashOut);
+        expectedValue.Text = state is null ? "—" : Money(state.Expected);
+        closedDetails.Text = state?.Counted is long counted && state.Difference is long diff
+            ? ShopUi.Text("Counted cash: ", "गिने हुए पैसे: ") + Money(counted) +
+              ShopUi.Text("\nDifference: ", "\nअंतर: ") + Money(diff) : "";
         manualPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetColumnSpan(drawerPanel, open ? 1 : 2);
         moveAmount.Clear();
         reason.Clear();
         amountLabel.Text = open ? ShopUi.Text("Physically counted cash", "गिनकर बताएं कितने नकद पैसे हैं?") : ShopUi.Text("Opening cash", "सुबह गल्ले में कितने पैसे हैं?");
@@ -78,7 +82,13 @@ internal sealed partial class CashRegisterWindow : Window
             var result = await workspace.ReadCashRegisterAsync(scope);
             AccessDenied = result.Error == ProductOperationError.AccessDenied;
             if (result.Succeeded) { ShowState(result.Value); status.Text = ShopUi.Text("Register refreshed. UPI is not physical cash.", "गल्ले का हिसाब अपडेट है। UPI नकद में नहीं जुड़ता।"); }
-            else { summary.Text = "Register unavailable."; status.Text = result.Message ?? "Unable to read register."; }
+            else
+            {
+                summary.Text = "Register unavailable.";
+                openingValue.Text = cashInValue.Text = cashOutValue.Text = expectedValue.Text = "—";
+                closedDetails.Text = differencePreview.Text = "";
+                status.Text = result.Message ?? "Unable to read register.";
+            }
         }
         finally { Busy(false); if (AccessDenied) Close(); }
     }

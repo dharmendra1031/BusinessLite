@@ -55,7 +55,7 @@ internal static class InventoryPartyLayoutSmoke
         finally { ShopUi.SelectLanguage(originalHindi); }
     }
 
-    private static async Task CaptureAsync(Window owner, Window source, string output, DataGrid[] lists, FrameworkElement[] actions, FrameworkElement[] requiredFields)
+    internal static async Task CaptureAsync(Window owner, Window source, string output, DataGrid[] lists, FrameworkElement[] actions, FrameworkElement[] requiredFields)
     {
         Directory.CreateDirectory(output);
         var visual = (FrameworkElement)source.Content;

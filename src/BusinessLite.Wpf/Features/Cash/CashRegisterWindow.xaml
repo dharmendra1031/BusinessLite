@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shop="clr-namespace:BusinessLite.Wpf"
-        Title="{shop:ShopText English='Cash Register', Hindi='गल्ले का हिसाब'}" Width="520" SizeToContent="Height" ResizeMode="NoResize"
+        Title="{shop:ShopText English='Cash Register', Hindi='गल्ले का हिसाब'}" Width="900" Height="500" MinWidth="700" MinHeight="440"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource CanvasBrush}" FontFamily="Segoe UI" FontSize="14">
     <Window.Resources>
         <ResourceDictionary>
@@ -11,29 +11,54 @@
             <Style TargetType="TextBox" BasedOn="{StaticResource CommonTextBox}"/>
         </ResourceDictionary>
     </Window.Resources>
-    <StackPanel Margin="20">
-        <TextBlock Text="{shop:ShopText English='Cash Register', Hindi='गल्ले का हिसाब'}" FontSize="24" FontWeight="SemiBold"/>
-        <TextBlock x:Name="identity" Margin="0,4,0,10"/>
-        <TextBlock x:Name="summary" FontSize="16" TextWrapping="Wrap" Margin="0,0,0,12"/>
-        <TextBlock x:Name="amountLabel" Text="{shop:ShopText English='Opening cash', Hindi='सुबह गल्ले में पैसे'}"/>
-        <TextBox x:Name="amount" MaxLength="20" Margin="0,4,0,6" MinHeight="44" FontSize="22"/>
-        <TextBlock x:Name="differencePreview" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,10"/>
-        <StackPanel x:Name="manualPanel" Visibility="Collapsed" Margin="0,0,0,10">
-            <TextBlock Text="{shop:ShopText English='Manual cash movement (not a sale or invoice payment)', Hindi='बिल के अलावा गल्ले में पैसे डालना या निकालना'}" TextWrapping="Wrap" FontWeight="SemiBold"/>
-            <TextBlock Text="{shop:ShopText English='Amount', Hindi='रकम'}" Margin="0,6,0,0"/>
-            <TextBox x:Name="moveAmount" MaxLength="20" Margin="0,4,0,6"/>
-            <TextBlock Text="{shop:ShopText English='Reason', Hindi='कारण'}"/>
-            <TextBox x:Name="reason" MaxLength="200" Margin="0,4,0,6"/>
-            <WrapPanel>
-                <Button x:Name="cashIn" Content="{shop:ShopText English='Cash In', Hindi='पैसे डालें'}" Click="CashInClick" Margin="0,0,6,0"/>
-                <Button x:Name="cashOut" Content="{shop:ShopText English='Cash Out', Hindi='पैसे निकालें'}" Click="CashOutClick"/>
+    <DockPanel Margin="12">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <DockPanel><TextBlock DockPanel.Dock="Left" Text="{shop:ShopText English='Cash Register', Hindi='गल्ले का हिसाब'}" FontSize="22" FontWeight="SemiBold" Margin="0,0,14,0"/><TextBlock x:Name="identity" TextWrapping="Wrap" VerticalAlignment="Center"/></DockPanel>
+            <TextBlock x:Name="summary" TextWrapping="Wrap" Margin="0,4,0,6" FontWeight="SemiBold"/>
+            <UniformGrid Columns="4">
+                <Border Background="{StaticResource SurfaceBrush}" Padding="8" Margin="0,0,6,0"><StackPanel><TextBlock Text="{shop:ShopText English='Opening cash', Hindi='शुरू के पैसे'}" TextWrapping="Wrap"/><TextBlock x:Name="openingValue" Text="—" FontWeight="SemiBold" FontSize="20"/></StackPanel></Border>
+                <Border Background="{StaticResource SurfaceBrush}" Padding="8" Margin="0,0,6,0"><StackPanel><TextBlock Text="{shop:ShopText English='Cash in', Hindi='नकद आया'}"/><TextBlock x:Name="cashInValue" Text="—" FontWeight="SemiBold" FontSize="20"/></StackPanel></Border>
+                <Border Background="{StaticResource SurfaceBrush}" Padding="8" Margin="0,0,6,0"><StackPanel><TextBlock Text="{shop:ShopText English='Cash out', Hindi='नकद गया'}"/><TextBlock x:Name="cashOutValue" Text="—" FontWeight="SemiBold" FontSize="20"/></StackPanel></Border>
+                <Border Background="{StaticResource SurfaceBrush}" Padding="8" BorderBrush="{StaticResource PrimaryBrush}" BorderThickness="1"><StackPanel><TextBlock Text="{shop:ShopText English='Expected cash', Hindi='गल्ले में होने चाहिए'}" TextWrapping="Wrap"/><TextBlock x:Name="expectedValue" Text="—" FontWeight="Bold" FontSize="22" Foreground="{StaticResource PrimaryBrush}"/></StackPanel></Border>
+            </UniformGrid>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <TextBlock x:Name="status" TextWrapping="Wrap" Margin="0,0,0,5"/>
+            <WrapPanel HorizontalAlignment="Right">
+                <Button x:Name="refresh" Content="{shop:ShopText English='Refresh', Hindi='फिर देखें'}" Click="RefreshClick" MinHeight="44" Margin="0,0,6,0"/>
+                <Button x:Name="save" Content="{shop:ShopText English='Open register', Hindi='गल्ला खोलें'}" Style="{StaticResource CommonPrimaryButton}" Click="SaveClick" MinHeight="44" MinWidth="180" Margin="0,0,6,0"/>
+                <Button Content="{shop:ShopText English='Close window', Hindi='बंद करें'}" IsCancel="True" MinHeight="44"/>
             </WrapPanel>
         </StackPanel>
-        <TextBlock x:Name="status" TextWrapping="Wrap" Margin="0,0,0,12"/>
-        <WrapPanel HorizontalAlignment="Right">
-            <Button x:Name="refresh" Content="{shop:ShopText English='Refresh', Hindi='फिर देखें'}" Click="RefreshClick" Margin="0,0,6,0"/>
-            <Button x:Name="save" Content="{shop:ShopText English='Open register', Hindi='गल्ला खोलें'}" Style="{StaticResource CommonPrimaryButton}" Click="SaveClick" Margin="0,0,6,0"/>
-            <Button Content="{shop:ShopText English='Close window', Hindi='बंद करें'}" IsCancel="True"/>
-        </WrapPanel>
-    </StackPanel>
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Border x:Name="drawerPanel" Grid.Column="0" Grid.ColumnSpan="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,5,0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="{shop:ShopText English='Count or open drawer', Hindi='गल्ला खोलें / गिनें'}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="amountLabel" Text="{shop:ShopText English='Opening cash', Hindi='सुबह गल्ले में पैसे'}" TextWrapping="Wrap"/>
+                        <TextBox x:Name="amount" MaxLength="20" Margin="0,4,0,8" MinHeight="44" FontSize="22" MaxWidth="440" HorizontalAlignment="Stretch"/>
+                        <TextBlock x:Name="differencePreview" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="closedDetails" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+            <Border Grid.Column="1" x:Name="manualPanel" Visibility="Collapsed" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="5,0,0,0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="{shop:ShopText English='Manual cash movement', Hindi='गल्ले में पैसे डालें / निकालें'}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock Text="{shop:ShopText English='Not a sale or invoice payment', Hindi='बिल का भुगतान नहीं'}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,4"/>
+                        <TextBlock Text="{shop:ShopText English='Amount', Hindi='रकम'}"/>
+                        <TextBox x:Name="moveAmount" MaxLength="20" Margin="0,3,0,4"/>
+                        <TextBlock Text="{shop:ShopText English='Reason', Hindi='कारण'}"/>
+                        <TextBox x:Name="reason" MaxLength="200" Margin="0,3,0,6"/>
+                        <UniformGrid Columns="2">
+                            <Button x:Name="cashIn" Content="{shop:ShopText English='Cash In', Hindi='पैसे डालें'}" Click="CashInClick" MinHeight="44" Margin="0,0,3,0"/>
+                            <Button x:Name="cashOut" Content="{shop:ShopText English='Cash Out', Hindi='पैसे निकालें'}" Click="CashOutClick" MinHeight="44" Margin="3,0,0,0"/>
+                        </UniformGrid>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </DockPanel>
 </Window>

@@ -30,6 +30,8 @@ internal sealed partial class InvoiceHistoryWindow : Window
         this.workspace = workspace;
         this.scope = scope;
         InitializeComponent();
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width);
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         useAutoPrint.Visibility = allowAutoPrint ? Visibility.Visible : Visibility.Collapsed;
         collectPayment.Visibility = scope.Modules.HasFlag(ShopModules.CustomerCredit) ? Visibility.Visible : Visibility.Collapsed;
         identity.Text = scope.BusinessName + " / " + scope.LocationName + " • " + scope.Currency;
@@ -290,12 +292,18 @@ internal sealed partial class InvoiceHistoryWindow : Window
 
     private async void PrintClick(object sender, RoutedEventArgs e)
     {
-        if (busy || register.SelectedItem is not DisplayRow selected ||
-            printer.SelectedItem is not string name ||
+        if (busy) return;
+        if (register.SelectedItem is not DisplayRow selected)
+        {
+            status.Text = ShopUi.Text("Select an invoice first.", "पहले बिल चुनें।");
+            return;
+        }
+        if (printer.SelectedItem is not string name ||
             paper.SelectedItem is not ComboBoxItem { Tag: string layout } ||
             printerPaper.SelectedItem is not InvoicePrinter.PaperChoice size)
         {
-            status.Text = "Select invoice, printer and compatible paper.";
+            printerSettings.IsExpanded = true;
+            status.Text = ShopUi.Text("Select printer and compatible paper.", "प्रिंटर और सही कागज चुनें।");
             return;
         }
         if (!ActionFeedback.Confirm(this, "Print original invoice " + selected.Number + " to " + name +
