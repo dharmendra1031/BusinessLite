@@ -26,6 +26,12 @@ internal static class InvoiceCashLayoutSmoke
                 new { Number = "S-104", Date = "21-12-2026", Customer = "नमूना ग्राहक", Total = "450.00", Received = "200.00", Balance = "250.00", PaymentStatus = "Partial" }
             };
             register.SelectedIndex = 0;
+            var number = (TextBlock)history.FindName("selectedNumber");
+            var amount = (TextBlock)history.FindName("selectedAmount");
+            number.GetBindingExpression(TextBlock.TextProperty)?.UpdateTarget();
+            amount.GetBindingExpression(TextBlock.TextProperty)?.UpdateTarget();
+            if (number.Text != "S-105" || amount.Text != "195.00")
+                throw new InvalidOperationException("Selected invoice identity or amount not displayed.");
             SetText(history, "count", "2");
             SetText(history, "total", "645.00");
             SetText(history, "received", "395.00");

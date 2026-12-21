@@ -44,8 +44,8 @@
                         <TextBlock Text="{shop:ShopText English='Selected bill', Hindi='चुना हुआ बिल'}" FontSize="15" FontWeight="SemiBold"/>
                         <Grid Margin="0,1,0,4">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <TextBlock Text="{Binding SelectedItem.Number, ElementName=register, TargetNullValue=—, FallbackValue=—}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Grid.Column="1" Text="{Binding SelectedItem.Total, ElementName=register, TargetNullValue=—, FallbackValue=—}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}"/>
+                            <TextBlock x:Name="selectedNumber" Text="—" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Grid.Column="1" x:Name="selectedAmount" Text="—" FontSize="16" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}"/>
                         </Grid>
                         <Button x:Name="viewOrder" Content="{shop:ShopText English='View details / return', Hindi='बिल देखें / वापसी'}" Click="ViewClick" MinHeight="44" Style="{StaticResource CommonPrimaryButton}" Margin="0,0,0,4"/>
                         <Button x:Name="collectPayment" Content="{shop:ShopText English='Collect payment (F4)', Hindi='उधार जमा (F4)'}" Click="CollectClick" MinHeight="44" Style="{StaticResource CommonPrimaryButton}" Margin="0,0,0,4"/>
@@ -56,9 +56,6 @@
                             <Button x:Name="print" Content="{shop:ShopText English='Print bill', Hindi='प्रिंट करें'}" Click="PrintClick" MinHeight="44" Margin="0,0,3,0" Style="{StaticResource CommonPrimaryButton}"/>
                             <Button x:Name="export" Content="{shop:ShopText English='Save PDF', Hindi='PDF सेव करें'}" Click="ExportClick" MinHeight="44" Margin="3,0,0,0"/>
                         </UniformGrid>
-                    </StackPanel>
-                    <StackPanel DockPanel.Dock="Bottom">
-                        <Button x:Name="closeHistory" Content="{shop:ShopText English='Close', Hindi='बंद करें'}" Click="CloseClick" MinHeight="44"/>
                     </StackPanel>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <Expander x:Name="printerSettings" Header="{shop:ShopText English='Printer settings', Hindi='प्रिंटर की सेटिंग'}" IsExpanded="False" Margin="0,2,0,0">
@@ -76,10 +73,11 @@
                 </DockPanel>
             </Border>
             <DockPanel Grid.Column="0" Margin="0,0,8,0">
-                <UniformGrid Columns="3" DockPanel.Dock="Bottom" Margin="0,5,0,0">
+                <UniformGrid Columns="4" DockPanel.Dock="Bottom" Margin="0,5,0,0">
                     <Button x:Name="previous" Content="{shop:ShopText English='Previous', Hindi='पीछे'}" Click="PreviousClick" Padding="4,4" Margin="0,0,2,0"/>
                     <Button x:Name="older" Content="{shop:ShopText English='Next', Hindi='आगे'}" Click="OlderClick" Padding="4,4" Margin="2,0"/>
-                    <Button x:Name="refresh" Content="{shop:ShopText English='Latest F5', Hindi='नए F5'}" Click="RefreshClick" Padding="4,4" Margin="2,0,0,0"/>
+                    <Button x:Name="refresh" Content="{shop:ShopText English='Latest F5', Hindi='नए F5'}" Click="RefreshClick" Padding="4,4" Margin="2,0"/>
+                    <Button x:Name="closeHistory" Content="{shop:ShopText English='Close', Hindi='बंद करें'}" Click="CloseClick" MinHeight="44" Padding="4,4" Margin="2,0,0,0"/>
                 </UniformGrid>
                 <DataGrid x:Name="register" AutomationProperties.Name="Order register" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                           SelectionMode="Single" EnableRowVirtualization="True" EnableColumnVirtualization="True" MouseDoubleClick="RegisterDoubleClick" KeyDown="RegisterKey">

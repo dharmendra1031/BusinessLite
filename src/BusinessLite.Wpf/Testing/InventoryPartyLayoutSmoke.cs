@@ -63,13 +63,17 @@ internal static class InventoryPartyLayoutSmoke
         var resources = source.Resources;
         var background = source.Background;
         source.Resources = new ResourceDictionary();
+        // Capture the full client frame rather than a child with nonzero margins:
+        // rendering the child directly clips its right/bottom edges and leaves a transparent canvas.
+        var frame = new Grid { Background = background };
+        frame.Children.Add(visual);
         var host = new Window
         {
             Owner = owner,
             ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Resources = resources,
-            Content = visual,
+            Content = frame,
             Background = background,
             FontFamily = source.FontFamily,
             FontSize = source.FontSize,
@@ -102,16 +106,16 @@ internal static class InventoryPartyLayoutSmoke
                         bounds.Bottom > visual.ActualHeight + 1 || bounds.Right > visual.ActualWidth + 1)
                         throw new InvalidOperationException($"Required field clipped at {name}: {field.Name}");
                 }
-                var dpi = VisualTreeHelper.GetDpi(visual);
-                var bitmap = new RenderTargetBitmap((int)Math.Ceiling(visual.ActualWidth * dpi.DpiScaleX),
-                    (int)Math.Ceiling(visual.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
-                bitmap.Render(visual);
+                var dpi = VisualTreeHelper.GetDpi(frame);
+                var bitmap = new RenderTargetBitmap((int)Math.Ceiling(frame.ActualWidth * dpi.DpiScaleX),
+                    (int)Math.Ceiling(frame.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+                bitmap.Render(frame);
                 var encoder = new PngBitmapEncoder();
                 encoder.Frames.Add(BitmapFrame.Create(bitmap));
                 using var stream = File.Create(Path.Combine(output, name + ".png"));
                 encoder.Save(stream);
                 File.AppendAllText(Path.Combine(output, "metrics.txt"),
-                    $"{name}; client={visual.ActualWidth:0}x{visual.ActualHeight:0}; lists={string.Join(",", lists.Select(x => x.ActualHeight.ToString("0")))}" + Environment.NewLine);
+                    $"{name}; client={frame.ActualWidth:0}x{frame.ActualHeight:0}; lists={string.Join(",", lists.Select(x => x.ActualHeight.ToString("0")))}" + Environment.NewLine);
             }
         }
         finally

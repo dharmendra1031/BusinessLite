@@ -2,6 +2,7 @@ using System.IO;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using BusinessLite.Core.Products;
 using BusinessLite.Core.Setup;
@@ -30,6 +31,8 @@ internal sealed partial class InvoiceHistoryWindow : Window
         this.workspace = workspace;
         this.scope = scope;
         InitializeComponent();
+        selectedNumber.SetBinding(TextBlock.TextProperty, new Binding("SelectedItem.Number") { Source = register, TargetNullValue = "—", FallbackValue = "—" });
+        selectedAmount.SetBinding(TextBlock.TextProperty, new Binding("SelectedItem.Total") { Source = register, TargetNullValue = "—", FallbackValue = "—" });
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         useAutoPrint.Visibility = allowAutoPrint ? Visibility.Visible : Visibility.Collapsed;
