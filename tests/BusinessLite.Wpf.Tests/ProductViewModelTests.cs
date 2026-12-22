@@ -133,10 +133,14 @@ public sealed class ProductViewModelTests
         var business = new BusinessSetupViewModel();
         changes.Clear();
         business.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
-        business.SelectedProfile = ShopProfile.FullRetail;
+        business.SelectedModules = ShopModules.Billing | ShopModules.Inventory;
+        business.SelectedModules = ShopModules.Billing | ShopModules.Inventory;
+        business.BusinessType = "Kirana";
         Check(changes.SequenceEqual(new[]
-            { nameof(BusinessSetupViewModel.SelectedProfile), nameof(BusinessSetupViewModel.ModuleDescription) }),
-            "Dependent property notifications are preserved");
+            { nameof(BusinessSetupViewModel.SelectedModules), nameof(BusinessSetupViewModel.BusinessType) }),
+            "Explicit module and shop type notifications are independent and not duplicated");
+        Check(business.SelectedModules == (ShopModules.Billing | ShopModules.Inventory),
+            "Changing shop type does not change selected modules");
     }
 
     private static void Rethrow(Exception exception) =>

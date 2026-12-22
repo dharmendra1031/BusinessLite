@@ -1,3 +1,5 @@
+using BusinessLite.Core.Setup;
+
 namespace BusinessLite.Wpf;
 
 // Non-secret setup draft; credentials are supplied only to the protected operation.
@@ -8,6 +10,7 @@ internal sealed class BusinessSetupViewModel : ObservableViewModel
     private string ownerUsername = "";
     private string ownerName = "";
     private bool existingOwner;
+    private ShopModules selectedModules;
 
     public IReadOnlyList<string> BusinessTypes { get; } =
     [
@@ -22,6 +25,8 @@ internal sealed class BusinessSetupViewModel : ObservableViewModel
     public string OwnerUsername { get => ownerUsername; set => SetField(ref ownerUsername, value); }
     public string OwnerName { get => ownerName; set => SetField(ref ownerName, value); }
     public bool ExistingOwner { get => existingOwner; set => SetField(ref existingOwner, value); }
+    public ShopModules SelectedModules { get => selectedModules; set => SetField(ref selectedModules, value); }
+
     internal void ResetDraft()
     {
         BusinessName = "";
@@ -29,6 +34,7 @@ internal sealed class BusinessSetupViewModel : ObservableViewModel
         OwnerUsername = "";
         OwnerName = "";
         ExistingOwner = false;
+        SelectedModules = ShopModules.None;
     }
 
 }

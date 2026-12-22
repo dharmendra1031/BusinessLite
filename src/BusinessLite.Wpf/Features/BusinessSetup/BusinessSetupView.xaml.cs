@@ -31,7 +31,9 @@ internal sealed partial class BusinessSetupView : UserControl
             var box = new CheckBox
             {
                 Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap },
-                Tag = module, Margin = new Thickness(0, 5, 5, 5), Foreground = ThemePalette.Get("Ink"),
+                Tag = module,
+                Margin = new Thickness(0, 5, 5, 5),
+                Foreground = ThemePalette.Get("Ink"),
                 VerticalContentAlignment = VerticalAlignment.Center
             };
             System.Windows.Automation.AutomationProperties.SetName(box, label);
@@ -42,8 +44,7 @@ internal sealed partial class BusinessSetupView : UserControl
     }
 
     private bool updatingModules;
-    internal ShopModules SelectedModules => NewModuleSwitches.Children.OfType<CheckBox>()
-        .Where(box => box.IsChecked == true).Aggregate(ShopModules.None, (flags, box) => flags | (ShopModules)box.Tag);
+    internal ShopModules SelectedModules => viewModel.SelectedModules;
 
     private static string ModuleLabel(ShopModules module) => module switch
     {
@@ -73,6 +74,7 @@ internal sealed partial class BusinessSetupView : UserControl
         updatingModules = true;
         try
         {
+            viewModel.SelectedModules = modules;
             foreach (var box in NewModuleSwitches.Children.OfType<CheckBox>())
                 box.IsChecked = modules.HasFlag((ShopModules)box.Tag);
         }
