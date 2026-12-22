@@ -163,7 +163,7 @@ internal sealed partial class SetupWindow
                 !System.Windows.Data.BindingOperations.IsDataBound(developerName, TextBox.TextProperty) ||
                 !System.Windows.Data.BindingOperations.IsDataBound(business, TextBox.TextProperty) ||
                 !System.Windows.Data.BindingOperations.IsDataBound(owner, TextBox.TextProperty) ||
-                !System.Windows.Data.BindingOperations.IsDataBound(type, ComboBox.TextProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(type, System.Windows.Controls.Primitives.Selector.SelectedItemProperty) ||
                 !System.Windows.Data.BindingOperations.IsDataBound(existingOwner, System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty))
                 throw new Exception("Setup XAML bindings missing");
             if (password.DataContext is LoginViewModel || ownerPassword.DataContext is BusinessSetupViewModel)
@@ -264,7 +264,7 @@ internal sealed partial class SetupWindow
             AssertTab(type, business, false);
             AssertTab(type, NewModule(ShopModules.Billing), true);
             AssertTab(NewModule(ShopModules.Billing), type, false);
-            if (type.Items.Count < 8 || !type.IsEditable || businessSetupView.FindName("Profile") is not null ||
+            if (type.Items.Count < 8 || type.IsEditable || businessSetupView.FindName("Profile") is not null ||
                 businessSetupView.SelectedModules != ShopModules.None)
                 throw new InvalidOperationException("Shop types and independent module selection missing.");
             NewModule(ShopModules.SupplierPayables).IsChecked = true;
@@ -286,7 +286,7 @@ internal sealed partial class SetupWindow
             ClearFieldError(); status.Text = "";
             business.SetCurrentValue(TextBox.TextProperty, "Snack Shop"); Capture("03-business-setup");
             if (business.Text != "Snack Shop") throw new Exception("Resize lost business input");
-            business.SetCurrentValue(TextBox.TextProperty, "Snack Shop"); type.SetCurrentValue(ComboBox.TextProperty, "Counter"); owner.SetCurrentValue(TextBox.TextProperty, "owner"); ownerName.SetCurrentValue(TextBox.TextProperty, "Owner");
+            business.SetCurrentValue(TextBox.TextProperty, "Snack Shop"); type.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, type.Items[0]); owner.SetCurrentValue(TextBox.TextProperty, "owner"); ownerName.SetCurrentValue(TextBox.TextProperty, "Owner");
             ownerPassword.Password = secret;
             confirmOwnerPassword.Password = "wrong-confirmation";
             Click(save);
@@ -298,12 +298,12 @@ internal sealed partial class SetupWindow
             Click(save);
             Width = normalWidth; Height = normalHeight; UpdateLayout(); FitPage();
             if (!status.Text.Contains("saved")) throw new Exception("Setup failed");
-            if (business.Text.Length != 0 || type.Text.Length != 0 || owner.Text.Length != 0 ||
+            if (business.Text.Length != 0 || type.SelectedIndex != -1 || owner.Text.Length != 0 ||
                 ownerName.Text.Length != 0 || existingOwner.IsChecked == true || businessSetupView.SelectedModules != ShopModules.None)
                 throw new InvalidOperationException("Successful creation retained the previous business draft.");
             AssertCredentialsCleared();
             business.SetCurrentValue(TextBox.TextProperty, "Retry shop");
-            type.SetCurrentValue(ComboBox.TextProperty, "Counter");
+            type.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, type.Items[0]);
             owner.SetCurrentValue(TextBox.TextProperty, "owner");
             ownerName.SetCurrentValue(TextBox.TextProperty, "Duplicate owner");
             ownerPassword.Password = secret;
@@ -323,8 +323,10 @@ internal sealed partial class SetupWindow
             AssertCredentialsCleared();
             using var db = LocalDatabase.Open(path);
             using var cmd = db.CreateCommand();
-            cmd.CommandText = "SELECT COUNT(*) FROM Businesses WHERE SetupComplete=0 AND BusinessType='Counter' AND BillingEnabled=1 AND SalesReportsEnabled=1 AND InventoryEnabled=0 AND PurchaseEnabled=0 AND SupplierEnabled=0 AND CustomerEnabled=0;";
+            cmd.CommandText = "SELECT COUNT(*) FROM Businesses WHERE SetupComplete=0 AND BusinessType=$shopType AND BillingEnabled=1 AND SalesReportsEnabled=1 AND InventoryEnabled=0 AND PurchaseEnabled=0 AND SupplierEnabled=0 AND CustomerEnabled=0;";
+            cmd.Parameters.AddWithValue("$shopType", (string)type.Items[0]);
             if (Convert.ToInt64(cmd.ExecuteScalar()) != 1) throw new Exception("Staged business missing");
+            cmd.Parameters.Clear();
             Click(developerDashboardNav);
             if (DashboardValue("DeveloperBusinessCount") != "1")
                 throw new InvalidOperationException("Dashboard did not refresh the verified business count using the session.");
@@ -633,7 +635,7 @@ internal sealed partial class SetupWindow
     private static void AssertTab(Control from, Control to, bool forward)
     {
         from.Focus();
-        // Editable ComboBox delegates keyboard focus to its text box, not the outer control.
+        // Verify actual keyboard focus, including any control template children.
         bool focused = from.IsKeyboardFocusWithin;
         var request = new System.Windows.Input.TraversalRequest(forward ?
             System.Windows.Input.FocusNavigationDirection.Next : System.Windows.Input.FocusNavigationDirection.Previous);

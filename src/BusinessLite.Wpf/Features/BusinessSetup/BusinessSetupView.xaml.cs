@@ -124,7 +124,7 @@ internal sealed partial class BusinessSetupView : UserControl
     }
 
     internal string BusinessNameValue => viewModel.BusinessName;
-    internal string BusinessTypeValue => BusinessType.Text;
+    internal string BusinessTypeValue => viewModel.BusinessType ?? string.Empty;
     internal string OwnerUsernameValue => viewModel.OwnerUsername;
     internal string OwnerNameValue => viewModel.OwnerName;
     internal bool UseExistingOwner => viewModel.ExistingOwner;
@@ -132,14 +132,13 @@ internal sealed partial class BusinessSetupView : UserControl
     {
         viewModel.ResetDraft();
         BusinessType.SelectedIndex = -1;
-        BusinessType.SetCurrentValue(ComboBox.TextProperty, string.Empty);
         ApplyModules(ShopModules.None);
     }
 
     internal bool Validate(Func<Control, string, bool> invalid)
     {
         var result = SetupValidation.ValidateBusiness(
-            viewModel.BusinessName, BusinessType.Text, SelectedModules,
+            viewModel.BusinessName, BusinessTypeValue, SelectedModules,
             viewModel.OwnerUsername, viewModel.OwnerName, viewModel.ExistingOwner,
             OwnerPassword.Password.Length);
 

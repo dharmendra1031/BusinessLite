@@ -69,10 +69,10 @@
                     <TextBlock Text="{shop:ShopText English='Business type', Hindi='दुकान का प्रकार'}" Style="{StaticResource SetupLabel}" />
                     <ComboBox x:Name="BusinessType" Style="{StaticResource SetupField}"
                               AutomationProperties.Name="{shop:ShopText English='Business type', Hindi='दुकान का प्रकार'}"
-                              IsEditable="True" IsTextSearchEnabled="True"
-                              IsTabStop="True" Focusable="True" KeyboardNavigation.TabNavigation="Once"
+                              IsEditable="False" IsTextSearchEnabled="True"
+                              IsTabStop="True" Focusable="True"
                               ItemsSource="{Binding BusinessTypes}"
-                              Text="{Binding BusinessType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                              SelectedItem="{Binding BusinessType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 </StackPanel>
             </Border>
 

@@ -6,7 +6,7 @@ namespace BusinessLite.Wpf;
 internal sealed class BusinessSetupViewModel : ObservableViewModel
 {
     private string businessName = "";
-    private string businessType = "";
+    private string? businessType;
     private string ownerUsername = "";
     private string ownerName = "";
     private bool existingOwner;
@@ -18,10 +18,11 @@ internal sealed class BusinessSetupViewModel : ObservableViewModel
         ShopUi.Text("Garments", "कपड़े"), ShopUi.Text("Electronics", "इलेक्ट्रॉनिक्स"),
         ShopUi.Text("Hardware", "हार्डवेयर"), ShopUi.Text("Cosmetics", "कॉस्मेटिक्स"),
         ShopUi.Text("Stationery", "स्टेशनरी"), ShopUi.Text("Footwear", "जूते"),
-        ShopUi.Text("General Store", "जनरल स्टोर"), ShopUi.Text("Other", "अन्य")
+        ShopUi.Text("General Store", "जनरल स्टोर"), ShopUi.Text("Sweet Shop", "हलवाई"),
+        ShopUi.Text("Other", "अन्य")
     ];
     public string BusinessName { get => businessName; set => SetField(ref businessName, value); }
-    public string BusinessType { get => businessType; set => SetField(ref businessType, value); }
+    public string? BusinessType { get => businessType; set => SetField(ref businessType, value); }
     public string OwnerUsername { get => ownerUsername; set => SetField(ref ownerUsername, value); }
     public string OwnerName { get => ownerName; set => SetField(ref ownerName, value); }
     public bool ExistingOwner { get => existingOwner; set => SetField(ref existingOwner, value); }
@@ -30,7 +31,7 @@ internal sealed class BusinessSetupViewModel : ObservableViewModel
     internal void ResetDraft()
     {
         BusinessName = "";
-        BusinessType = "";
+        BusinessType = null;
         OwnerUsername = "";
         OwnerName = "";
         ExistingOwner = false;
