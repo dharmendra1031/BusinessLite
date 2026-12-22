@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using BusinessLite.Core.Setup;
+using BusinessLite.Core.Presentation;
 
 namespace BusinessLite.Wpf;
 
@@ -19,35 +20,73 @@ internal sealed partial class BusinessSetupView : UserControl
     {
         InitializeComponent();
         DataContext = viewModel;
-        Modules.Foreground = ThemePalette.Get("Muted");
-        Modules.MaxWidth = 294;
-
-        var template = new DataTemplate(typeof(ShopProfile));
-        var itemLabel = new FrameworkElementFactory(typeof(TextBlock));
-        itemLabel.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding
+        foreach (var module in new[]
         {
-            Converter = new ProfileTextConverter()
-        });
-        template.VisualTree = itemLabel;
-        Profile.ItemTemplate = template;
+            ShopModules.Billing, ShopModules.Purchase, ShopModules.Inventory, ShopModules.Customer,
+            ShopModules.CustomerCredit, ShopModules.Supplier, ShopModules.SupplierPayables, ShopModules.SalesReturn,
+            ShopModules.PurchaseReturn, ShopModules.CashRegister, ShopModules.Discount, ShopModules.SalesReports
+        })
+        {
+            var label = ModuleLabel(module);
+            var box = new CheckBox
+            {
+                Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap },
+                Tag = module, Margin = new Thickness(0, 5, 5, 5), Foreground = ThemePalette.Get("Ink"),
+                VerticalContentAlignment = VerticalAlignment.Center
+            };
+            System.Windows.Automation.AutomationProperties.SetName(box, label);
+            box.Checked += (_, _) => ModuleChanged(box);
+            box.Unchecked += (_, _) => ModuleChanged(box);
+            NewModuleSwitches.Children.Add(box);
+        }
     }
 
-    private sealed class ProfileTextConverter : System.Windows.Data.IValueConverter
-    {
-        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
-            => value is ShopProfile selected ? SetupNavigation.ProfileLabel(selected) : "";
+    private bool updatingModules;
+    internal ShopModules SelectedModules => NewModuleSwitches.Children.OfType<CheckBox>()
+        .Where(box => box.IsChecked == true).Aggregate(ShopModules.None, (flags, box) => flags | (ShopModules)box.Tag);
 
-        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
-            => throw new NotSupportedException();
+    private static string ModuleLabel(ShopModules module) => module switch
+    {
+        ShopModules.Billing => ShopUi.Text("Billing / POS", "बिलिंग"),
+        ShopModules.Purchase => ShopUi.Text("Purchase", "खरीद"),
+        ShopModules.Inventory => ShopUi.Text("Inventory", "स्टॉक"),
+        ShopModules.Customer => ShopUi.Text("Customers", "ग्राहक"),
+        ShopModules.CustomerCredit => ShopUi.Text("Customer credit", "उधार"),
+        ShopModules.Supplier => ShopUi.Text("Suppliers", "सप्लायर"),
+        ShopModules.SupplierPayables => ShopUi.Text("Supplier dues", "सप्लायर बकाया"),
+        ShopModules.SalesReturn => ShopUi.Text("Sales return", "बिक्री वापसी"),
+        ShopModules.PurchaseReturn => ShopUi.Text("Purchase return", "खरीद वापसी"),
+        ShopModules.CashRegister => ShopUi.Text("Cash register", "गल्ला"),
+        ShopModules.Discount => ShopUi.Text("Discount", "छूट"),
+        ShopModules.SalesReports => ShopUi.Text("Reports", "रिपोर्ट"),
+        _ => SetupNavigation.ModuleLabel(module)
+    };
+
+    private void ModuleChanged(CheckBox box)
+    {
+        if (updatingModules) return;
+        ApplyModules(DeveloperSetup.ChangeModuleSelection(SelectedModules, (ShopModules)box.Tag, box.IsChecked == true));
+    }
+
+    private void ApplyModules(ShopModules modules)
+    {
+        updatingModules = true;
+        try
+        {
+            foreach (var box in NewModuleSwitches.Children.OfType<CheckBox>())
+                box.IsChecked = modules.HasFlag((ShopModules)box.Tag);
+        }
+        finally { updatingModules = false; }
     }
 
     internal void Render(StackPanel body, bool configureModules)
     {
         businessCard.Visibility = configureModules ? Visibility.Collapsed : Visibility.Visible;
         moduleCard.Visibility = configureModules ? Visibility.Visible : Visibility.Collapsed;
+        newModuleCard.Visibility = businessCard.Visibility;
         ExistingOwner.Visibility = businessCard.Visibility;
         ownerNameFields.Visibility = businessCard.Visibility;
-        ownerTitle.Text = configureModules ? ShopUi.Text("02   Confirm changes", "2. बदलाव की पुष्टि") : ShopUi.Text("02   Owner account", "2. मालिक का खाता");
+        ownerTitle.Text = configureModules ? ShopUi.Text("02   Confirm changes", "2. बदलाव की पुष्टि") : ShopUi.Text("03   Owner account", "3. मालिक का खाता");
         ownerDescription.Text = configureModules
             ? ShopUi.Text("Confirm the business owner before changing modules.", "कामों की सूची बदलने से पहले मालिक की पुष्टि करें।")
             : ShopUi.Text("Create an account or authorize an existing owner.", "नया मालिक जोड़ें या पुराना मालिक चुनें।");
@@ -78,21 +117,27 @@ internal sealed partial class BusinessSetupView : UserControl
         double width = NativeLayout.FitWidth(body, 330);
         businessCard.Width = width;
         moduleCard.Width = width;
+        newModuleCard.Width = width;
         ownerCard.Width = width;
     }
 
     internal string BusinessNameValue => viewModel.BusinessName;
-    internal string BusinessTypeValue => viewModel.BusinessType;
+    internal string BusinessTypeValue => BusinessType.Text;
     internal string OwnerUsernameValue => viewModel.OwnerUsername;
     internal string OwnerNameValue => viewModel.OwnerName;
-    internal ShopProfile SelectedProfile => viewModel.SelectedProfile ?? throw new InvalidOperationException("Select a business profile.");
     internal bool UseExistingOwner => viewModel.ExistingOwner;
-    internal void ResetDraft() => viewModel.ResetDraft();
+    internal void ResetDraft()
+    {
+        viewModel.ResetDraft();
+        BusinessType.SelectedIndex = -1;
+        BusinessType.SetCurrentValue(ComboBox.TextProperty, string.Empty);
+        ApplyModules(ShopModules.None);
+    }
 
     internal bool Validate(Func<Control, string, bool> invalid)
     {
         var result = SetupValidation.ValidateBusiness(
-            viewModel.BusinessName, viewModel.BusinessType, viewModel.SelectedProfile,
+            viewModel.BusinessName, BusinessType.Text, SelectedModules,
             viewModel.OwnerUsername, viewModel.OwnerName, viewModel.ExistingOwner,
             OwnerPassword.Password.Length);
 
@@ -107,7 +152,7 @@ internal sealed partial class BusinessSetupView : UserControl
         {
             SetupField.BusinessName => BusinessName,
             SetupField.BusinessType => BusinessType,
-            SetupField.BusinessProfile => Profile,
+            SetupField.BusinessProfile => NewModuleSwitches.Children.OfType<CheckBox>().First(),
             SetupField.OwnerUsername => OwnerUsername,
             SetupField.OwnerName => OwnerName,
             SetupField.OwnerPassword => OwnerPassword,

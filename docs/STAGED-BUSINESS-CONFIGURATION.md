@@ -5,3 +5,8 @@ Previous native and DB CI 4/4 passed at 41e5d69. Added existing owner reuse usin
 ## Current WPF profile baseline (2026-12-10)
 
 The eleven profiles use DeveloperSetup.ProfileModules for both persisted defaults and the displayed module summary. Products and units are the baseline; Billing is optional. Setup completion remains blocked until real licence provisioning and the completed-business catalogue lifecycle are implemented and tested. Earlier notes above are historical, not the current implementation.
+
+
+## Current WPF new-shop flow (2026-12-22)
+
+The active WPF developer workspace no longer presents preset shop profiles. New business creation offers an editable shop-type list and twelve individual optional module checkboxes. Products and units remain the baseline. Selection starts empty; choosing a dependent module selects its required modules visibly, and clearing a prerequisite clears only its affected dependent choices. The shared staging service validates the exact selected flags before creating the owner/business in one transaction. Existing businesses and staged module editing keep their existing safeguards; there is no database migration. Historical preset APIs are retained for existing tests and the frozen WinForms prototype, which is excluded from the active solution.

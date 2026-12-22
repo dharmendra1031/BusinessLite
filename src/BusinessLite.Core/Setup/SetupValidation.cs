@@ -53,6 +53,17 @@ public static class SetupValidation
     }
 
     internal static SetupValidationResult ValidateBusiness(
+        string name, string type, ShopModules modules, string ownerUsername,
+        string ownerName, bool useExistingOwner, int ownerPasswordLength)
+    {
+        var result = ValidateBusiness(name, type, ShopProfile.ProductOnly, ownerUsername,
+            ownerName, useExistingOwner, ownerPasswordLength);
+        if (!result.IsValid) return result;
+        return DeveloperSetup.ModuleDependencyError(modules) is string error
+            ? new(SetupField.BusinessProfile, error) : SetupValidationResult.Valid;
+    }
+
+    internal static SetupValidationResult ValidateBusiness(
         string name, string type, ShopProfile? profile, string ownerUsername,
         string ownerName, bool useExistingOwner, int ownerPasswordLength)
     {

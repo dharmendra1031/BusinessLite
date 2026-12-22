@@ -22,7 +22,7 @@ internal sealed class BusinessSetupFeature
     internal FrameworkElement[] StyledControls =>
     [
         .. ControlsToDetach, View.BusinessName, View.BusinessType, View.OwnerUsername,
-        View.OwnerName, View.OwnerPassword, View.ConfirmOwnerPassword, View.Profile, View.Modules, View.ExistingOwner,
+        View.OwnerName, View.OwnerPassword, View.ConfirmOwnerPassword, View.NewModuleSwitches, View.ExistingOwner,
         View.Shops, View.Switches
     ];
 
@@ -87,7 +87,7 @@ internal sealed class BusinessSetupFeature
         try
         {
             id = workspace.StageBusiness(View.BusinessNameValue, View.BusinessTypeValue,
-                View.SelectedProfile, View.OwnerUsernameValue, View.OwnerNameValue, View.OwnerPassword.Password, View.UseExistingOwner);
+                View.SelectedModules, View.OwnerUsernameValue, View.OwnerNameValue, View.OwnerPassword.Password, View.UseExistingOwner);
         }
         catch (ExistingOwnerAuthorizationException ex)
         {

@@ -17,13 +17,13 @@ internal sealed partial class SetupWindow
     private TextBox username => authentication.View.Username;
     private TextBox developerName => authentication.View.DeveloperName;
     private TextBox business => businessFeature.View.BusinessName;
-    private TextBox type => businessFeature.View.BusinessType;
+    private ComboBox type => businessFeature.View.BusinessType;
     private TextBox owner => businessFeature.View.OwnerUsername;
     private TextBox ownerName => businessFeature.View.OwnerName;
     private PasswordBox ownerPassword => businessFeature.View.OwnerPassword;
     private PasswordBox confirmOwnerPassword => businessFeature.View.ConfirmOwnerPassword;
-    private ComboBox profile => businessFeature.View.Profile;
-    private TextBlock modules => businessFeature.View.Modules;
+    private CheckBox NewModule(ShopModules module) =>
+        businessSetupView.NewModuleSwitches.Children.OfType<CheckBox>().Single(box => (ShopModules)box.Tag == module);
     private Button commission => authentication.View.Commission;
     private Button login => authentication.View.Login;
     private Button save => businessFeature.View.Save;
@@ -163,7 +163,7 @@ internal sealed partial class SetupWindow
                 !System.Windows.Data.BindingOperations.IsDataBound(developerName, TextBox.TextProperty) ||
                 !System.Windows.Data.BindingOperations.IsDataBound(business, TextBox.TextProperty) ||
                 !System.Windows.Data.BindingOperations.IsDataBound(owner, TextBox.TextProperty) ||
-                !System.Windows.Data.BindingOperations.IsDataBound(profile, System.Windows.Controls.Primitives.Selector.SelectedItemProperty) ||
+                !System.Windows.Data.BindingOperations.IsDataBound(type, ComboBox.TextProperty) ||
                 !System.Windows.Data.BindingOperations.IsDataBound(existingOwner, System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty))
                 throw new Exception("Setup XAML bindings missing");
             if (password.DataContext is LoginViewModel || ownerPassword.DataContext is BusinessSetupViewModel)
@@ -257,12 +257,27 @@ internal sealed partial class SetupWindow
                 !ReferenceEquals(businessSetupView.FindName("OwnerPassword"), ownerPassword) ||
                 businessSetupView.businessCard.Visibility != Visibility.Visible ||
                 businessSetupView.moduleCard.Visibility != Visibility.Collapsed ||
+                businessSetupView.newModuleCard.Visibility != Visibility.Visible ||
                 ownerPassword.DataContext is not null || password.DataContext is not null)
                 throw new InvalidOperationException("Business setup XAML layout or credential isolation is missing.");
             AssertTab(business, type, true);
             AssertTab(type, business, false);
-            AssertTab(type, profile, true);
-            AssertTab(profile, type, false);
+            AssertTab(type, NewModule(ShopModules.Billing), true);
+            AssertTab(NewModule(ShopModules.Billing), type, false);
+            if (type.Items.Count < 8 || !type.IsEditable || businessSetupView.FindName("Profile") is not null ||
+                businessSetupView.SelectedModules != ShopModules.None)
+                throw new InvalidOperationException("Shop types and independent module selection missing.");
+            NewModule(ShopModules.SupplierPayables).IsChecked = true;
+            if (businessSetupView.SelectedModules != (ShopModules.SupplierPayables | ShopModules.Supplier | ShopModules.Purchase))
+                throw new InvalidOperationException("Required supplier modules not selected.");
+            NewModule(ShopModules.Purchase).IsChecked = false;
+            if (businessSetupView.SelectedModules != ShopModules.Supplier)
+                throw new InvalidOperationException("Dependent module was not cleared.");
+            NewModule(ShopModules.Supplier).IsChecked = false;
+            NewModule(ShopModules.SalesReports).IsChecked = true;
+            if (businessSetupView.SelectedModules != (ShopModules.Billing | ShopModules.SalesReports))
+                throw new InvalidOperationException("Billing dependency was not selected.");
+
             if (!save.IsDefault || login.IsDefault) throw new Exception("Business default action missing");
             Click(save);
             if (invalidField != business || !status.Text.Contains("business name")) throw new Exception("Required business field not highlighted");
@@ -271,8 +286,8 @@ internal sealed partial class SetupWindow
             ClearFieldError(); status.Text = "";
             business.SetCurrentValue(TextBox.TextProperty, "Snack Shop"); Capture("03-business-setup");
             if (business.Text != "Snack Shop") throw new Exception("Resize lost business input");
-            business.SetCurrentValue(TextBox.TextProperty, "Snack Shop"); type.SetCurrentValue(TextBox.TextProperty, "Counter"); owner.SetCurrentValue(TextBox.TextProperty, "owner"); ownerName.SetCurrentValue(TextBox.TextProperty, "Owner");
-            ownerPassword.Password = secret; profile.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, ShopProfile.BillingOnly);
+            business.SetCurrentValue(TextBox.TextProperty, "Snack Shop"); type.SetCurrentValue(ComboBox.TextProperty, "Counter"); owner.SetCurrentValue(TextBox.TextProperty, "owner"); ownerName.SetCurrentValue(TextBox.TextProperty, "Owner");
+            ownerPassword.Password = secret;
             confirmOwnerPassword.Password = "wrong-confirmation";
             Click(save);
             if (invalidField != confirmOwnerPassword || !status.Text.Contains("do not match") || business.Text != "Snack Shop")
@@ -284,11 +299,11 @@ internal sealed partial class SetupWindow
             Width = normalWidth; Height = normalHeight; UpdateLayout(); FitPage();
             if (!status.Text.Contains("saved")) throw new Exception("Setup failed");
             if (business.Text.Length != 0 || type.Text.Length != 0 || owner.Text.Length != 0 ||
-                ownerName.Text.Length != 0 || existingOwner.IsChecked == true)
+                ownerName.Text.Length != 0 || existingOwner.IsChecked == true || businessSetupView.SelectedModules != ShopModules.None)
                 throw new InvalidOperationException("Successful creation retained the previous business draft.");
             AssertCredentialsCleared();
             business.SetCurrentValue(TextBox.TextProperty, "Retry shop");
-            type.SetCurrentValue(TextBox.TextProperty, "Counter");
+            type.SetCurrentValue(ComboBox.TextProperty, "Counter");
             owner.SetCurrentValue(TextBox.TextProperty, "owner");
             ownerName.SetCurrentValue(TextBox.TextProperty, "Duplicate owner");
             ownerPassword.Password = secret;
@@ -308,7 +323,7 @@ internal sealed partial class SetupWindow
             AssertCredentialsCleared();
             using var db = LocalDatabase.Open(path);
             using var cmd = db.CreateCommand();
-            cmd.CommandText = "SELECT COUNT(*) FROM Businesses WHERE SetupComplete=0 AND InventoryEnabled=0;";
+            cmd.CommandText = "SELECT COUNT(*) FROM Businesses WHERE SetupComplete=0 AND BusinessType='Counter' AND BillingEnabled=1 AND SalesReportsEnabled=1 AND InventoryEnabled=0 AND PurchaseEnabled=0 AND SupplierEnabled=0 AND CustomerEnabled=0;";
             if (Convert.ToInt64(cmd.ExecuteScalar()) != 1) throw new Exception("Staged business missing");
             Click(developerDashboardNav);
             if (DashboardValue("DeveloperBusinessCount") != "1")
@@ -621,7 +636,7 @@ internal sealed partial class SetupWindow
         var request = new System.Windows.Input.TraversalRequest(forward ?
             System.Windows.Input.FocusNavigationDirection.Next : System.Windows.Input.FocusNavigationDirection.Previous);
         bool moved = from.MoveFocus(request);
-        if (!focused || !moved || !to.IsKeyboardFocused)
+        if (!focused || !moved || !to.IsKeyboardFocusWithin)
         {
             var actual = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
             throw new Exception("Native tab traversal failed: " +

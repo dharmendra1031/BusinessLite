@@ -155,12 +155,24 @@ public static partial class DeveloperSetup
     internal static long StageBusiness(string path, Func<SqliteConnection, SqliteTransaction, long?> authorize,
         string businessName, string businessType, ShopProfile profile,
         string ownerUsername, string ownerName, string ownerPassword, bool useExistingOwner = false)
+        => StageBusiness(path, authorize, businessName, businessType, ProfileModules(profile),
+            ownerUsername, ownerName, ownerPassword, useExistingOwner);
+
+    public static long StageBusiness(string path, string developerUsername, string developerPassword,
+        string businessName, string businessType, ShopModules modules,
+        string ownerUsername, string ownerName, string ownerPassword, bool useExistingOwner = false)
+        => StageBusiness(path, (db, tx) => Authenticate(db, tx, UsernameKey(developerUsername), developerPassword),
+            businessName, businessType, modules, ownerUsername, ownerName, ownerPassword, useExistingOwner);
+
+    internal static long StageBusiness(string path, Func<SqliteConnection, SqliteTransaction, long?> authorize,
+        string businessName, string businessType, ShopModules modules,
+        string ownerUsername, string ownerName, string ownerPassword, bool useExistingOwner = false)
     {
         string name = Required(businessName, 200);
         string type = Required(businessType, 100);
         string ownerKey = UsernameKey(ownerUsername);
         string ownerDisplayName = useExistingOwner ? "" : Required(ownerName, 200);
-        if (!Enum.IsDefined(profile)) throw new ArgumentException("Unknown shop profile.");
+        if (ModuleDependencyError(modules) is string error) throw new ArgumentException(error, nameof(modules));
         using var db = LocalDatabase.Open(path);
         using var tx = db.BeginTransaction(deferred: false);
         long? developer = authorize(db, tx);
@@ -186,7 +198,7 @@ public static partial class DeveloperSetup
                 Passwords.Hash(ownerPassword));
         }
 
-        long business = StagedBusinessRepository.CreateBusiness(db, tx, developer.Value, owner, name, type, profile);
+        long business = StagedBusinessRepository.CreateBusiness(db, tx, developer.Value, owner, name, type, modules);
         tx.Commit();
         return business;
     }

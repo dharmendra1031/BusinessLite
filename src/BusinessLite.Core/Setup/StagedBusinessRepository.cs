@@ -26,7 +26,7 @@ internal static class StagedBusinessRepository
     }
 
     internal static long CreateBusiness(SqliteConnection db, SqliteTransaction tx,
-        long developer, long owner, string name, string type, ShopProfile profile)
+        long developer, long owner, string name, string type, ShopModules modules)
     {
         using var command = db.CreateCommand();
         command.Transaction = tx;
@@ -40,7 +40,6 @@ internal static class StagedBusinessRepository
                 $cash,$discount,$reports,$billing)
             RETURNING Id;
             """;
-        ShopModules modules = DeveloperSetup.ProfileModules(profile);
         command.Parameters.AddWithValue("$name", name);
         command.Parameters.AddWithValue("$type", type);
         command.Parameters.AddWithValue("$purchase", modules.HasFlag(ShopModules.Purchase) ? 1 : 0);
@@ -73,7 +72,7 @@ internal static class StagedBusinessRepository
         command.Parameters.AddWithValue("$name", name);
         command.Parameters.AddWithValue("$developer", developer);
         command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
-        command.Parameters.AddWithValue("$profile", profile.ToString());
+        command.Parameters.AddWithValue("$profile", modules.ToString());
         command.ExecuteNonQuery();
         return business;
     }

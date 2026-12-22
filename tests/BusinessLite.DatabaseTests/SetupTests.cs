@@ -177,6 +177,7 @@ internal static class SetupTests
         Check(Convert.ToInt64(Scalar("SELECT COUNT(*) FROM AuditEvents WHERE Action='StageBusiness'")) == 3, "Setup audit");
         Check(Scalar("PRAGMA foreign_key_check;") is null, "Setup foreign keys");
         VerifyProfiles(folder);
+        VerifyCustomModules(folder);
         VerifyDeveloperSession(folder);
         VerifySetupCompletion(folder);
 
@@ -358,6 +359,39 @@ internal static class SetupTests
                 description.EndsWith("; billing off", StringComparison.Ordinal) != modules.HasFlag(ShopModules.Billing),
                 "Profile description matches billing setting: " + profile);
         }
+    }
+
+    private static void VerifyCustomModules(string folder)
+    {
+        string path = Path.Combine(folder, "custom-modules.db");
+        const string developerPassword = "Dev-1234";
+        const string ownerPassword = "87654321";
+        DeveloperSetup.Commission(path, "developer", "Test Developer", developerPassword);
+        var selected = DeveloperSetup.ChangeModuleSelection(ShopModules.None, ShopModules.SupplierPayables, true);
+        Check(selected == (ShopModules.SupplierPayables | ShopModules.Supplier | ShopModules.Purchase), "Payables selects just required modules");
+        selected = DeveloperSetup.ChangeModuleSelection(selected, ShopModules.Purchase, false);
+        Check(selected == ShopModules.Supplier, "Removing purchase clears payables only");
+        var flags = ShopModules.Billing | ShopModules.Inventory | ShopModules.CashRegister;
+        long first = DeveloperSetup.StageBusiness(path, "developer", developerPassword, "Phone shop", "Mobile Shop",
+            flags, "owner", "Owner", ownerPassword);
+        long second = DeveloperSetup.StageBusiness(path, "developer", developerPassword, "Kirana", "Grocery",
+            ShopModules.None, "owner", "", ownerPassword, true);
+        var shops = DeveloperSetup.ListStagedBusinesses(path, "developer", developerPassword);
+        Check(shops.Single(x => x.Id == first).Modules == flags && shops.Single(x => x.Id == second).Modules == ShopModules.None,
+            "Exact independent flags persisted with no profile defaults or cross-shop changes");
+        try
+        {
+            DeveloperSetup.StageBusiness(path, "developer", developerPassword, "Invalid", "Hardware",
+                ShopModules.CustomerCredit, "invalid", "Invalid", ownerPassword);
+            throw new InvalidOperationException("Invalid dependency was accepted.");
+        }
+        catch (ArgumentException) { }
+        using var db = LocalDatabase.Open(path);
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM Businesses WHERE BusinessType='Mobile Shop' AND SetupComplete=0;";
+        Check(Convert.ToInt64(cmd.ExecuteScalar()) == 1, "Shop type persisted separately without activating shop");
+        cmd.CommandText = "SELECT COUNT(*) FROM Users WHERE UsernameKey='INVALID';";
+        Check(Convert.ToInt64(cmd.ExecuteScalar()) == 0, "Invalid dependency created no owner account");
     }
 
     private static void Check(bool condition, string name)

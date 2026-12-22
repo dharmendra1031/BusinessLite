@@ -119,6 +119,38 @@ public static partial class DeveloperSetup
         return shops;
     }
 
+    // Explicit module selection; only dependencies of a requested feature are selected.
+    public static ShopModules ChangeModuleSelection(ShopModules selected, ShopModules module, bool enabled)
+    {
+        if (module == ShopModules.None || !Enum.IsDefined(module))
+            throw new ArgumentException("Unknown module selection.", nameof(module));
+        if (enabled)
+        {
+            selected |= module;
+            if ((selected & (ShopModules.SalesReturn | ShopModules.Discount | ShopModules.SalesReports)) != 0)
+                selected |= ShopModules.Billing;
+            if (selected.HasFlag(ShopModules.CustomerCredit))
+                selected |= ShopModules.Customer;
+            if (selected.HasFlag(ShopModules.SupplierPayables))
+                selected |= ShopModules.Supplier | ShopModules.Purchase;
+            if (selected.HasFlag(ShopModules.PurchaseReturn))
+                selected |= ShopModules.Purchase;
+        }
+        else
+        {
+            selected &= ~module;
+            if (!selected.HasFlag(ShopModules.Billing))
+                selected &= ~(ShopModules.SalesReturn | ShopModules.Discount | ShopModules.SalesReports);
+            if (!selected.HasFlag(ShopModules.Customer))
+                selected &= ~ShopModules.CustomerCredit;
+            if (!selected.HasFlag(ShopModules.Supplier) || !selected.HasFlag(ShopModules.Purchase))
+                selected &= ~ShopModules.SupplierPayables;
+            if (!selected.HasFlag(ShopModules.Purchase))
+                selected &= ~ShopModules.PurchaseReturn;
+        }
+        return selected;
+    }
+
     internal static string? ModuleDependencyError(ShopModules flags)
     {
         const ShopModules allowed = ShopModules.Purchase | ShopModules.Inventory | ShopModules.Supplier |

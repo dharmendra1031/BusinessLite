@@ -543,6 +543,11 @@ public sealed class DevelopmentWorkspace : IDisposable
         => DeveloperSetup.StageBusiness(DatabasePath, RequireDeveloperSession().Authorize,
             businessName, businessType, profile, ownerUsername, ownerName, ownerPassword, useExistingOwner);
 
+    internal long StageBusiness(string businessName, string businessType, ShopModules modules,
+        string ownerUsername, string ownerName, string ownerPassword, bool useExistingOwner = false)
+        => DeveloperSetup.StageBusiness(DatabasePath, RequireDeveloperSession().Authorize,
+            businessName, businessType, modules, ownerUsername, ownerName, ownerPassword, useExistingOwner);
+
     internal List<StagedShop> SaveModulesAndRefresh(StagedShop shop, ShopModules modules,
         string ownerUsername, string ownerPassword)
         => DeveloperSetup.SaveStagedModulesAndRead(DatabasePath, RequireDeveloperSession().Authorize,
