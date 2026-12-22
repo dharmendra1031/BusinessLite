@@ -632,7 +632,9 @@ internal sealed partial class SetupWindow
 
     private static void AssertTab(Control from, Control to, bool forward)
     {
-        bool focused = from.Focus();
+        from.Focus();
+        // Editable ComboBox delegates keyboard focus to its text box, not the outer control.
+        bool focused = from.IsKeyboardFocusWithin;
         var request = new System.Windows.Input.TraversalRequest(forward ?
             System.Windows.Input.FocusNavigationDirection.Next : System.Windows.Input.FocusNavigationDirection.Previous);
         bool moved = from.MoveFocus(request);
